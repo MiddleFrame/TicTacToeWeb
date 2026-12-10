@@ -41,7 +41,7 @@ export function PassShortcuts({ passes, onOpen, selectedId }: { passes: ElementP
         const pass = passes[collection.id] ?? emptyPass();
         const ready = availableClaims(pass).length;
         const label = `${collection.name[language]}: ${copy.level} ${passLevel(pass.xp, collection.id)}${ready > 0 ? `, ${copy.rewardReady}` : ""}`;
-        return <button className={selectedId === collection.id ? "selected" : ""} key={collection.id} aria-label={label} aria-current={selectedId === collection.id ? "page" : undefined} title={label} onClick={() => onOpen(collection.id)}>
+        return <button data-motion-collection={collection.id} className={selectedId === collection.id ? "selected" : ""} key={collection.id} aria-label={label} aria-current={selectedId === collection.id ? "page" : undefined} title={label} onClick={() => onOpen(collection.id)}>
           <Image className="pass-shortcut-icon" src={collection.image} alt="" width="32" height="32" unoptimized />
           {ready > 0 && <span className="pass-shortcut-dot" aria-hidden="true" />}
           <ElementProgress collectionId={collection.id} xp={pass.xp} compact />

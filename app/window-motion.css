@@ -134,3 +134,14 @@
 [data-motion-ghost][data-motion-hold] * { animation: none !important; }
 
 [data-motion-ghost="reveal"] .store-reveal-sequence * { animation-delay: -60s !important; animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-motion-enter][data-collection-morph] .collection-banner { animation: none; }
+  [data-motion-enter][data-motion-paired][data-deck-return] .unity-menu-nav > :first-child { animation-delay: 600ms; }
+}
+.collection-morph-plane { position: fixed; inset: 0; z-index: 1003; pointer-events: none; }
+.collection-morph-shell { position: absolute; overflow: hidden; border-style: solid; background: var(--paper); }
+.collection-morph-copy { position: absolute; margin: 0; border-color: transparent; background: transparent; }
+.collection-morph-copy .banner-art, .collection-morph-copy .element-progress-track { visibility: hidden; }
+.collection-morph-shell > :is(img,.element-progress-track,strong) { position: absolute; margin: 0; }
+.collection-morph-shell > strong { font-size: 10px; line-height: 12px; white-space: nowrap; }

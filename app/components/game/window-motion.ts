@@ -1,8 +1,11 @@
+import { collectionShapes, morphCollections } from "./collection-morph.ts";
+
 type WindowExit = {
   name: string;
   source: HTMLElement;
   layer: HTMLElement;
-  anchors: Map<string, DOMRect>;
+  anchors: Map<string, { box: DOMRect; filter: string }>;
+  collections: ReturnType<typeof collectionShapes>;
   held: boolean;
   depart: () => void;
   remove: () => void;
@@ -52,11 +55,20 @@ function handoff(node: HTMLElement, name: string, outgoing: WindowExit[]) {
   for (const exit of [...outgoing].reverse()) {
     const keys = sharedRoutes[exit.name + ":" + name];
     if (!keys || exit.source.isConnected) continue;
-    const animations: Animation[] = [];
+    const stage = exit.layer.parentElement!;
+    const storeRoute = (name === "menu" && exit.name === "store") || (name === "store" && exit.name === "menu");
+    const animations = storeRoute ? morphCollections(stage, exit.collections, exit.layer, node, name === "store") : [];
+    if (animations.length) {
+      exit.layer.dataset.motionHandoff = "";
+      node.dataset.collectionMorph = "";
+    }
+    if (name === "menu" && exit.name === "collection") node.dataset.deckReturn = "";
+
     for (const target of sharedElements(node)) {
       const key = target.dataset.motionAnchor!;
-      const from = exit.anchors.get(key);
-      if (!from || !keys.includes(key)) continue;
+      const anchor = exit.anchors.get(key);
+      if (!anchor || !keys.includes(key)) continue;
+      const from = anchor.box;
       const to = target.getBoundingClientRect();
       if (!to.width || !to.height || !from.width || !from.height) continue;
       const duplicate = exit.layer.querySelector<HTMLElement>(`[data-motion-anchor="${key}"]`);
@@ -70,11 +82,12 @@ function handoff(node: HTMLElement, name: string, outgoing: WindowExit[]) {
         width: to.width + "px", height: to.height + "px", margin: "0", transformOrigin: "0 0", pointerEvents: "none", zIndex: "1003" });
       node.closest(".game-viewport")?.append(flight);
       const duration = 390;
+      const delay = key === "deck-art" ? (name === "menu" ? 600 : 340) : 0;
       const travel = flight.animate([
-        { transform: `translate(${from.x - to.x}px,${from.y - to.y}px) scale(${from.width / to.width},${from.height / to.height})` },
-        { transform: "none" },
-      ], { duration, easing: "cubic-bezier(.22,.78,.2,1)" });
-      const hide = target.animate([{ visibility: "hidden" }, { visibility: "hidden" }], duration);
+        { filter: anchor.filter, transform: `translate(${from.x - to.x}px,${from.y - to.y}px) scale(${from.width / to.width},${from.height / to.height})` },
+        { filter: getComputedStyle(target).filter, transform: "none" },
+      ], { duration, delay, fill: "backwards", easing: "cubic-bezier(.22,.78,.2,1)" });
+      const hide = target.animate([{ visibility: "hidden" }, { visibility: "hidden" }], duration + delay);
       void travel.finished.then(() => flight.remove(), () => flight.remove());
       animations.push(travel, hide);
     }
@@ -99,14 +112,15 @@ function leave(node: HTMLElement, name: string) {
     ? [{ copy: copyNodes[index], x: source.scrollLeft, y: source.scrollTop }] : []);
   layer.querySelectorAll("iframe, video, audio, object, embed, script, [data-motion-ghost]").forEach((el) => el.remove());
   for (const el of copyNodes) el.removeAttribute("id");
-  const anchors = new Map(sharedElements(node).map((el) => [el.dataset.motionAnchor!, el.getBoundingClientRect()]));
+  const collections = name === "menu" || name === "store" ? collectionShapes(node) : new Map();
+  const anchors = new Map(sharedElements(node).map((el) => [el.dataset.motionAnchor!, { box: el.getBoundingClientRect(), filter: getComputedStyle(el).filter }]));
   Object.assign(layer.style, { position: "fixed", inset: "auto", left: box.x + "px", top: box.y + "px",
     width: box.width + "px", height: box.height + "px", minHeight: "0", margin: "0", pointerEvents: "none" });
   delete layer.dataset.motionEnter;
   layer.dataset.motionGhost = name;
   let timer: number;
   let releaseInput: (() => void) | undefined;
-  const exit: WindowExit = { name, source: node, layer, anchors, held: false, depart() {
+  const exit: WindowExit = { name, source: node, layer, anchors, collections, held: false, depart() {
     window.clearTimeout(timer);
     exit.held = false;
     delete layer.dataset.motionHold;
@@ -154,7 +168,12 @@ export function motionWindow(name: string) {
         }
         animations = handoff(node, name, outgoing);
         node.dataset.motionEnter = name;
-        timer = window.setTimeout(() => { delete node.dataset.motionEnter; delete node.dataset.motionPaired; }, 1100);
+        timer = window.setTimeout(() => {
+          delete node.dataset.motionEnter;
+          delete node.dataset.motionPaired;
+          delete node.dataset.deckReturn;
+          delete node.dataset.collectionMorph;
+        }, 1100);
       });
       return () => {
         active = false;
@@ -162,6 +181,8 @@ export function motionWindow(name: string) {
         animations.forEach((animation) => animation.cancel());
         leave(node, name);
         delete node.dataset.motionPaired;
+        delete node.dataset.deckReturn;
+        delete node.dataset.collectionMorph;
         delete node.dataset.motionEnter;
       };
     };
