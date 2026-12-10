@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ProgressAccess } from "../components/ProgressAccess";
 import Link from "next/link";
 import { AccountDeletionPanel } from "../components/account/AccountDeletionPanel";
 
@@ -16,7 +17,7 @@ export default function DeleteAccountPage() {
       <p className="eyebrow">Tic Tac Toe Plus · MiddleFrame</p>
       <h1>Удаление аккаунта</h1>
       <p>Здесь можно удалить игровой аккаунт без установки или открытия игры. Вход через Google только подтверждает владельца: после него вы увидите ник и код игрока и сможете отдельно подтвердить удаление.</p>
-      <AccountDeletionPanel external />
+      <ProgressAccess><AccountDeletionPanel external /></ProgressAccess>
       <h2>Что и когда удаляется</h2>
       <p>После подтверждения удаление выполняется сразу в рабочей базе: профиль и ник, привязка Google и email, коллекция, колода, облачный прогресс, валюта, история покупок и наград, связанные записи просмотра в админке. Все сессии на всех устройствах отзываются. Восстановление этого прогресса через игру невозможно.</p>
       <p>Сам Google-аккаунт не удаляется. Новый игровой аккаунт начинает с начального набора, а не с удалённого прогресса.</p>

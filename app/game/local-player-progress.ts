@@ -1,3 +1,4 @@
+import { readLocalState, writeLocalState } from "./local-state.ts";
 import { cardPackCost, drawCollectionPack, operationRandom, type CardDrop } from "./card-purchase.ts";
 import { STARTER_SELECTED_KINDS, type CardKind } from "./cards.ts";
 import {
@@ -28,13 +29,11 @@ import {
 import { validRoundCards } from "./round-progression.ts";
 import { initialDeckLibrary, validateLibrary, type DeckLibrary } from "./saved-decks.ts";
 
-const SNAPSHOT_KEY = "tttp-local-progress-v2";
 const DECK_KEY = "tttp-deck";
 const UNLOCKED_KEY = "tttp-unlocked";
 const COINS_KEY = "tttp-coins";
 const NAME_KEY = "tttp-player-name";
 
-type StoredProgress = Partial<PlayerProgressSnapshot>;
 type ProgressionInput = Record<string, unknown>;
 
 export type LocalPurchaseResult = {
@@ -43,15 +42,6 @@ export type LocalPurchaseResult = {
   purchasedKinds: CardKind[];
   awards: XpAward[];
 };
-
-function parsedSnapshot(storage: Pick<Storage, "getItem">): StoredProgress {
-  try {
-    const value = JSON.parse(storage.getItem(SNAPSHOT_KEY) ?? "null");
-    return value && typeof value === "object" ? value as StoredProgress : {};
-  } catch {
-    return {};
-  }
-}
 
 export function initialLocalPlayerProgress(): PlayerProgressSnapshot {
   return {
@@ -69,7 +59,7 @@ export function initialLocalPlayerProgress(): PlayerProgressSnapshot {
 }
 
 export function readLocalPlayerProgress(storage: Pick<Storage, "getItem">): PlayerProgressSnapshot {
-  const stored = parsedSnapshot(storage);
+  const stored = readLocalState(storage).snapshot ?? {};
   const unlockedKinds = normalizeUnlockedKinds(
     stored.unlockedKinds ?? parseStoredKinds(storage.getItem(UNLOCKED_KEY)),
   );
@@ -97,8 +87,9 @@ export function readLocalPlayerProgress(storage: Pick<Storage, "getItem">): Play
   };
 }
 
-export function cacheLocalPlayerProgress(storage: Pick<Storage, "setItem">, progress: PlayerProgressSnapshot): void {
-  storage.setItem(SNAPSHOT_KEY, JSON.stringify(progress));
+export function cacheLocalPlayerProgress(storage: Pick<Storage, "setItem" | "getItem">, progress: PlayerProgressSnapshot): void {
+  const state = readLocalState(storage);
+  writeLocalState(storage, { ...state, snapshot: progress });
 }
 
 export function purchaseLocalCardPack(

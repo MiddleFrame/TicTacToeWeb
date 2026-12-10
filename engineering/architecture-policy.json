@@ -42,6 +42,7 @@
     "card-reveal-audio.ts",
     "local-player-progress.ts",
     "local-progress-commit.ts",
+    "local-state.ts",
     "localization.tsx",
     "photon-config.ts",
     "photon.ts",

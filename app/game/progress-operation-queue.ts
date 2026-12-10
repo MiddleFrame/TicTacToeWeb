@@ -1,7 +1,6 @@
+import { readLocalState, writeLocalState } from "./local-state.ts";
 import type { CardKind } from "./cards.ts";
 import { isOperationId, type PlayerProgressSnapshot } from "./player-progress.ts";
-
-export const PROGRESS_OPERATIONS_KEY = "tttp-progress-operations-v1";
 
 export type ProgressOperation =
   | { id: string; type: "purchase"; count: number; collectionId: string; progressionVersion?: number }
@@ -12,19 +11,17 @@ export type ProgressOperation =
 type QueueStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
 export function readProgressOperations(storage: Pick<Storage, "getItem">): ProgressOperation[] {
-  try {
-    const value = JSON.parse(storage.getItem(PROGRESS_OPERATIONS_KEY) ?? "[]");
-    return Array.isArray(value) ? value.filter(isProgressOperation) : [];
-  } catch {
-    return [];
-  }
+  const { operations } = readLocalState(storage);
+  if (!operations.every(isProgressOperation)) throw new Error("invalid-local-queue");
+  return operations;
 }
 
-export function enqueueProgressOperation(storage: QueueStorage, operation: ProgressOperation): void {
-  const queue = readProgressOperations(storage).filter((item) => !supersededBy(item, operation));
-  if (!queue.some((item) => item.id === operation.id)) {
-    storage.setItem(PROGRESS_OPERATIONS_KEY, JSON.stringify([...queue, operation]));
-  }
+export function enqueueProgressOperation(storage: QueueStorage, operation: ProgressOperation, progress?: PlayerProgressSnapshot): void {
+  const state = readLocalState(storage);
+  if (!state.operations.every(isProgressOperation) || !isProgressOperation(operation)) throw new Error("invalid-local-queue");
+  if (state.operations.some((item) => item.id === operation.id)) return;
+  const operations = state.operations.filter((item) => !supersededBy(item, operation));
+  writeLocalState(storage, { ...state, snapshot: progress ?? state.snapshot, operations: [...operations, operation] });
 }
 
 function isProgressOperation(item: unknown): item is ProgressOperation {
@@ -44,7 +41,8 @@ function supersededBy(current: ProgressOperation, next: ProgressOperation): bool
 }
 
 export function removeProgressOperation(storage: QueueStorage, id: string): void {
-  storage.setItem(PROGRESS_OPERATIONS_KEY, JSON.stringify(readProgressOperations(storage).filter((item) => item.id !== id)));
+  const state = readLocalState(storage);
+  writeLocalState(storage, { ...state, operations: state.operations.filter((item) => item.id !== id) });
 }
 
 export function migrateLegacyProgressOperations(storage: QueueStorage, progress: PlayerProgressSnapshot): void {

@@ -188,9 +188,9 @@ test("future versions are rejected without silently clearing saved progress", ()
   const snapshot = initialLocalPlayerProgress();
   snapshot.passes.regular.version = 99;
   cacheLocalPlayerProgress(storage, snapshot);
-  const before = storage.getItem("tttp-local-progress-v2");
+  const before = storage.getItem("tttp-local-state-v3");
   assert.throws(() => readLocalPlayerProgress(storage), /unsupported-progression-version/);
-  assert.equal(storage.getItem("tttp-local-progress-v2"), before);
+  assert.equal(storage.getItem("tttp-local-state-v3"), before);
   assert.throws(() => normalizePasses(snapshot.passes), /unsupported-progression-version/);
   const passes = initialPasses();
   passes.regular.xp = 277745;

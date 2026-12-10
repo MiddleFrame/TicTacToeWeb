@@ -76,8 +76,10 @@ test("a pending Plus reward keeps its owner across TTTR and return, preserving n
 
 test("the application session wraps the dynamic world selection instead of mounting in a scene", () => {
   const f = sessionFixture();
+  const access = () => null;
   const { GameClient } = loadFrontendModule("app/components/GameClient.tsx", {
     "react/jsx-runtime": jsxRuntime,
+    "./ProgressAccess": { ProgressAccess: access },
     "./game/hooks/useGameWorld": { useGameWorld: () => { throw new Error("world selector is inside the provider"); } },
     "./game/WorldLoading": { WorldLoading: () => null },
     "./game/DeferredScreen": { DeferredScreen: () => null },
@@ -85,6 +87,7 @@ test("the application session wraps the dynamic world selection instead of mount
     "../game/localization": { useLocalization: () => ({ language: "ru" }) },
   });
   const root = GameClient();
-  assert.equal(root.type, f.GameSessionProvider);
-  assert.equal(typeof root.props.children.props.children.type, "function");
+  assert.equal(root.type, access);
+  assert.equal(root.props.children.type, f.GameSessionProvider);
+  assert.equal(typeof root.props.children.props.children.props.children.type, "function");
 });

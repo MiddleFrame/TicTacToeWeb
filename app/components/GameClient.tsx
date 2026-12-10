@@ -1,5 +1,6 @@
 "use client";
 
+import { ProgressAccess } from "./ProgressAccess";
 import { useGameWorld } from "./game/hooks/useGameWorld";
 import { WorldLoading } from "./game/WorldLoading";
 import { DeferredScreen } from "./game/DeferredScreen";
@@ -7,7 +8,8 @@ import { GameSessionProvider } from "./game/GameSessionProvider";
 import { useLocalization } from "../game/localization";
 
 export function GameClient() {
-  return <GameSessionProvider><div className="game-viewport"><GameWorlds /></div></GameSessionProvider>;
+  const { language } = useLocalization();
+  return <ProgressAccess english={language === "en"}><GameSessionProvider><div className="game-viewport"><GameWorlds /></div></GameSessionProvider></ProgressAccess>;
 }
 
 function GameWorlds() {

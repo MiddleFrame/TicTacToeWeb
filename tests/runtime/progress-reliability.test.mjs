@@ -89,7 +89,7 @@ test("snapshot write rejection restores the previous queue without showing an un
   const operation = { id: crypto.randomUUID(), type: "purchase", count: 1, collectionId: "ice" };
   const purchased = purchaseLocalCardPack(initial, operation.id, 1, "ice");
   const failing = { ...storage, setItem(key, value) {
-    if (key === "tttp-local-progress-v2") throw new Error("quota");
+    if (key === "tttp-local-state-v3") throw new Error("quota");
     storage.setItem(key, value);
   } };
   assert.throws(() => commitLocalProgressOperation(failing, operation, purchased.progress), /quota/);
@@ -102,7 +102,62 @@ test("current snapshot persistence uses one write and legacy-only saves still mi
   storage.setItem("tttp-coins", "321");
   assert.equal(readLocalPlayerProgress(storage).coins, 321);
   let writes = 0;
-  cacheLocalPlayerProgress({ setItem(key, value) { writes++; storage.setItem(key, value); } }, initialLocalPlayerProgress());
+  cacheLocalPlayerProgress({ ...storage, setItem(key, value) { writes++; storage.setItem(key, value); } }, initialLocalPlayerProgress());
   assert.equal(writes, 1);
   assert.equal(readLocalPlayerProgress(storage).coins, 220);
+});
+
+test("every persisted prefix of an interrupted legacy purchase restores matching inventory and FIFO", async () => {
+  const storage = memoryStorage();
+  const initial = { ...initialLocalPlayerProgress(), accountId: "owner-a" };
+  const existing = { id: crypto.randomUUID(), type: "reward-ad" };
+  storage.setItem("tttp-local-progress-v2", JSON.stringify(initial));
+  storage.setItem("tttp-progress-operations-v1", JSON.stringify([existing]));
+  const operation = { id: crypto.randomUUID(), type: "purchase", count: 1, collectionId: "ice" };
+  const purchased = purchaseLocalCardPack(initial, operation.id, 1, "ice").progress;
+  function verifyRestart() {
+    const queue = readProgressOperations(storage);
+    const progress = readLocalPlayerProgress(storage);
+    const committed = queue.some((item) => item.id === operation.id);
+    assert.deepEqual(progress, committed ? purchased : initial);
+    assert.deepEqual(queue, committed ? [existing, operation] : [existing]);
+  }
+  verifyRestart();
+  commitLocalProgressOperation({ ...storage, setItem(key, value) {
+    storage.setItem(key, value);
+    verifyRestart();
+  } }, operation, purchased);
+  assert.deepEqual(readLocalPlayerProgress(storage), purchased);
+  const receipts = new Set();
+  const sent = [];
+  let loseResponse = true;
+  async function send(item) {
+    sent.push(item.id);
+    receipts.add(item.id);
+    if (item.id === operation.id && loseResponse) {
+      loseResponse = false;
+      throw new Error("offline");
+    }
+    return { progress: purchased };
+  }
+  await assert.rejects(flushProgressOperations(storage, initial, send), /offline/);
+  assert.deepEqual(readProgressOperations(storage), [operation]);
+  await flushProgressOperations(storage, initial, send);
+  assert.deepEqual(sent, [existing.id, operation.id, operation.id]);
+  assert.equal(receipts.size, 2);
+  assert.deepEqual(readProgressOperations(storage), []);
+  assert.deepEqual(readLocalPlayerProgress(storage), purchased);
+});
+
+test("damaged legacy snapshot recovers the mirrored balance and preserves its queue", () => {
+  const storage = memoryStorage();
+  const operation = { id: crypto.randomUUID(), type: "reward-ad" };
+  storage.setItem("tttp-local-progress-v2", "{");
+  storage.setItem("tttp-coins", "321");
+  storage.setItem("tttp-progress-operations-v1", JSON.stringify([operation]));
+  const restored = readLocalPlayerProgress(storage);
+  assert.equal(restored.coins, 321);
+  cacheLocalPlayerProgress(storage, restored);
+  assert.deepEqual(readProgressOperations(storage), [operation]);
+  assert.equal(readLocalPlayerProgress(storage).coins, 321);
 });

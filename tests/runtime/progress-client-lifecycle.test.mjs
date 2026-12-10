@@ -101,7 +101,7 @@ test("deletion during native token persistence prevents late account cache adopt
   persisted.resolve();
   await assert.rejects(connecting, /session-changed/);
   assert.equal(fixture.storage.getItem("tttp-cloud-account"), null);
-  assert.equal(fixture.storage.getItem("tttp-local-progress-v2"), null);
+  assert.equal(fixture.storage.getItem("tttp-local-state-v3"), null);
 });
 
 test("an expired session with pending operations never creates a guest or erases the queue", async () => {
@@ -127,7 +127,7 @@ test("a known account with an empty queue is never silently replaced after expir
   await assert.rejects(fixture.client.initializePlayerProgress(), /account-session-expired/);
   assert.equal(guestRequests, 0);
   assert.equal(fixture.storage.getItem("tttp-cloud-account"), "account-a");
-  assert.equal(JSON.parse(fixture.storage.getItem("tttp-local-progress-v2")).accountId, "account-a");
+  assert.equal(JSON.parse(fixture.storage.getItem("tttp-local-state-v3")).snapshot.accountId, "account-a");
 });
 
 test("native Google availability remains discoverable when the existing session expired", async () => {
@@ -179,7 +179,7 @@ test("explicit Google recovery retains pending operations and the local snapshot
   assert.equal(fixture.guestRequests(), 1);
   assert.equal(fixture.token(), "account-a");
   assert.deepEqual(queue.readProgressOperations(fixture.storage), [operation]);
-  assert.equal(JSON.parse(fixture.storage.getItem("tttp-local-progress-v2")).coins, 270);
+  assert.equal(JSON.parse(fixture.storage.getItem("tttp-local-state-v3")).snapshot.coins, 270);
   assert.equal((await fixture.client.initializePlayerProgress()).accountId, "account-a");
   assert.deepEqual(fixture.writes, []);
 });
@@ -192,7 +192,7 @@ test("the wrong Google account cannot adopt a pending queue and the owner can st
   await assert.rejects(fixture.client.connectGoogleAccount(), /account-progress-conflict/);
   assert.equal(fixture.token(), "account-b");
   assert.equal(fixture.storage.getItem("tttp-cloud-account"), "account-a");
-  assert.equal(JSON.parse(fixture.storage.getItem("tttp-local-progress-v2")).coins, 270);
+  assert.equal(JSON.parse(fixture.storage.getItem("tttp-local-state-v3")).snapshot.coins, 270);
   await assert.rejects(fixture.client.initializePlayerProgress(), /account-progress-conflict/);
   assert.deepEqual(queue.readProgressOperations(fixture.storage), [operation]);
   fixture.target("account-a");

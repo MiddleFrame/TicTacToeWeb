@@ -1,10 +1,11 @@
+import { LOCAL_STATE_KEY } from "./local-state.ts";
 import { readProgressOperations } from "./progress-operation-queue.ts";
 import { ProgressRequestError } from "./progress-request-error.ts";
 
 const ACCOUNT_KEYS = [
   "tttp-deck", "tttp-unlocked", "tttp-coins", "tttp-player-name",
   "tttp-pending-deck", "tttp-pending-name", "tttp-pending-rewards", "tttp-pending-rounds", "tttp-cloud-account",
-  "tttp-local-progress-v2", "tttp-progress-operations-v1",
+  "tttp-local-progress-v2", "tttp-progress-operations-v1", LOCAL_STATE_KEY,
 ];
 
 export function clearAccountCache(storage: Pick<Storage, "removeItem" | "setItem">): void {
