@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useState, type CSSProperties } from "react";
 import { COLLECTIONS, collectionById } from "../../game/collections";
 import { availableClaims, claimableRewards, claimKey, emptyPass, passLevel, PASS_LEVELS, PASS_REWARDS, PREMIUM_MILESTONES, type RewardTrack } from "../../game/element-progression";
@@ -55,7 +56,7 @@ export function PassScreen({ progression, initialId, onBack }: Props) {
     setNotice(null);
   };
   return (
-    <main className="pass-shell" style={{ "--element-color": collection.color } as CSSProperties}>
+    <main {...motionWindow("passes")} className="pass-shell" style={{ "--element-color": collection.color } as CSSProperties}>
       <header className="section-screen-header"><button className="back-button" onClick={onBack} aria-label={t("back")}><BackIcon /></button><div><span>{copy.passes}</span><h1>{collection.name[language]}</h1></div></header>
       <PassShortcuts passes={progression.passes} onOpen={changeCollection} selectedId={id} />
       <section className="pass-overview" aria-label={copy.progressSummary}>

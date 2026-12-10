@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { Component, Suspense, type ReactNode } from "react";
 import { useLocalization } from "../../game/localization";
 
@@ -19,8 +20,9 @@ function ScreenStatus({ failed = false, onBack }: { failed?: boolean; onBack: ()
     ? language === "ru" ? "Не удалось открыть экран. Попробуйте обновить игру." : "This screen could not open. Try reloading the game."
     : language === "ru" ? "Открываем экран…" : "Opening screen…";
   return (
-    <main className="store-shell">
+    <main {...motionWindow(failed ? "load-error" : "loading")} className="store-shell paper-loading-sheet">
       <button className="back-button" onClick={onBack}>{t("back")}</button>
+      <div className="paper-loading-grid" aria-hidden="true"><i /><i /><i /><i /></div>
       <p role={failed ? "alert" : "status"}>{message}</p>
       {failed && <button className="secondary-button" onClick={() => window.location.reload()}>{language === "ru" ? "Обновить игру" : "Reload game"}</button>}
     </main>

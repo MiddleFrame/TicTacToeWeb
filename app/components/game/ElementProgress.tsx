@@ -36,7 +36,7 @@ export function PassShortcuts({ passes, onOpen, selectedId }: { passes: ElementP
   const { language } = useLocalization();
   const copy = progressionCopy[language];
   return (
-    <nav className="pass-shortcuts" aria-label={copy.passes}>
+    <nav data-motion-anchor="paths" className="pass-shortcuts" aria-label={copy.passes}>
       {COLLECTIONS.map((collection) => {
         const pass = passes[collection.id] ?? emptyPass();
         const ready = availableClaims(pass).length;

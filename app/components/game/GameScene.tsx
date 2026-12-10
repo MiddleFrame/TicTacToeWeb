@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import type { PointerEvent, RefObject, ReactNode } from "react";
 import type { CardKind } from "../../game/cards";
 import type { GameState, Player } from "../../game/engine";
@@ -53,7 +54,7 @@ export function GameScene(props: GameSceneProps) {
   const resultContext = props.mode === "roguelike" ? "roguelike" : "match";
   const showsRoundResult = props.mode !== "roguelike" || props.roguelike?.status === "playing";
   return (
-    <main className={`unity-game-shell turn-${game.turn} ${props.isHumanTurn ? "" : "opponent-turn"} ${props.drag ? "card-is-dragging" : ""}`}>
+    <main {...motionWindow("battle")} className={`unity-game-shell turn-${game.turn} ${props.isHumanTurn ? "" : "opponent-turn"} ${props.drag ? "card-is-dragging" : ""}`}>
       <section className="unity-game-stage">
         <PauseButton onClick={props.onPause} />
         <HealthBar game={game} player={props.topPlayer} placement="enemy" remaining={props.remainingHealth(props.topPlayer)} trackRef={(node) => props.setHealthRef(props.topPlayer, node)} />

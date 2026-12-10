@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useState, type CSSProperties } from "react";
 import type { PhotonSnapshot } from "../../game/photon";
 import { useLocalization } from "../../game/localization";
@@ -171,7 +172,7 @@ export function MatchmakingScreen({ network, onBot, onMenu }: MatchmakingScreenP
   const description = failed ? t("connectionFailedHint") : matched ? t("startingMatch") : waiting ? t("roomCreated") : t("searchingMatch");
 
   return (
-    <main className={`matchmaking-screen ${failed ? "is-error" : ""} ${matched ? "is-matched" : ""}`}>
+    <main {...motionWindow("matchmaking")} className={`matchmaking-screen ${failed ? "is-error" : ""} ${matched ? "is-matched" : ""}`}>
       <section className="matchmaking-panel" aria-live="polite" aria-labelledby="matchmaking-title">
         <span className="matchmaking-eyebrow">{t("multiplayer")}</span>
         <MatchmakingAnimation failed={failed} matched={matched} />

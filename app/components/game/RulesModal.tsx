@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useLocalization } from "../../game/localization";
 
 export function RulesModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -5,7 +6,7 @@ export function RulesModal({ open, onClose }: { open: boolean; onClose: () => vo
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
+    <div {...motionWindow("rules")} className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <section
         className="rules-modal"
         role="dialog"

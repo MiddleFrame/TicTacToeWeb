@@ -16,7 +16,7 @@ function fixture(focusKind) {
     "../../game/collections": collections, "../../game/cards": cards, "../../game/card-filters": filters,
     "../../game/localization": { useLocalization: () => ({ language: "ru", t: key => key }) },
     "./DeckLibraryControls": { DeckLibraryControls: () => null }, "./DeckCardGrid": { DeckCardGrid: Grid },
-    "./DeckCardInspection": { DeckCardInspection: Inspection }, "./Primitives": { BackIcon: () => null },
+    "./DeckCardInspection": { DeckCardInspection: Inspection }, "./Image": { Image: () => null }, "./Primitives": { BackIcon: () => null },
   });
   const props = {
     progression: { deckLibrary: { activeId: "main" }, busy: false }, selectedKinds: ["place"], unlockedKinds: ["place"], focusKind,

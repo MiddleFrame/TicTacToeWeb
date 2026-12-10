@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { CARD_DEFINITIONS, type CardKind } from "../../game/cards";
 import { getRoguelikeStage, type RoguelikeRun } from "../../game/roguelike";
 import { useLocalization } from "../../game/localization";
@@ -34,7 +35,7 @@ export function RoguelikeOverlay(props: RoguelikeOverlayProps) {
 
   if (run.status === "upgrade") {
     return (
-      <div className="modal-backdrop roguelike-backdrop">
+      <div key={run.status} {...motionWindow("rogue-" + run.status)} className="modal-backdrop roguelike-backdrop">
         <section className="roguelike-modal">
           <span className="eyebrow">{l("Победа", "Victory")} {run.victories}</span>
           <h2>{l("Выберите улучшение", "Choose an upgrade")}</h2>
@@ -48,7 +49,7 @@ export function RoguelikeOverlay(props: RoguelikeOverlayProps) {
   if (run.status === "reward" || run.status === "replacement") {
     const cards = run.status === "reward" ? run.rewardChoices : run.deck;
     return (
-      <div className="modal-backdrop roguelike-backdrop">
+      <div key={run.status} {...motionWindow("rogue-" + run.status)} className="modal-backdrop roguelike-backdrop">
         <section className="roguelike-card-modal">
           <span className="eyebrow">{l("Награда за победу", "Victory reward")}</span>
           <h2>{run.status === "reward" ? l("Выберите новую карту", "Choose a new card") : l("Выберите карту для замены", "Choose a card to replace")}</h2>
@@ -68,7 +69,7 @@ export function RoguelikeOverlay(props: RoguelikeOverlayProps) {
 
   if (run.status === "draw") {
     return (
-      <div className="modal-backdrop roguelike-backdrop">
+      <div key={run.status} {...motionWindow("rogue-" + run.status)} className="modal-backdrop roguelike-backdrop">
         <section className="roguelike-modal">
           <h2>{l("Ничья", "Draw")}</h2>
           <p>{l("Этап будет повторён без потери забега.", "The stage will restart without ending the run.")}</p>
@@ -81,7 +82,7 @@ export function RoguelikeOverlay(props: RoguelikeOverlayProps) {
 
   const stage = getRoguelikeStage(run.stageIndex);
   return (
-    <div className="modal-backdrop roguelike-backdrop">
+    <div key={run.status} {...motionWindow("rogue-" + run.status)} className="modal-backdrop roguelike-backdrop">
       <section className="roguelike-modal roguelike-summary">
         <h2>{l("Забег окончен", "Run over")}</h2>
         <dl>

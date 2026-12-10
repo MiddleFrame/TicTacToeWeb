@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import type { ReactNode } from "react";
 import { useLocalization } from "../../game/localization";
 import { Image } from "./Image";
@@ -9,7 +10,7 @@ export function MenuFrame({ brand, children, worldControls, coins }: {
   coins?: number;
 }) {
   const { language, t } = useLocalization();
-  return <main className="unity-menu-shell">
+  return <main {...motionWindow(coins === undefined ? "rogue-menu" : "menu")} className="unity-menu-shell">
     <header className="unity-menu-top">
       <button className="unity-top-action" disabled>
         <Image src="/game/menu/friends.png" alt="" width="64" height="64" unoptimized />
@@ -20,7 +21,7 @@ export function MenuFrame({ brand, children, worldControls, coins }: {
         aria-label={language === "ru" ? "Открыть Discord проекта" : "Open the project Discord"}>
         <Image className="unity-discord" src="/game/menu/discord-white.svg" alt="Discord" width="58" height="58" priority unoptimized />
       </a>
-      {coins !== undefined && <span className="unity-coins">{coins}<Image src="/game/menu/coin.png" alt="" width="32" height="32" unoptimized /></span>}
+      {coins !== undefined && <span data-motion-anchor="coins" className="unity-coins">{coins}<Image src="/game/menu/coin.png" alt="" width="32" height="32" unoptimized /></span>}
     </header>
     <section className="unity-menu-content">{brand}{children}</section>
     <footer className="menu-world-footer">{worldControls}</footer>

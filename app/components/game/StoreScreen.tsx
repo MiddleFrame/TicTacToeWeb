@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import type { RewardAttempt } from "../../game/account-operation-gate";
 import type { ProgressSyncState } from "../../game/progress-request-error";
 import { ProgressSyncNotice } from "./ProgressSyncNotice";
@@ -47,14 +48,14 @@ export function StoreScreen(props: StoreScreenProps) {
   const rewardedAd = useRewardedAd(props.beginRewardAd);
   const canBuy = (count: number) => !props.transactionPending && props.coins >= cardPackCost(count);
   return (
-    <main className="store-shell">
+    <main {...motionWindow("store")} className="store-shell">
       <header className="section-screen-header">
         <button className="back-button" onClick={props.onBack} aria-label={t("back")}><BackIcon /></button>
         <div>
           <span>{t("store")}</span>
           <h1>{t("newCards")}</h1>
         </div>
-        <strong className="store-coins">
+        <strong data-motion-anchor="coins" className="store-coins">
           {props.coins}
           <Image src="/game/menu/coin.png" alt="" width="25" height="25" unoptimized />
         </strong>

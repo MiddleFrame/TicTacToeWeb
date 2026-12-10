@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import * as windowMotion from "../../app/components/game/window-motion.ts";
 import vm from "node:vm";
 import ts from "typescript";
 
@@ -15,6 +16,7 @@ export function loadFrontendModule(path, dependencies, globals = {}) {
   vm.runInNewContext(outputText, {
     exports,
     require: (id) => {
+      if (id === "./window-motion") return windowMotion;
       if (!Object.hasOwn(dependencies, id)) throw new Error(`Missing test dependency: ${id}`);
       const dependency = dependencies[id];
       return typeof dependency === "function" ? dependency() : dependency;

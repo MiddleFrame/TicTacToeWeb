@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useLocalization } from "../../game/localization";
 import { Image } from "./Image";
 import { BackIcon, SoundIcon } from "./Primitives";
@@ -20,7 +21,7 @@ type SettingsScreenProps = {
 export function SettingsScreen(props: SettingsScreenProps) {
   const { language, setLanguage, theme, setTheme, t } = useLocalization();
   return (
-    <main className="settings-shell">
+    <main {...motionWindow("settings")} className="settings-shell">
       <header className="section-screen-header">
         <button className="back-button" onClick={props.onBack} disabled={props.googlePending} aria-label={t("back")}><BackIcon /></button>
         <div>

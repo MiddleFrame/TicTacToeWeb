@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useState } from "react";
 import { useLocalization } from "../../game/localization";
 
@@ -12,7 +13,7 @@ export function AdPrivacyDialog({ onCancel, onConfirm }: AdPrivacyDialogProps) {
   const personalizationAllowed = age >= 16;
 
   return (
-    <div className="modal-backdrop ad-privacy-backdrop" role="presentation">
+    <div {...motionWindow("privacy")} className="modal-backdrop ad-privacy-backdrop" role="presentation">
       <section
         className="ad-privacy-modal"
         role="dialog"

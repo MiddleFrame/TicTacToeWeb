@@ -84,13 +84,13 @@ function transferHarness({ needsScroll = false, reducedMotion = false } = {}) {
   const completed = [];
   const docked = [];
   const scroll = {
+    querySelector: () => target,
     scrollTop: 0, scrollHeight: 500, clientHeight: 100,
     getBoundingClientRect: () => ({ top: 0 }),
   };
   const target = {
     getBoundingClientRect: () => ({ left: 50, top: needsScroll ? 300 : 40, width: 20, height: 20 }),
   };
-  const root = { querySelector: (selector) => selector === ".purchase-deck-scroll" ? scroll : target };
   const flight = {
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 30, height: 30 }),
     animate() { const animation = fakeAnimation(); animations.push(animation); return animation; },
@@ -110,7 +110,7 @@ function transferHarness({ needsScroll = false, reducedMotion = false } = {}) {
   };
   function render(nextProps = props) {
     const tree = hooks.render(CardDeckTransfer, nextProps);
-    tree.props.ref.current = root;
+    tree.props.children[0].props.ref.current = scroll;
     for (const card of tree.props.children[1].props.children) card.props.ref(flight);
     hooks.commit();
   }

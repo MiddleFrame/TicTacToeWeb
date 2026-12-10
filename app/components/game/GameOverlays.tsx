@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import type { ReactNode } from "react";
 import { ROUNDS_TO_WIN, type GameState, type Player } from "../../game/engine";
 import { getRoundResult, type ResultTone } from "../../game/game-presentation";
@@ -19,7 +20,7 @@ export function PauseModal({ open, onResume, onMenu }: { open: boolean; onResume
   const { t } = useLocalization();
   if (!open) return null;
   return (
-    <div className="modal-backdrop pause-backdrop" role="presentation">
+    <div {...motionWindow("pause")} className="modal-backdrop pause-backdrop" role="presentation">
       <section className="pause-modal" role="dialog" aria-modal="true" aria-labelledby="pause-title">
         <h2 id="pause-title">{t("pause")}</h2>
         <button className="primary-button" onClick={onResume}>{t("resume")}</button>
@@ -81,7 +82,7 @@ export function ResultModal({ experience, autoAdvance = false, continueAvailable
   const result = getRoundResult(game, viewer, t);
   const isRoguelike = context === "roguelike";
   return (
-    <div className={`modal-backdrop result-backdrop result-${result.tone} ${result.winner ? `winner-${result.winner}` : "draw"}`} role="presentation">
+    <div {...motionWindow("result")} className={`modal-backdrop result-backdrop result-${result.tone} ${result.winner ? `winner-${result.winner}` : "draw"}`} role="presentation">
       <section className="result-modal" role="dialog" aria-modal="true" aria-labelledby="result-title">
         <span className="eyebrow">{t("roundComplete")}</span>
         <ResultAnimation tone={result.tone} winner={result.winner} />

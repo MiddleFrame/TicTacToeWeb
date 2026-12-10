@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CARD_DEFINITIONS, type CardKind } from "../../game/cards";
 import { cardRevealProfile } from "../../game/card-reveal-profile";
@@ -18,7 +19,7 @@ type CardPurchaseRevealProps = {
 
 export function CardPurchaseReveal({ acceptLabel, current, kind, onAccept, onRevealed, startAudio, total }: CardPurchaseRevealProps) {
   const [complete, setComplete] = useState(false);
-  const revealRef = useRef<HTMLDivElement | null>(null);
+  const revealRef = useRef<HTMLElement | null>(null);
   const audioRef = useRef<CardRevealAudioController | null>(null);
   const { card, t } = useLocalization();
   const definition = CARD_DEFINITIONS[kind];
@@ -76,12 +77,12 @@ export function CardPurchaseReveal({ acceptLabel, current, kind, onAccept, onRev
   return (
     <div
       className={`modal-backdrop store-reveal-backdrop reveal-${profile.rarity} reveal-${profile.accent} ${complete ? "complete" : "playing"}`}
-      ref={revealRef}
+      {...motionWindow("reveal")}
       role="presentation"
       style={revealStyle}
       onPointerDown={accelerate}
     >
-      <section className="store-reveal-sequence" key={`${current}-${kind}`} role="dialog" aria-modal="true" aria-labelledby="store-reveal-title">
+      <section ref={revealRef} className="store-reveal-sequence" key={`${current}-${kind}`} role="dialog" aria-modal="true" aria-labelledby="store-reveal-title">
         <strong className="purchase-reveal-progress">{current}/{total}</strong>
         <div className="purchase-reveal-stage">
           <span className="purchase-reveal-orbit orbit-one" aria-hidden="true" />

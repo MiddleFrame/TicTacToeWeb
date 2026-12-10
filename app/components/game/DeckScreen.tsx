@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { COLLECTIONS } from "../../game/collections";
 import { DeckLibraryControls } from "./DeckLibraryControls";
 import type { useElementProgression } from "./hooks/useElementProgression";
@@ -7,6 +8,7 @@ import { deckFilterForCard, deckKindsForFilter, type DeckCardFilter } from "../.
 import { useLocalization } from "../../game/localization";
 import { DeckCardGrid } from "./DeckCardGrid";
 import { DeckCardInspection, type CardInspectionOrigin } from "./DeckCardInspection";
+import { Image } from "./Image";
 import { BackIcon } from "./Primitives";
 
 type DeckScreenProps = {
@@ -34,14 +36,14 @@ export function DeckScreen({ progression, selectedKinds, unlockedKinds, onBack, 
   }, [filter, focusKind]);
 
   return (
-    <main className="collection-shell" ref={shellRef}>
+    <main {...motionWindow("collection")} className="collection-shell">
       <header className="collection-header deck-header">
         <button className="back-button" onClick={onBack} aria-label={t("back")}><BackIcon /></button>
         <div>
           <span>{t("deck")}</span>
           <h1>{t("buildDeck")}</h1>
         </div>
-        <strong>{selectedKinds.length}/16</strong>
+        <span className="deck-header-count"><Image data-motion-anchor="deck-art" src="/game/menu/deck.png" alt="" width="34" height="30" unoptimized /><strong>{selectedKinds.length}/16</strong></span>
       </header>
       <DeckLibraryControls key={progression.deckLibrary.activeId} progression={progression} selectedKinds={selectedKinds} />
       <p className="collection-lead">
@@ -59,7 +61,7 @@ export function DeckScreen({ progression, selectedKinds, unlockedKinds, onBack, 
           </button>
         ))}
       </nav>
-      <section className="deck-card-list" role="region" aria-label={t("allCards")} tabIndex={0}>
+      <section ref={shellRef} className="deck-card-list" role="region" aria-label={t("allCards")} tabIndex={0}>
       <DeckCardGrid
         kinds={visibleKinds}
         onInspect={(kind, origin) => setInspection({ kind, origin })}

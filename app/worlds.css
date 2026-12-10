@@ -74,15 +74,14 @@
 }
 
 .world-loading-mark span {
-  animation: world-pulse 1.3s ease-in-out infinite alternate;
+  animation: world-mark-print 1.65s ease-out infinite;
 }
-
-.world-loading-mark span:nth-child(2) { animation-delay: .2s; }
-.world-loading-mark span:nth-child(3) { animation-delay: .4s; }
-
-@keyframes world-pulse {
-  from { transform: translateY(0) rotate(-8deg); opacity: .35; }
-  to { transform: translateY(-14px) rotate(8deg); opacity: 1; }
+.world-loading-mark span:nth-child(2) { animation-delay: .14s; }
+.world-loading-mark span:nth-child(3) { animation-delay: .28s; }
+@keyframes world-mark-print {
+  0%, 12% { clip-path: inset(0 100% 0 0); }
+  42%, 90% { clip-path: inset(0); opacity: 1; }
+  100% { clip-path: inset(0); opacity: 0; }
 }
 
 .roguelite-logo {

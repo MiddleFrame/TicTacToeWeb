@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { cardTransferSlot } from "../../game/card-transfer-layout";
 import { AnimationSequence } from "../../game/animation-sequence";
@@ -55,7 +56,7 @@ export function CardDeckTransfer({ kinds, onComplete, playDock, selectedKinds, u
   const { t } = useLocalization();
   const [scattered, setScattered] = useState(false);
   const [landedKinds, setLandedKinds] = useState<CardKind[]>([]);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const flightRefs = useRef(new Map<CardKind, HTMLElement>());
   const onCompleteRef = useRef(onComplete);
   const playDockRef = useRef(playDock);
@@ -88,8 +89,8 @@ export function CardDeckTransfer({ kinds, onComplete, playDock, selectedKinds, u
       const duration = kinds.length === 1 ? 1000 : Math.max(280, 620 - kinds.length * 26);
       for (const kind of kinds) {
         if (sequence.cancelled) return;
-        const target = rootRef.current?.querySelector<HTMLElement>(`[data-card-kind="${kind}"]`);
-        const scroll = rootRef.current?.querySelector<HTMLElement>(".purchase-deck-scroll");
+        const target = scrollRef.current?.querySelector<HTMLElement>(`[data-card-kind="${kind}"]`);
+        const scroll = scrollRef.current;
         if (target && scroll) await scrollCardIntoView(scroll, target, kinds.length === 1 ? 220 : 150, sequence);
         if (!await wait(40) || sequence.cancelled) return;
         const flight = flightRefs.current.get(kind);
@@ -118,8 +119,8 @@ export function CardDeckTransfer({ kinds, onComplete, playDock, selectedKinds, u
   }, [kinds]);
 
   return (
-    <div className={`purchase-deck-transfer ${kinds.length === 1 ? "single-card" : "multi-card"} ${scattered ? "scattered" : "gathered"}`} ref={rootRef}>
-      <div className="purchase-deck-scroll">
+    <div {...motionWindow("transfer")} className={`purchase-deck-transfer ${kinds.length === 1 ? "single-card" : "multi-card"} ${scattered ? "scattered" : "gathered"}`}>
+      <div ref={scrollRef} className="purchase-deck-scroll">
         <header className="collection-header purchase-deck-header">
           <span aria-hidden="true" />
           <div>

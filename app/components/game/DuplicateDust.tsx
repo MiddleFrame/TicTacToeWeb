@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useEffect, useRef, useState } from "react";
 import type { CardDrop } from "../../game/card-purchase";
 import { useLocalization } from "../../game/localization";
@@ -17,7 +18,7 @@ export function DuplicateDust({ drop, before, after, onDone }: { drop: CardDrop;
     const finish = window.setTimeout(() => complete.current(), reduced ? 100 : 2100);
     return () => { window.clearTimeout(fill); window.clearTimeout(finish); };
   }, []);
-  return <div className="modal-backdrop"><section className="dust-panel" role="dialog" aria-modal="true" aria-label={copy.dust}>
+  return <div {...motionWindow("dust")} className="modal-backdrop"><section className="dust-panel" role="dialog" aria-modal="true" aria-label={copy.dust}>
     <h2>{copy.dust}</h2>
     <div className="dust-card"><PurchaseCardFace kind={drop.kind} /></div>
     <strong className="dust-amount">+{after - before} {copy.xp}</strong>

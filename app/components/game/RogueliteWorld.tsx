@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useState } from "react";
 import { GameRuntime } from "../GameRuntime";
 import { useLocalization } from "../../game/localization";
@@ -29,7 +30,7 @@ export function RogueliteWorld({ worldControls }: WorldSceneProps) {
         <div aria-hidden="true"><Figure player={1} /><Figure player={2} /></div>
         <span>TIC TAC TOE</span><h1>ROGUELITE</h1>
       </div>}>
-      {panel === "menu" ? <>
+      {panel === "menu" ? <div {...motionWindow("run-home")} className="roguelite-home">
         <div className="unity-menu-actions">
           <button className="unity-menu-button unity-menu-button-main" disabled={!progress.progress} onClick={() => onStart("roguelike")}>{ru ? "Новый забег" : "New run"}</button>
         </div>
@@ -45,7 +46,7 @@ export function RogueliteWorld({ worldControls }: WorldSceneProps) {
           <button onClick={() => setPanel("store")}><Image src="/game/menu/store.png" alt="" width="88" height="76" unoptimized /><span>{t("store")}</span></button>
           <button onClick={() => setPanel("settings")}><Image src="/game/menu/settings.png" alt="" width="88" height="76" unoptimized /><span>{t("settings")}</span></button>
         </nav>
-      </> : <section className="roguelite-panel">
+      </div> : <section key={panel} {...motionWindow("rogue-" + panel)} className="roguelite-panel">
         <h2>{panel === "settings" ? t("settings") : panel === "collection" ? (ru ? "Карты TTTR" : "TTTR cards") : (ru ? "Магазин TTTR" : "TTTR store")}</h2>
         {panel === "settings" ? <div className="settings-panel">
           <button className="settings-row settings-toggle" onClick={() => setLanguage(ru ? "en" : "ru")}><span>{t("language")}</span><strong>{ru ? t("russian") : t("english")}</strong></button>

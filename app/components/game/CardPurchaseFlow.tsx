@@ -1,3 +1,4 @@
+import { motionWindow } from "./window-motion";
 import { useEffect, useMemo, useState } from "react";
 import type { CardKind } from "../../game/cards";
 import { useLocalization } from "../../game/localization";
@@ -65,7 +66,7 @@ export function CardPurchaseFlow({
     return <DuplicateDust drop={drop} before={drop.xpBefore ?? Math.max(0, after - drop.xp)} after={after} onDone={advance} />;
   }
   if (phase === "done") {
-    return <div className="modal-backdrop"><section className="dust-panel" role="dialog" aria-modal="true" aria-label={copy.done}>
+    return <div {...motionWindow("purchase-done")} className="modal-backdrop"><section className="dust-panel" role="dialog" aria-modal="true" aria-label={copy.done}>
       <h2>{copy.done}</h2>
       <button className="primary-button" disabled={!canBuyAgain} onClick={onBuyAgain}>{copy.buyAgain} · 50</button>
       {freshKinds.length > 0 && <button className="secondary-button" onClick={() => onComplete(freshKinds.at(-1)!)}>{copy.collection}</button>}

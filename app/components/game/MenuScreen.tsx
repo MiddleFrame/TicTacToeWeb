@@ -39,7 +39,7 @@ export function MenuScreen(props: MenuScreenProps) {
         <PassShortcuts passes={props.passes} onOpen={props.onPass} />
         <nav className="unity-menu-nav" aria-label="Разделы">
           <button onClick={props.onDeck}>
-            <Image src="/game/menu/deck.png" alt="" width="88" height="76" unoptimized />
+            <Image data-motion-anchor="deck-art" src="/game/menu/deck.png" alt="" width="88" height="76" unoptimized />
             <span>{t("deck")}</span>
           </button>
           <button onClick={props.onStore}>

@@ -6,6 +6,7 @@ import "../app/globals.css";
 import "../app/worlds.css";
 import "../app/progression.css";
 import "../app/viewport.css";
+import "../app/window-motion.css";
 
 document.documentElement.dataset.platform = "android";
 

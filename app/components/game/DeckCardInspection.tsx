@@ -35,7 +35,7 @@ export function DeckCardInspection({ kind, onClose, origin }: DeckCardInspection
 
   useLayoutEffect(() => {
     const inspectedCard = cardRef.current;
-    if (!inspectedCard) return;
+    if (!inspectedCard || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const transform = originTransform(origin, inspectedCard.getBoundingClientRect());
     const animation = inspectedCard.animate(
       [
