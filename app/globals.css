@@ -26,7 +26,6 @@
 }
 
 :root[data-platform="android"] {
-  --safe-area-bottom: max(48px, env(safe-area-inset-bottom, 0px));
   -webkit-text-size-adjust: 100%;
   touch-action: manipulation;
 }

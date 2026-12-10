@@ -41,7 +41,7 @@ test("Android release excludes site-only assets and shrinks native code", async 
   assert.equal(resources.filter((path) => path.endsWith("splash.png")).length, 0);
 });
 
-test("Android uses edge-to-edge rendering in portrait orientation", async () => {
+test("Android supports edge-to-edge rendering in portrait orientation", async () => {
   const activity = await readProjectFile(
     "android/app/src/main/java/com/MiddleFrame/Tictactoe/GameActivity.java",
   );
@@ -61,13 +61,14 @@ test("Android keeps the branded bootstrap splash visible for two seconds", async
   assert.match(activity, /setKeepOnScreenCondition/);
 });
 
-test("Android reserves navigation-bar space even when WebView reports no safe area", async () => {
+test("Android game layout uses the remaining navigation inset", async () => {
   const entrypoint = await readProjectFile("android-client/main.tsx");
   const styles = await readProjectFile("app/globals.css");
 
   assert.match(entrypoint, /document\.documentElement\.dataset\.platform = "android"/);
   assert.match(styles, /:root\[data-platform="android"\]/);
-  assert.match(styles, /--safe-area-bottom: max\(48px,/);
+  assert.match(styles, /--safe-area-bottom: env\(safe-area-inset-bottom, 0px\)/);
+  assert.doesNotMatch(styles, /--safe-area-bottom:\s*max\(48px,/);
   assert.match(styles, /\.unity-menu-content \{\s+min-height: 0;/);
 });
 

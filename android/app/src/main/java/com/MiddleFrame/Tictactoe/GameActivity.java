@@ -2,6 +2,7 @@ package com.MiddleFrame.Tictactoe;
 
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.os.Build;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.WindowCompat;
 import com.getcapacitor.BridgeActivity;
@@ -26,7 +27,11 @@ public class GameActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             getBridge().getWebView().getSettings().setSupportZoom(false);
         }
-        WindowCompat.enableEdgeToEdge(getWindow());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            WindowCompat.enableEdgeToEdge(getWindow());
+        } else {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+        }
     }
 
     @Override
