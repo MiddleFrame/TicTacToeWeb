@@ -1,9 +1,4 @@
-import type { Player } from "./engine.ts";
-
 const ONLINE_ROUND_PAUSE_MS = 2000;
-const WIN_RESULT_ANIMATION_MS = 3400;
-const DRAW_RESULT_ANIMATION_MS = 4300;
-
-export function onlineRoundAdvanceDelay(roundWinner: Player | null) {
-  return (roundWinner ? WIN_RESULT_ANIMATION_MS : DRAW_RESULT_ANIMATION_MS) + ONLINE_ROUND_PAUSE_MS;
-}
+export const RESULT_PRESENTATION_MS = 900;
+export const MATCH_FOUND_MS = 320;
+export const ONLINE_ROUND_ADVANCE_MS = RESULT_PRESENTATION_MS + ONLINE_ROUND_PAUSE_MS;

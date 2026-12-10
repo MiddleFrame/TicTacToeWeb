@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { awardMatchByForfeit, createGame, endTurn } from "../../app/game/engine.ts";
 
-import { onlineRoundAdvanceDelay } from "../../app/game/round-transition.ts";
+import { ONLINE_ROUND_ADVANCE_MS, RESULT_PRESENTATION_MS } from "../../app/game/round-transition.ts";
 import { applyNetworkIntent } from "../../app/game/photon.ts";
 
 test("awards the online match when the opponent leaves", () => {
@@ -15,8 +15,7 @@ test("awards the online match when the opponent leaves", () => {
 });
 
 test("online rounds start two seconds after their result animation", () => {
-  assert.equal(onlineRoundAdvanceDelay(1), 5400);
-  assert.equal(onlineRoundAdvanceDelay(null), 6300);
+  assert.equal(ONLINE_ROUND_ADVANCE_MS - RESULT_PRESENTATION_MS, 2000);
 });
 
 test("accepts gameplay intents only from the active remote player", () => {

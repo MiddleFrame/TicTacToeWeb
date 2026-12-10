@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { settleThaw, startNextRound, type GameState, type Player } from "../../../game/engine";
-import { onlineRoundAdvanceDelay } from "../../../game/round-transition";
+import { ONLINE_ROUND_ADVANCE_MS } from "../../../game/round-transition";
 import type { GameMode } from "../types";
 import type { PlaySound } from "./useGameAudio";
 
@@ -20,13 +20,13 @@ export function useGamePhaseEffects(options: GamePhaseEffectsOptions) {
     if (!active || (game.phase !== "round-over" && game.phase !== "game-over")) return;
     const cues = game.roundWinner
       ? [
-          window.setTimeout(() => playSfx("placeFill", 0.42), 650),
-          window.setTimeout(() => playSfx("impact", 0.62), 1900),
-          window.setTimeout(() => playSfx("placeScale", 0.55), 2500),
+          window.setTimeout(() => playSfx("placeFill", 0.42), 265),
+          window.setTimeout(() => playSfx("impact", 0.62), 505),
+          window.setTimeout(() => playSfx("placeScale", 0.55), 690),
         ]
       : [
-          window.setTimeout(() => playSfx("impact", 0.46), 2780),
-          window.setTimeout(() => playSfx("placeScale", 0.42), 3500),
+          window.setTimeout(() => playSfx("impact", 0.46), 575),
+          window.setTimeout(() => playSfx("placeScale", 0.42), 740),
         ];
     return () => cues.forEach((cue) => window.clearTimeout(cue));
   }, [active, game.phase, game.roundWinner, playSfx]);
@@ -35,7 +35,7 @@ export function useGamePhaseEffects(options: GamePhaseEffectsOptions) {
     if (mode !== "online" || networkSide !== 1 || game.phase !== "round-over") return;
     const timeout = window.setTimeout(() => {
       setGame((current) => current.phase === "round-over" ? startNextRound(current) : current);
-    }, onlineRoundAdvanceDelay(game.roundWinner));
+    }, ONLINE_ROUND_ADVANCE_MS);
     return () => window.clearTimeout(timeout);
   }, [game.phase, game.roundWinner, mode, networkSide, setGame]);
 

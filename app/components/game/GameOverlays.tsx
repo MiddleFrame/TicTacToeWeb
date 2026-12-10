@@ -1,5 +1,6 @@
 import { motionWindow } from "./window-motion";
-import type { ReactNode } from "react";
+import { RESULT_PRESENTATION_MS } from "../../game/round-transition";
+import type { CSSProperties, ReactNode } from "react";
 import { ROUNDS_TO_WIN, type GameState, type Player } from "../../game/engine";
 import { getRoundResult, type ResultTone } from "../../game/game-presentation";
 import { Figure } from "./Primitives";
@@ -82,7 +83,7 @@ export function ResultModal({ experience, autoAdvance = false, continueAvailable
   const result = getRoundResult(game, viewer, t);
   const isRoguelike = context === "roguelike";
   return (
-    <div {...motionWindow("result")} className={`modal-backdrop result-backdrop result-${result.tone} ${result.winner ? `winner-${result.winner}` : "draw"}`} role="presentation">
+    <div {...motionWindow("result")} style={{ "--result-duration": `${RESULT_PRESENTATION_MS}ms` } as CSSProperties} className={`modal-backdrop result-backdrop result-${result.tone} ${result.winner ? `winner-${result.winner}` : "draw"}`} role="presentation">
       <section className="result-modal" role="dialog" aria-modal="true" aria-labelledby="result-title">
         <span className="eyebrow">{t("roundComplete")}</span>
         <ResultAnimation tone={result.tone} winner={result.winner} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { MATCH_FOUND_MS } from "../game/round-transition";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   createGame,
@@ -126,7 +127,7 @@ export function GameRuntime(props: RuntimeProps) {
       previousTurnRef.current = game.turn;
       showTurnBanner(game.turn);
       setScreen("game");
-    }, 1900);
+    }, MATCH_FOUND_MS);
     return () => window.clearTimeout(timeout);
   }, [game.turn, network.phase, screen, showTurnBanner]);
 

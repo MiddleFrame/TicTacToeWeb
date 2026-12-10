@@ -110,7 +110,7 @@ function leave(node: HTMLElement, name: string) {
     window.clearTimeout(timer);
     exit.held = false;
     delete layer.dataset.motionHold;
-    timer = window.setTimeout(exit.remove, 245);
+    timer = window.setTimeout(exit.remove, 370);
   }, remove() {
     window.clearTimeout(timer);
     layer.remove();
@@ -154,7 +154,7 @@ export function motionWindow(name: string) {
         }
         animations = handoff(node, name, outgoing);
         node.dataset.motionEnter = name;
-        timer = window.setTimeout(() => { delete node.dataset.motionEnter; delete node.dataset.motionPaired; }, 490);
+        timer = window.setTimeout(() => { delete node.dataset.motionEnter; delete node.dataset.motionPaired; }, 1100);
       });
       return () => {
         active = false;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as transition from "../../app/game/round-transition.ts";
 import * as engine from "../../app/game/engine.ts";
 import * as presentation from "../../app/game/game-presentation.ts";
 import * as roguelike from "../../app/game/roguelike.ts";
@@ -22,6 +23,7 @@ function runtimeFixture(roguelite) {
     react: hooks.react, "react/jsx-runtime": jsxRuntime,
     "../game/engine": { ...engine, playCard: (game) => ({ ...game, phase: "game-over", roundWinner: 1, gameWinner: 1 }) },
     "../game/game-presentation": presentation,
+    "../game/round-transition": transition,
     "../game/roguelike": roguelike,
     "./game/GameScene": { GameScene: noop },
     "./game/hooks/useDamageSequence": { useDamageSequence: () => ({ flights: [], clearFlights: noop, setCellRef: noop, setHealthRef: noop, previewDamage: {} }) },
