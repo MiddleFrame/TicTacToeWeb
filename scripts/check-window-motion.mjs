@@ -71,7 +71,7 @@ try {
   const screen = (name) => `[data-motion-window="${name}"]:not([data-motion-ghost])`;
   const exists = (selector) => evaluate(`!!document.querySelector(${JSON.stringify(selector)})`);
   async function ready(name) {
-    await waitFor(async () => await exists(screen(name)) && !await exists(".game-viewport[inert], [data-motion-ghost], [data-motion-flight]"), name);
+    await waitFor(async () => await exists(screen(name)) && !await exists(".game-viewport[inert], [data-motion-ghost], [data-motion-flight]") && !await exists(screen(name) + "[data-motion-enter]"), name);
   }
   async function touch(selector) {
     const point = await evaluate(`(() => {const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
@@ -82,6 +82,21 @@ try {
   await size(360, 640);
   await send("Page.navigate", { url: server.resolvedUrls.local[0] });
   await ready("menu");
+  const menuTiming = await evaluate(`(() => {
+    const menu = document.querySelector('[data-motion-window="menu"]');
+    menu.dataset.motionEnter = "menu";
+    const timing = [...menu.querySelectorAll(".unity-menu-actions > button")].map(button => {
+      const style = getComputedStyle(button);
+      return {delay: parseFloat(style.animationDelay), x: parseFloat(style.getPropertyValue("--arrival-x"))};
+    });
+    const rootAnimation = getComputedStyle(menu).animationName;
+    delete menu.dataset.motionEnter;
+    return {timing, rootAnimation};
+  })()`);
+  assert.equal(menuTiming.rootAnimation, "none");
+  assert(menuTiming.timing.length >= 3);
+  assert(menuTiming.timing.slice(1).every((button, index) =>
+    button.delay > menuTiming.timing[index].delay && button.x * menuTiming.timing[index].x < 0));
   await touch(".unity-menu-nav button:nth-child(3)");
   await waitFor(() => exists("[data-motion-hold]"), "pending screen cover");
   assert(await exists(".game-viewport[inert]"));
@@ -123,6 +138,25 @@ try {
   await touch(".unity-menu-nav button:nth-child(1)");
   await ready("collection");
   assert.equal(await exists("[data-motion-enter], [data-motion-ghost], [data-motion-flight]"), false);
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  await touch(".collection-header button");
+  await ready("menu");
+  await touch(".unity-menu-actions > button:first-child");
+  const card = ".unity-hand-card:not(:disabled)";
+  await waitFor(async () => await exists(screen("battle") + "[data-motion-enter]") &&
+    !await exists(".game-viewport[inert]") && await exists(card), "interactive battle entrance");
+  const point = await evaluate(`(() => {
+    const rect = document.querySelector("${card}").getBoundingClientRect();
+    return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
+  })()`);
+  await send("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", clickCount: 1 });
+  await waitFor(() => exists(".unity-hand-card.dragging"), "drag during hand entrance");
+  const anchored = await evaluate(`(() => {
+    const slot = document.querySelector(".unity-hand-card.dragging").parentElement;
+    return getComputedStyle(slot).translate === "none" && getComputedStyle(slot).rotate === "none";
+  })()`);
+  assert(anchored, "the grabbed card must keep viewport coordinates during the deal");
+  await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", clickCount: 1 });
   console.log("Passed cold import, cancellation, input isolation, shared travel, scrolled exit and reduced motion.");
 } finally {
   socket?.close();

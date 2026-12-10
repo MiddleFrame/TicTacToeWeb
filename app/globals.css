@@ -2892,7 +2892,7 @@ body[data-game-screen="menu"]::before {
 
 .matchmaking-animation.is-matched .matchmaking-grid-line,
 .matchmaking-animation.is-matched .matchmaking-cells {
-  animation: matchmaking-board-found 1850ms ease both;
+  animation: matchmaking-board-found var(--match-found) ease both;
 }
 
 .matchmaking-animation.is-matched .matchmaking-token {
@@ -2902,15 +2902,15 @@ body[data-game-screen="menu"]::before {
 }
 
 .matchmaking-animation.is-matched .matchmaking-token.is-x {
-  animation: matchmaking-x-found 1850ms cubic-bezier(0.28, 0.78, 0.2, 1) both;
+  animation: matchmaking-x-found var(--match-found) cubic-bezier(0.28, 0.78, 0.2, 1) both;
 }
 
 .matchmaking-animation.is-matched .matchmaking-token.is-o {
-  animation: matchmaking-o-found 1850ms cubic-bezier(0.28, 0.78, 0.2, 1) both;
+  animation: matchmaking-o-found var(--match-found) cubic-bezier(0.28, 0.78, 0.2, 1) both;
 }
 
 .matchmaking-animation.is-matched .matchmaking-fusion {
-  animation: matchmaking-fusion-found 1850ms cubic-bezier(0.16, 0.85, 0.25, 1) both;
+  animation: matchmaking-fusion-found var(--match-found) cubic-bezier(0.16, 0.85, 0.25, 1) both;
 }
 
 .matchmaking-animation.is-failed .matchmaking-grid-line,
@@ -3085,20 +3085,20 @@ body[data-game-screen="menu"]::before {
   padding: 18px 24px 22px;
   overflow: auto;
   text-align: center;
-  animation: result-card-in 620ms cubic-bezier(0.18, 0.9, 0.24, 1.16) both;
+  animation: result-card-in 370ms cubic-bezier(0.18, 0.9, 0.24, 1.16) both;
 }
 
 .result-backdrop.winner-1 .result-modal,
 .result-backdrop.winner-2 .result-modal {
   animation:
-    result-card-in 620ms cubic-bezier(0.18, 0.9, 0.24, 1.16) both,
-    result-victory-shake 3400ms linear both;
+    result-card-in 370ms cubic-bezier(0.18, 0.9, 0.24, 1.16) both,
+    result-victory-shake var(--result-duration) linear both;
 }
 
 .result-backdrop.draw .result-modal {
   animation:
-    result-card-in 620ms cubic-bezier(0.18, 0.9, 0.24, 1.16) both,
-    result-draw-shake 4300ms linear both;
+    result-card-in 370ms cubic-bezier(0.18, 0.9, 0.24, 1.16) both,
+    result-draw-shake var(--result-duration) linear both;
 }
 
 .result-animation {
@@ -3121,7 +3121,7 @@ body[data-game-screen="menu"]::before {
   opacity: 0;
   transform: translateX(-50%);
   animation:
-    result-rays-arrive 1500ms 350ms ease-out both,
+    result-rays-arrive 320ms 290ms ease-out both,
     result-rays-spin 22s 350ms linear infinite;
 }
 
@@ -3167,7 +3167,7 @@ body[data-game-screen="menu"]::before {
 
 .result-defeat .result-rays {
   animation:
-    result-rays-arrive 1700ms 350ms ease-out both,
+    result-rays-arrive 320ms 290ms ease-out both,
     result-rays-spin 28s 350ms linear infinite;
 }
 
@@ -3249,14 +3249,14 @@ body[data-game-screen="menu"]::before {
   font-size: 70px;
 }
 
-.winner-1 .result-figure-x { animation: result-x-wins 3400ms linear both; }
-.winner-1 .result-figure-o { animation: result-o-loses 3400ms linear both; }
-.winner-2 .result-figure-x { animation: result-x-loses 3400ms linear both; }
-.winner-2 .result-figure-o { animation: result-o-wins 3400ms linear both; }
+.winner-1 .result-figure-x { animation: result-x-wins var(--result-duration) linear both; }
+.winner-1 .result-figure-o { animation: result-o-loses var(--result-duration) linear both; }
+.winner-2 .result-figure-x { animation: result-x-loses var(--result-duration) linear both; }
+.winner-2 .result-figure-o { animation: result-o-wins var(--result-duration) linear both; }
 .winner-1 .result-impact,
-.winner-2 .result-impact { animation: result-impact-burst 3400ms ease both; }
-.draw .result-figure-x { animation: result-x-draw 4300ms linear both; }
-.draw .result-figure-o { animation: result-o-draw 4300ms linear both; }
+.winner-2 .result-impact { animation: result-impact-burst var(--result-duration) ease both; }
+.draw .result-figure-x { animation: result-x-draw var(--result-duration) linear both; }
+.draw .result-figure-o { animation: result-o-draw var(--result-duration) linear both; }
 
 .result-confetti {
   position: absolute;
@@ -3274,7 +3274,7 @@ body[data-game-screen="menu"]::before {
   opacity: 0;
   border-radius: 2px;
   background: var(--confetti-color);
-  animation: result-confetti 1100ms var(--confetti-delay) cubic-bezier(0.1, 0.65, 0.2, 1) both;
+  animation: result-confetti 235ms var(--confetti-delay) cubic-bezier(0.1, 0.65, 0.2, 1) both;
 }
 
 .result-confetti i:nth-child(6n + 1) { --confetti-color: #ffca3a; }
@@ -3283,29 +3283,26 @@ body[data-game-screen="menu"]::before {
 .result-confetti i:nth-child(6n + 4) { --confetti-color: #8ac926; }
 .result-confetti i:nth-child(6n + 5) { --confetti-color: #7b61ff; }
 .result-confetti i:nth-child(6n) { --confetti-color: #ff8fab; }
-.result-confetti i:nth-child(1) { --confetti-x: 9%; --confetti-delay: 3100ms; }
-.result-confetti i:nth-child(2) { --confetti-x: 14%; --confetti-delay: 3230ms; }
-.result-confetti i:nth-child(3) { --confetti-x: 20%; --confetti-delay: 3140ms; }
-.result-confetti i:nth-child(4) { --confetti-x: 27%; --confetti-delay: 3270ms; }
-.result-confetti i:nth-child(5) { --confetti-x: 33%; --confetti-delay: 3180ms; }
-.result-confetti i:nth-child(6) { --confetti-x: 39%; --confetti-delay: 3300ms; }
-.result-confetti i:nth-child(7) { --confetti-x: 44%; --confetti-delay: 3130ms; }
-.result-confetti i:nth-child(8) { --confetti-x: 48%; --confetti-delay: 3250ms; }
-.result-confetti i:nth-child(9) { --confetti-x: 52%; --confetti-delay: 3160ms; }
-.result-confetti i:nth-child(10) { --confetti-x: 57%; --confetti-delay: 3290ms; }
-.result-confetti i:nth-child(11) { --confetti-x: 62%; --confetti-delay: 3120ms; }
-.result-confetti i:nth-child(12) { --confetti-x: 67%; --confetti-delay: 3240ms; }
-.result-confetti i:nth-child(13) { --confetti-x: 72%; --confetti-delay: 3170ms; }
-.result-confetti i:nth-child(14) { --confetti-x: 77%; --confetti-delay: 3310ms; }
-.result-confetti i:nth-child(15) { --confetti-x: 82%; --confetti-delay: 3150ms; }
-.result-confetti i:nth-child(16) { --confetti-x: 87%; --confetti-delay: 3260ms; }
-.result-confetti i:nth-child(17) { --confetti-x: 92%; --confetti-delay: 3190ms; }
-.result-confetti i:nth-child(18) { --confetti-x: 96%; --confetti-delay: 3320ms; }
+.result-confetti i:nth-child(1) { --confetti-x: 9%; --confetti-delay: 550ms; }
+.result-confetti i:nth-child(2) { --confetti-x: 14%; --confetti-delay: 615ms; }
+.result-confetti i:nth-child(3) { --confetti-x: 20%; --confetti-delay: 570ms; }
+.result-confetti i:nth-child(4) { --confetti-x: 27%; --confetti-delay: 635ms; }
+.result-confetti i:nth-child(5) { --confetti-x: 33%; --confetti-delay: 590ms; }
+.result-confetti i:nth-child(6) { --confetti-x: 39%; --confetti-delay: 650ms; }
+.result-confetti i:nth-child(7) { --confetti-x: 44%; --confetti-delay: 565ms; }
+.result-confetti i:nth-child(8) { --confetti-x: 48%; --confetti-delay: 625ms; }
+.result-confetti i:nth-child(9) { --confetti-x: 52%; --confetti-delay: 580ms; }
+.result-confetti i:nth-child(10) { --confetti-x: 57%; --confetti-delay: 645ms; }
+.result-confetti i:nth-child(11) { --confetti-x: 62%; --confetti-delay: 560ms; }
+.result-confetti i:nth-child(12) { --confetti-x: 67%; --confetti-delay: 620ms; }
+.result-confetti i:nth-child(13) { --confetti-x: 72%; --confetti-delay: 585ms; }
+.result-confetti i:nth-child(14) { --confetti-x: 77%; --confetti-delay: 655ms; }
+.result-confetti i:nth-child(15) { --confetti-x: 82%; --confetti-delay: 575ms; }
+.result-confetti i:nth-child(16) { --confetti-x: 87%; --confetti-delay: 630ms; }
+.result-confetti i:nth-child(17) { --confetti-x: 92%; --confetti-delay: 595ms; }
+.result-confetti i:nth-child(18) { --confetti-x: 96%; --confetti-delay: 660ms; }
 
-.winner-1 .result-confetti i,
-.winner-2 .result-confetti i {
-  animation-delay: calc(var(--confetti-delay) - 850ms);
-}
+.result-confetti i:nth-child(even) { display: none; }
 
 .draw .result-confetti i {
   width: 5px;
@@ -3321,7 +3318,7 @@ body[data-game-screen="menu"]::before {
 
 .result-modal h2 {
   margin: 2px 0 4px;
-  animation: result-title-in 500ms 980ms ease both;
+  animation: result-title-in 230ms 450ms ease both;
 }
 
 .result-progress {
@@ -3383,7 +3380,7 @@ body[data-game-screen="menu"]::before {
 
 .result-win-marks i.won {
   background: var(--ink);
-  animation: result-mark-pop 520ms 1200ms cubic-bezier(0.18, 0.9, 0.3, 1.5) both;
+  animation: result-mark-pop 220ms 645ms cubic-bezier(0.18, 0.9, 0.3, 1.5) both;
 }
 
 .result-modal .result-next-round {
@@ -3516,29 +3513,20 @@ body[data-game-screen="menu"]::before {
 }
 
 @keyframes result-card-in {
-  0% { opacity: 0; transform: translateY(42px) scale(0.84) rotate(-1.5deg); }
+  0% { transform: translateY(65dvh) rotate(-5deg); }
   70% { opacity: 1; transform: translateY(-4px) scale(1.018) rotate(0.4deg); }
   100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
 }
 
 @keyframes result-victory-shake {
-  0%, 53%, 65%, 100% { translate: 0 0; }
-  55% { translate: -8px 3px; }
-  56.5% { translate: 9px -3px; }
-  58% { translate: -7px -2px; }
-  59.5% { translate: 6px 2px; }
-  61% { translate: -4px 0; }
+  0%, 52%, 70%, 100% { translate: 0 0; }
+  56% { translate: -4px 2px; }
   63% { translate: 2px -1px; }
 }
-
 @keyframes result-draw-shake {
-  0%, 62%, 73%, 100% { translate: 0 0; }
-  64% { translate: -9px 3px; }
-  65.5% { translate: 10px -4px; }
-  67% { translate: -8px -2px; }
-  68.5% { translate: 7px 3px; }
-  70% { translate: -4px 0; }
-  71.5% { translate: 3px -1px; }
+  0%, 60%, 78%, 100% { translate: 0 0; }
+  64% { translate: 0 4px; }
+  71% { translate: 0 -2px; }
 }
 
 @keyframes result-rays-spin {
@@ -5111,7 +5099,7 @@ body[data-game-screen="menu"]::before {
       transparent 92%
     );
   filter: drop-shadow(0 5px 5px rgb(0 0 0 / 14%));
-  animation: turn-paper-unity 760ms ease both;
+  animation: turn-paper-unity 320ms ease both;
 }
 
 .unity-turn-banner > span {
@@ -5126,19 +5114,9 @@ body[data-game-screen="menu"]::before {
 }
 
 @keyframes turn-paper-unity {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -42%) scaleX(0.2);
-  }
-  35%,
-  70% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scaleX(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -58%) scaleX(0.35);
-  }
+  0% { clip-path: inset(0 100% 0 0); }
+  24%, 78% { clip-path: inset(0); }
+  100% { clip-path: inset(0 0 0 100%); }
 }
 
 @keyframes unity-pattern-drift {

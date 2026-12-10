@@ -23,7 +23,7 @@ test("only the host advances an online round after its result delay", async () =
   assert.equal(guest.clock.timers.size, 0);
   const host = fixture(1);
   assert.equal(host.game.phase, "round-over");
-  assert.equal([...host.clock.timers.values()][0].duration, transition.onlineRoundAdvanceDelay(1));
+  assert.equal([...host.clock.timers.values()][0].duration, transition.ONLINE_ROUND_ADVANCE_MS);
   await host.clock.tickTimer();
   assert.equal(host.game.phase, "playing");
   assert.equal(host.game.scoreToWin, 15);

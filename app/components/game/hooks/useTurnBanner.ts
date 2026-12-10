@@ -17,7 +17,7 @@ export function useTurnBanner(initialPlayer: Player | null = null) {
     timeoutRef.current = window.setTimeout(() => {
       timeoutRef.current = null;
       setPlayer(null);
-    }, 760);
+    }, 320);
   }, []);
 
   useEffect(() => hide, [hide]);
