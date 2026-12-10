@@ -63,7 +63,7 @@ export function StoreScreen(props: StoreScreenProps) {
       <div className="collection-banners" role="region" aria-label={t("store")} tabIndex={0}>
         {COLLECTIONS.map((collection) => {
           const remaining = collectionCards(collection.id).filter((kind) => !props.unlockedKinds.includes(kind)).length;
-          return <section key={collection.id} className={`collection-banner ${remaining === 0 ? "collection-complete" : ""}`} style={{ "--element-color": collection.color } as CSSProperties}>
+          return <section key={collection.id} data-motion-collection={collection.id} className={`collection-banner ${remaining === 0 ? "collection-complete" : ""}`} style={{ "--element-color": collection.color } as CSSProperties}>
             <Image className="banner-art" src={collection.image} alt="" width="100" height="100" unoptimized />
             <h2>{collection.name[language]}</h2>
             <strong>{remaining === 0 ? copy.completed : `${copy.remaining}: ${remaining}`}</strong>
