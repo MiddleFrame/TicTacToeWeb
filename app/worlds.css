@@ -48,8 +48,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 16px;
+  overflow-y: auto;
+  gap: clamp(8px, 2dvh, 16px);
   padding: 24px;
   text-align: center;
   background: var(--paper);
@@ -65,24 +65,32 @@
   width: min(280px, 100%);
 }
 
-.world-loading-mark {
-  display: flex;
-  gap: 18px;
-  font-size: 64px;
-  line-height: 1;
-  margin-bottom: 20px;
+.world-loading > * { flex-shrink: 0; }
+.world-loading > :first-child { margin-top: auto; }
+.world-loading > :last-child { margin-bottom: auto; }
+.world-loading h1 .unity-logo {
+  width: auto;
+  max-height: 16dvh;
+  max-width: min(74vw, 280px);
+  display: block;
 }
-
-.world-loading-mark span {
-  animation: world-mark-print 1.65s ease-out infinite;
+.world-loading p { position: relative; margin: 8px auto 14px; }
+.world-loading p[role="status"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -10px;
+  height: 2px;
+  background: currentColor;
+  animation: loading-line 1.45s ease-in-out 300ms infinite both;
 }
-.world-loading-mark span:nth-child(2) { animation-delay: .14s; }
-.world-loading-mark span:nth-child(3) { animation-delay: .28s; }
-@keyframes world-mark-print {
-  0%, 12% { clip-path: inset(0 100% 0 0); }
-  42%, 90% { clip-path: inset(0); opacity: 1; }
-  100% { clip-path: inset(0); opacity: 0; }
+@keyframes loading-line {
+  0% { clip-path: inset(0 100% 0 0); }
+  50% { clip-path: inset(0); }
+  100% { clip-path: inset(0 0 0 100%); }
 }
+.rogue-marks { display: flex; gap: 8px; }
+.world-loading .rogue-marks { gap: 14px; }
+.world-loading .rogue-marks .figure { width: clamp(32px, 8dvh, 52px); }
 
 .roguelite-logo {
   display: grid;
@@ -93,7 +101,6 @@
   font-weight: 700;
 }
 
-.roguelite-logo > div { display: flex; gap: 8px; }
 .roguelite-logo .figure { width: clamp(24px, 5dvh, 42px); height: clamp(24px, 5dvh, 42px); }
 .roguelite-logo > span { font-size: clamp(13px, 2.5dvh, 22px); letter-spacing: .09em; }
 .roguelite-logo h1 { margin: 0; font-size: clamp(22px, 4.5dvh, 36px); line-height: 1; letter-spacing: -.04em; }
@@ -119,5 +126,5 @@
 .roguelite-save-error { width: min(400px, 100%); margin: 0; padding: 8px; border: 1px solid var(--ink); font-size: 12px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .world-loading-mark span { animation: none; }
+  .world-loading p[role="status"]::after { animation: none; }
 }

@@ -82,7 +82,7 @@ export function GameRuntime(props: RuntimeProps) {
     hide: hideTurnBanner,
     player: turnBanner,
     show: showTurnBanner,
-  } = useTurnBanner(1);
+  } = useTurnBanner();
   const handleOpponentLeave = useCallback(() => {
     hideTurnBanner();
     setScreen("game");
@@ -125,7 +125,7 @@ export function GameRuntime(props: RuntimeProps) {
     if (screen !== "matchmaking" || network.phase !== "ready") return;
     const timeout = window.setTimeout(() => {
       previousTurnRef.current = game.turn;
-      showTurnBanner(game.turn);
+      showTurnBanner(game.turn, "opening");
       setScreen("game");
     }, MATCH_FOUND_MS);
     return () => window.clearTimeout(timeout);
@@ -211,7 +211,7 @@ export function GameRuntime(props: RuntimeProps) {
     setRoguelike(nextRun);
     setGame(next);
     previousTurnRef.current = next.turn;
-    showTurnBanner(next.turn);
+    showTurnBanner(next.turn, "opening");
     setPauseOpen(false);
     setScreen("game");
   };
@@ -268,7 +268,7 @@ export function GameRuntime(props: RuntimeProps) {
     }
     const next = game.phase === "game-over" ? createGame(game.deckKinds) : startNextRound(game);
     previousTurnRef.current = next.turn;
-    showTurnBanner(next.turn);
+    showTurnBanner(next.turn, "opening");
     setGame(next);
   };
 
@@ -292,7 +292,7 @@ export function GameRuntime(props: RuntimeProps) {
     setRoguelike(nextRun);
     const next = createRoguelikeGame(nextRun);
     previousTurnRef.current = next.turn;
-    showTurnBanner(next.turn);
+    showTurnBanner(next.turn, "opening");
     setGame(next);
   };
 

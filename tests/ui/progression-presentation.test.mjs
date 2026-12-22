@@ -3,20 +3,20 @@ import test from "node:test";
 import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import { loadFrontendModule } from "../helpers/frontend-runtime.mjs";
+import { createAnimationClock, createHookRuntime, loadFrontendModule } from "../helpers/frontend-runtime.mjs";
 import * as collections from "../../app/game/collections.ts";
 import * as progression from "../../app/game/element-progression.ts";
 import { progressionCopy } from "../../app/game/progression-copy.ts";
 
-function screen(language) {
+function screen(language, react = React, globals = {}) {
   const shared = {
-    react: React, "react/jsx-runtime": jsxRuntime,
+    react, "react/jsx-runtime": jsxRuntime,
     "../../game/collections": collections,
     "../../game/element-progression": progression,
     "../../game/progression-copy": { progressionCopy },
     "../../game/localization": { useLocalization: () => ({ language, t: key => key }) },
   };
-  const bars = loadFrontendModule("app/components/game/ElementProgress.tsx", { ...shared, "./Image": { Image: ({ src, alt, width, height, className }) => React.createElement("img", { src, alt, width, height, className }) } });
+  const bars = loadFrontendModule("app/components/game/ElementProgress.tsx", { ...shared, "./Image": { Image: ({ src, alt, width, height, className }) => React.createElement("img", { src, alt, width, height, className }) } }, globals);
   const { PassScreen } = loadFrontendModule("app/components/game/PassScreen.tsx", { ...shared, "./ElementProgress": bars, "./Primitives": { BackIcon: () => React.createElement("span", null, "back") } });
   return { PassScreen, ...bars };
 }
@@ -45,6 +45,28 @@ test("rendered progress bars use the next collection-specific cost and keep full
   assert.match(regular, /Level 80/);
   assert.match(ice, /10 \/ 1050/);
   assert.match(ice, /Level 40/);
+});
+
+test("idle progress uses no frames and switching collections cancels the previous count", async () => {
+  const clock = createAnimationClock();
+  const hooks = createHookRuntime();
+  const { ElementProgress } = screen("en", hooks.react, clock.globals);
+  const render = (props) => {
+    const bar = hooks.render(ElementProgress, props);
+    hooks.commit();
+    return renderToStaticMarkup(bar);
+  };
+  assert.match(render({ collectionId: "regular", xp: 30 }), /aria-valuenow="30"/);
+  assert.equal(clock.frames.size, 0);
+  const award = { collectionId: "regular", from: 30, xp: 60 };
+  render(award);
+  await clock.tickFrame(475);
+  assert.match(render(award), /aria-valuenow="45"/);
+  assert.match(render({ collectionId: "ice", xp: 250 }), /aria-valuenow="250"/);
+  assert.equal(clock.frames.size, 0);
+  hooks.unmount();
+  await clock.tickFrame();
+  assert.equal(hooks.writesAfterUnmount(), 0);
 });
 
 test("historical rewards remain a separate claim-all action, not replacement cosmetic rewards", () => {

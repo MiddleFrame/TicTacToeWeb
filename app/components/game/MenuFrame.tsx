@@ -2,6 +2,17 @@ import { motionWindow } from "./window-motion";
 import type { ReactNode } from "react";
 import { useLocalization } from "../../game/localization";
 import { Image } from "./Image";
+import { Figure } from "./Primitives";
+
+export function PlusLogo() {
+  return <Image data-motion-anchor="plus-logo" className="unity-logo" src="/game/logo.png" alt="Tic Tac Toe Plus Card Game" width="420" height="160" priority unoptimized />;
+}
+
+export function RogueMarks() {
+  return <div className="rogue-marks" aria-hidden="true">
+    <Figure player={1} motionAnchor="rogue-x" /><Figure player={2} motionAnchor="rogue-o" />
+  </div>;
+}
 
 export function MenuFrame({ brand, children, worldControls, coins }: {
   brand: ReactNode;

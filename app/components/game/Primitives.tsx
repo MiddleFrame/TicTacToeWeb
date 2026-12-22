@@ -1,9 +1,12 @@
 import type { CSSProperties } from "react";
 import type { Player } from "../../game/engine";
 
-export function Figure({ player, small = false, className = "", style }: { player: Player; small?: boolean; className?: string; style?: CSSProperties }) {
+export function Figure({ player, small = false, className = "", style, motionAnchor }: {
+  player: Player; small?: boolean; className?: string; style?: CSSProperties; motionAnchor?: string;
+}) {
   return (
     <span
+      data-motion-anchor={motionAnchor}
       className={`figure figure-${player === 1 ? "x" : "o"} ${small ? "figure-small" : ""} ${className}`}
       style={style}
       aria-hidden="true"

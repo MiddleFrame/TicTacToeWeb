@@ -20,8 +20,10 @@ export function DuplicateDust({ drop, before, after, onDone }: { drop: CardDrop;
   }, []);
   return <div {...motionWindow("dust")} className="modal-backdrop"><section className="dust-panel" role="dialog" aria-modal="true" aria-label={copy.dust}>
     <h2>{copy.dust}</h2>
-    <div className="dust-card"><PurchaseCardFace kind={drop.kind} /></div>
-    <strong className="dust-amount">+{after - before} {copy.xp}</strong>
+    <div className="dust-card">
+      <PurchaseCardFace kind={drop.kind} />
+      <strong className="dust-amount">+{after - before} {copy.xp}</strong>
+    </div>
     <ElementProgress collectionId={drop.collectionId} xp={filled ? after : before} from={before} />
   </section></div>;
 }
