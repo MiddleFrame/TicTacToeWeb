@@ -8,8 +8,23 @@ type CollectionShape = {
   borderColor: string;
   borderRadius: string;
   borderWidth: string;
+  shadow: string;
   clip: string;
+  moving: boolean;
+  morph?: { position: number; easing: string };
 };
+
+const morphs = new WeakMap<HTMLElement, Animation>();
+const morphDuration = 605;
+
+function morphPosition(node: HTMLElement) {
+  const animation = morphs.get(node);
+  const timing = animation?.effect?.getTiming();
+  if (!timing || typeof animation?.currentTime !== "number") return;
+  const { delay = 0, direction, easing = "linear" } = timing;
+  const elapsed = Math.min(1, Math.max(0, (animation.currentTime - delay) / morphDuration));
+  return { position: direction === "reverse" ? 1 - elapsed : elapsed, easing };
+}
 
 function geometry(rect: DOMRect, x = 0, y = 0) {
   return { left: rect.left - x + "px", top: rect.top - y + "px", width: rect.width + "px", height: rect.height + "px" };
@@ -30,10 +45,42 @@ export function collectionShapes(root: HTMLElement) {
       : "inset(0px 0px 0px 0px)";
     shapes.set(node.dataset.motionCollection!, {
       node, box, art: art.getBoundingClientRect(), artFilter: getComputedStyle(art).filter, track: track.getBoundingClientRect(), label: label.getBoundingClientRect(),
-      borderColor: style.borderColor, borderRadius: style.borderRadius, borderWidth: style.borderTopWidth, clip,
+      borderColor: style.borderColor, borderRadius: style.borderRadius, borderWidth: style.borderTopWidth, shadow: style.boxShadow, clip,
+      moving: node.dataset.motionFlight === "paths", morph: morphPosition(node),
     });
   }
   return shapes;
+}
+
+export function moveShortcuts(outgoing: Map<string, CollectionShape>, destination: HTMLElement) {
+  const animations: Animation[] = [];
+  let order = 0;
+  for (const [id, target] of collectionShapes(destination)) {
+    const source = outgoing.get(id);
+    if (!source) continue;
+    const selected = source.node.classList.contains("selected") || target.node.classList.contains("selected");
+    const delay = source.moving ? 0 : selected ? 120 : 210 + Math.min(order++, 3) * 55;
+    const dx = source.box.left - target.box.left;
+    const dy = source.box.top - target.box.top;
+    const button = target.node;
+    const wasInert = button.inert;
+    button.inert = true;
+    button.dataset.motionFlight = "paths";
+    const travel = button.animate([
+      { transform: `translate(${dx}px,${dy}px)`, borderColor: source.borderColor, boxShadow: source.shadow },
+      { transform: "none", borderColor: target.borderColor, boxShadow: target.shadow },
+    ], { duration: 390, delay, fill: "backwards", easing: "cubic-bezier(.4,.04,.22,1)" });
+    const cancel = () => travel.cancel();
+    const cleanup = () => {
+      window.removeEventListener("resize", cancel);
+      button.inert = wasInert;
+      delete button.dataset.motionFlight;
+    };
+    window.addEventListener("resize", cancel);
+    void travel.finished.then(cleanup, cleanup);
+    animations.push(travel);
+  }
+  return animations;
 }
 
 function frame(shape: CollectionShape) {
@@ -43,6 +90,10 @@ function frame(shape: CollectionShape) {
 function part(shape: CollectionShape, rect: DOMRect) {
   const border = parseFloat(shape.borderWidth);
   return geometry(rect, shape.box.left + border, shape.box.top + border);
+}
+
+function expand(start: Keyframe, end: Keyframe) {
+  return [start, { left: end.left, width: end.width, offset: .84 }, end];
 }
 
 export function morphCollections(stage: HTMLElement, outgoing: Map<string, CollectionShape>, layer: HTMLElement,
@@ -79,24 +130,26 @@ export function morphCollections(stage: HTMLElement, outgoing: Map<string, Colle
     stage.append(plane);
     const twin = layer.querySelector<HTMLElement>(`[data-motion-collection="${CSS.escape(id)}"]`);
     if (twin) twin.style.visibility = "hidden";
-    const delay = 95 + Math.min(order++, 3) * 90;
-    const duration = 605;
-    const timing: KeyframeAnimationOptions = { duration, delay, direction: expanding ? "normal" : "reverse",
-      easing: "cubic-bezier(.36,.03,.20,1)", fill: "both" };
+    const stagger = (expanding ? 95 : 0) + Math.min(order++, 3) * 90;
+    const delay = source.morph ? -morphDuration * (expanding ? source.morph.position : 1 - source.morph.position) : stagger;
+    const easing = source.morph?.easing ?? (expanding ? "cubic-bezier(.36,.03,.20,1)" : "cubic-bezier(.46,.02,.5,.94)");
+    const timing: KeyframeAnimationOptions = { duration: morphDuration, delay, direction: expanding ? "normal" : "reverse", easing, fill: "both" };
     const wasInert = target.node.inert;
     target.node.inert = true;
-    const travel = shell.animate([frame(compact), frame(banner)], timing);
+    const travel = shell.animate(expand(frame(compact), frame(banner)), timing);
+    morphs.set(target.node, travel);
     const local = [travel,
       plane.animate([{ clipPath: compact.clip }, { clipPath: banner.clip }], timing),
-      art.animate([{ ...part(compact, compact.art), filter: compact.artFilter },
-        { ...part(banner, banner.art), filter: banner.artFilter }], timing),
-      track.animate([part(compact, compact.track), part(banner, banner.track)], timing),
-      level.animate([{ opacity: 1 }, { opacity: 0, offset: .24 }, { opacity: 0 }], timing),
-      copy.animate([{ clipPath: "inset(0 0 100%)" }, { clipPath: "inset(0 0 100%)", offset: .32 }, { clipPath: "inset(0)" }], timing),
-      target.node.animate([{ opacity: 0 }, { opacity: 0 }], duration + delay),
+      art.animate(expand({ ...part(compact, compact.art), filter: compact.artFilter },
+        { ...part(banner, banner.art), filter: banner.artFilter }), timing),
+      track.animate(expand(part(compact, compact.track), part(banner, banner.track)), timing),
+      level.animate([{ clipPath: "inset(0)" }, { clipPath: "inset(0 100% 0 0)", offset: .19 }, { clipPath: "inset(0 100% 0 0)" }], timing),
+      copy.animate([{ clipPath: "inset(0 0 100%)" }, { clipPath: "inset(0 0 100%)", offset: .68 }, { clipPath: "inset(0)" }], timing),
+      target.node.animate([{ opacity: 0 }, { opacity: 0 }], morphDuration + delay),
     ];
     const cancel = () => local.forEach(animation => animation.cancel());
     const cleanup = () => {
+      if (morphs.get(target.node) === travel) morphs.delete(target.node);
       target.node.inert = wasInert;
       plane.remove();
       cancel();

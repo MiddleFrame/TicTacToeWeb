@@ -5,9 +5,9 @@ import { useLocalization } from "../../game/localization";
 import { useGameSession } from "./GameSessionProvider";
 import { useRogueliteProgress } from "./hooks/useRogueliteProgress";
 import { WorldControls, type WorldSceneProps } from "./WorldControls";
-import { MenuFrame } from "./MenuFrame";
+import { MenuFrame, RogueMarks } from "./MenuFrame";
 import { Image } from "./Image";
-import { Figure, SoundIcon } from "./Primitives";
+import { SoundIcon } from "./Primitives";
 
 const noCollectionProgress = async () => [];
 
@@ -27,7 +27,7 @@ export function RogueliteWorld({ worldControls }: WorldSceneProps) {
     renderExperience={() => <>{saveNotice}<p className="roguelite-round-note">{ru ? "Результат этапа сохраняется при продолжении или выходе в меню." : "Stage results are saved when you continue or return to the menu."}</p></>}
     renderNavigation={({ onStart }) => <MenuFrame worldControls={<WorldControls {...worldControls} />}
       brand={<div className="roguelite-logo" aria-label="Tic Tac Toe Roguelite">
-        <div aria-hidden="true"><Figure player={1} /><Figure player={2} /></div>
+        <RogueMarks />
         <span>TIC TAC TOE</span><h1>ROGUELITE</h1>
       </div>}>
       {panel === "menu" ? <div {...motionWindow("run-home")} className="roguelite-home">

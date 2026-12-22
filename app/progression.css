@@ -46,7 +46,7 @@
 .pass-shortcuts > button.selected { border-color: var(--element-color, var(--ink)); box-shadow: 0 0 0 2px var(--element-color, var(--ink)); background: var(--paper); }
 .pass-shortcuts > button:focus-visible { outline: 2px solid var(--mana); outline-offset: 2px; }
 .pass-shortcut-icon { grid-area: 2 / 1; width: 34px; height: 34px; object-fit: contain; }
-:root[data-theme="dark"] .pass-shortcut-icon { filter: invert(1); }
+:root[data-theme="dark"] :is(.pass-shortcut-icon,.banner-art) { filter: invert(1); }
 .pass-shortcut-dot { position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: #d93443; box-shadow: 0 0 0 2px var(--paper); }
 
 .reward-dot {
@@ -85,14 +85,17 @@
 .pass-action-error { border: 1px solid #bd2734; background: color-mix(in srgb, #bd2734 9%, var(--paper)); color: #a41f2b; }
 .pass-action-error .secondary-button { min-height: 34px; padding: 5px 12px; font-size: 12px; }
 .pass-track-head, .pass-level { display: grid; grid-template-columns: minmax(62px, .5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; }
-.pass-track-head { position: sticky; top: env(safe-area-inset-top); z-index: 2; padding: 14px 10px; border-bottom: 2px solid var(--ink); background: color-mix(in srgb, var(--paper) 96%, transparent); backdrop-filter: blur(8px); text-align: center; }
+.pass-track-head { position: sticky; top: env(safe-area-inset-top); z-index: 2; padding: 14px 0; border-bottom: 2px solid var(--ink); background: var(--paper); text-align: center; }
 .pass-track-head span, .pass-track-head strong { min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
-.pass-levels { display: grid; gap: 10px; }
+.pass-levels { --reward-height: 78px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .pass-level { scroll-margin-block: 120px; padding: 4px 0; border-radius: 14px; }
-.pass-level.current { padding: 8px; background: color-mix(in srgb, var(--element-color) 10%, transparent); box-shadow: inset 3px 0 var(--element-color); }
+@supports (contain-intrinsic-block-size: 78px) {
+  .pass-level[data-motion-static] { content-visibility: auto; contain-intrinsic-block-size: var(--reward-height); }
+}
+.pass-level.current { background: color-mix(in srgb, var(--element-color) 10%, var(--paper)); box-shadow: inset 3px 0 var(--element-color); }
 .pass-level-number { display: grid; justify-items: center; gap: 3px; font-size: 20px; }
 .pass-level-number small { color: var(--element-color); font-size: 10px; text-transform: uppercase; }
-.pass-reward { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; place-content: center; column-gap: 7px; min-width: 0; min-height: 82px; padding: 10px 8px; border-radius: 12px; border: 1px solid var(--muted); background: var(--soft); color: var(--muted); }
+.pass-reward { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; place-content: center; column-gap: 7px; min-width: 0; min-height: var(--reward-height); padding: 10px 8px; border-radius: 12px; border: 1px solid var(--muted); background: var(--soft); color: var(--muted); }
 .pass-reward-currency { grid-row: 1; align-self: center; font-size: 20px; }
 .pass-reward > strong { grid-row: 1; align-self: center; font-size: 18px; }
 .pass-reward > small { grid-area: 2 / 1 / 2 / 3; margin-top: 4px; line-height: 1.15; }
@@ -114,11 +117,27 @@
 .collection-complete { animation: collection-glow 3s ease-in-out infinite alternate; }
 .collection-complete::after { content: ""; position: absolute; inset: 0; pointer-events: none; border: 3px solid var(--element-color); border-radius: inherit; opacity: .3; }
 .store-ad-panel { display: flex; justify-content: center; }
-.dust-panel { display: grid; gap: 16px; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; text-align: center; padding: 28px; border-radius: 22px; background: var(--paper); color: var(--ink); }
-.dust-panel h2 { font-size: 21px; }
-.dust-card { display: grid; place-items: center; height: 220px; animation: duplicate-dust 1.1s ease-in forwards; }
-.dust-card > * { max-width: 150px; }
-.dust-amount { font-size: 28px; color: var(--mana); }
+.dust-panel {
+  display: grid; gap: clamp(10px, 2.5dvh, 16px); width: min(420px, 100%); max-height: calc(100dvh - 48px);
+  overflow-y: auto; text-align: center; padding: clamp(12px, 3.5dvh, 28px);
+  border: 4px solid var(--ink); border-radius: 10px; box-shadow: 8px 8px 0 var(--ink);
+  background: var(--paper); color: var(--ink);
+}
+.dust-panel h2 { margin: 0; font-size: clamp(18px, 4dvh, 23px); }
+.dust-panel > :is(button,.element-progress) { margin: 0; }
+.dust-card { display: grid; place-items: center; padding-block: 4px 10px; }
+.dust-card > * { grid-area: 1 / 1; }
+.dust-card .purchase-mini-card { width: clamp(78px, 26dvh, 150px); animation: fold-card 330ms 490ms var(--lift) both; }
+.dust-amount {
+  position: relative; font-size: clamp(24px, 8vw, 36px); color: var(--mana);
+  animation: xp-label 270ms 795ms var(--land) both;
+}
+.dust-amount::before, .dust-amount::after {
+  content: ""; position: absolute; top: 50%; left: -18px; width: 7px; height: 7px;
+  background: currentColor; box-shadow: -2px -16px 0 -1px var(--ink), 3px 14px 0 -1px var(--ink);
+  animation: xp-flecks 365ms 810ms var(--draw) both;
+}
+.dust-amount::after { left: auto; right: -18px; scale: -1 1; }
 .deck-library-controls { margin: 20px 0; padding: 16px; background: var(--paper); border: 1px solid var(--muted); border-radius: 16px; display: grid; gap: 12px; }
 .deck-library-controls label { display: grid; gap: 6px; font-size: 13px; }
 .deck-library-controls input, .deck-library-controls select { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--muted); background: var(--paper); color: var(--ink); }
@@ -129,12 +148,20 @@
 .round-experience h3 { font-size: 15px; margin: 0; }
 .round-experience > div > strong { font-size: 13px; }
 .round-experience button { padding: 8px 14px; min-height: 36px; font-size: 12px; }
-.result-modal { max-height: calc(100dvh - 24px); overflow-y: auto; }
 
-@keyframes duplicate-dust {
-  0%, 20% { opacity: 1; filter: blur(0); transform: scale(1); }
-  65% { opacity: .6; filter: blur(5px); transform: scale(.9) translateY(14px); }
-  100% { opacity: 0; filter: blur(15px); transform: scale(.3) translateY(70px); }
+@keyframes fold-card {
+  from { transform: rotate(0) scale(1); }
+  67% { transform: rotate(-6deg) scale(.74,.52); }
+  to { transform: rotate(-10deg) scale(0); }
+}
+@keyframes xp-label {
+  from { clip-path: inset(0 50%); transform: translateY(6px) scale(.8); }
+  to { clip-path: inset(-48px); transform: none; }
+}
+@keyframes xp-flecks {
+  from { transform: translateX(6px) scale(0); }
+  38% { transform: translateX(-6px) scale(1); }
+  to { transform: translateX(-20px) scale(0); }
 }
 
 @keyframes collection-glow {
@@ -150,16 +177,15 @@
   .pass-overview-actions { display: grid; }
   .pass-focus-button, .pass-claim-all-button { width: 100%; }
   .pass-track-head, .pass-level { grid-template-columns: 58px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
-  .pass-track-head { padding-inline: 4px; }
   .pass-track-head span, .pass-track-head strong { font-size: 12px; }
-  .pass-level.current { padding-inline: 5px; }
-  .pass-reward { min-height: 78px; padding-inline: 5px; }
+  .pass-reward { padding-inline: 5px; }
   .pass-reward > small { font-size: 10px; }
   .element-progress:not(.element-progress-compact) > div:first-child { flex-wrap: wrap; font-size: 11px; }
   .collection-banner { padding: 20px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .collection-complete, .dust-card { animation: none; }
+  .collection-complete, .dust-amount { animation: none; }
+  .dust-card .purchase-mini-card, .dust-amount::before, .dust-amount::after { display: none; }
   .element-progress-track > span { transition: none; }
 }

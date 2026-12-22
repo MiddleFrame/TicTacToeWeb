@@ -53,6 +53,38 @@ test("animation cleanup releases both active and completed forwards-fill effects
   assert.equal(active.cancelCalls, 1);
 });
 
+test("the first turn waits for the previous sheet and cannot outlive the turn or the match", async () => {
+  const clock = createAnimationClock();
+  const hooks = createHookRuntime();
+  const { useTurnBanner } = loadFrontendModule("app/components/game/hooks/useTurnBanner.ts", { react: hooks.react }, clock.globals);
+  const render = () => hooks.render(() => useTurnBanner());
+  const banner = render();
+  hooks.commit();
+  banner.show(1, "opening");
+  assert.equal(render().player, null);
+  assert.equal(clock.timers.size, 1);
+  assert([...clock.timers.values()][0].duration >= 325);
+  await clock.tickTimer();
+  assert.equal(render().player, 1);
+  assert.equal([...clock.timers.values()][0].duration, 320);
+  await clock.tickTimer();
+  assert.equal(render().player, null);
+  banner.show(1, "opening");
+  banner.show(2);
+  assert.equal(render().player, 2);
+  assert.equal(clock.timers.size, 1);
+  await clock.tickTimer();
+  assert.equal(render().player, null);
+  banner.show(1, "opening");
+  banner.hide();
+  assert.equal(clock.timers.size, 0);
+  clock.globals.window.matchMedia = () => ({ matches: true });
+  banner.show(2, "opening");
+  assert.equal(render().player, 2);
+  hooks.unmount();
+  assert.equal(clock.timers.size, 0);
+});
+
 test("matchmaking retains only live timer handles across 10000 completed waits", async () => {
   const clock = createAnimationClock();
   const hooks = createHookRuntime();

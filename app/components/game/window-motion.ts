@@ -1,10 +1,11 @@
-import { collectionShapes, morphCollections } from "./collection-morph.ts";
+import { collectionShapes, morphCollections, moveShortcuts } from "./collection-morph.ts";
 
 type WindowExit = {
   name: string;
+  stage: HTMLElement;
   source: HTMLElement;
   layer: HTMLElement;
-  anchors: Map<string, { box: DOMRect; filter: string }>;
+  anchors: Map<string, { box: DOMRect; filter: string; moving: boolean }>;
   collections: ReturnType<typeof collectionShapes>;
   held: boolean;
   depart: () => void;
@@ -14,6 +15,8 @@ type WindowExit = {
 const exits = new Set<WindowExit>();
 const refs = new Map<string, (node: HTMLElement | null) => void | (() => void)>();
 const sharedRoutes: Record<string, readonly string[]> = {
+  "world-loading:menu": ["plus-logo"],
+  "world-loading:rogue-menu": ["rogue-x", "rogue-o"],
   "menu:collection": ["deck-art"],
   "collection:menu": ["deck-art"],
   "menu:passes": ["paths"],
@@ -23,6 +26,7 @@ const sharedRoutes: Record<string, readonly string[]> = {
 };
 
 const inputOwners = new WeakMap<HTMLElement, number>();
+const flights = new WeakMap<HTMLElement, HTMLElement>();
 
 function holdInput(stage: HTMLElement) {
   const count = inputOwners.get(stage) ?? 0;
@@ -51,16 +55,55 @@ function sharedElements(node: HTMLElement) {
   return Array.from(node.querySelectorAll<HTMLElement>("[data-motion-anchor]"));
 }
 
+function measureAnchor(element: HTMLElement) {
+  const visible = flights.get(element) ?? element;
+  return { box: visible.getBoundingClientRect(), filter: getComputedStyle(visible).filter, moving: visible !== element };
+}
+
+function capturePlayback(sources: Element[], copies: Element[]) {
+  const positions = new Map<Element, Map<string, CSSNumberish>>();
+  for (const animation of sources[0].getAnimations({ subtree: true })) {
+    if (!(animation instanceof CSSAnimation) || !(animation.effect instanceof KeyframeEffect)) continue;
+    const target = animation.effect.target;
+    if (!target || animation.currentTime === null) continue;
+    const copy = copies[sources.indexOf(target)];
+    if (!(copy instanceof HTMLElement)) continue;
+    if (["lift-sticker", "tab-in", "ink-line", "ink-down"].includes(animation.animationName)) {
+      const style = getComputedStyle(target);
+      copy.style.translate = style.translate;
+      copy.style.rotate = style.rotate;
+      if (style.clipPath !== "none") {
+        copy.style.clipPath = style.clipPath;
+        copy.style.setProperty("--exit-clip", style.clipPath);
+      }
+    }
+    const times = positions.get(copy) ?? new Map<string, CSSNumberish>();
+    times.set(animation.animationName, animation.currentTime);
+    positions.set(copy, times);
+  }
+  return () => {
+    if (!positions.size) return;
+    for (const animation of copies[0].getAnimations({ subtree: true })) {
+      if (!(animation instanceof CSSAnimation) || !(animation.effect instanceof KeyframeEffect)) continue;
+      const target = animation.effect.target;
+      const time = target && positions.get(target)?.get(animation.animationName);
+      if (time == null) continue;
+      animation.pause();
+      animation.currentTime = time;
+    }
+  };
+}
+
 function handoff(node: HTMLElement, name: string, outgoing: WindowExit[]) {
   for (const exit of [...outgoing].reverse()) {
     const keys = sharedRoutes[exit.name + ":" + name];
     if (!keys || exit.source.isConnected) continue;
-    const stage = exit.layer.parentElement!;
+    const stage = exit.stage;
     const storeRoute = (name === "menu" && exit.name === "store") || (name === "store" && exit.name === "menu");
     const animations = storeRoute ? morphCollections(stage, exit.collections, exit.layer, node, name === "store") : [];
     if (animations.length) {
-      exit.layer.dataset.motionHandoff = "";
       node.dataset.collectionMorph = "";
+      exit.layer.querySelectorAll('[data-motion-remnant^="collection-"]').forEach((el) => el.remove());
     }
     if (name === "menu" && exit.name === "collection") node.dataset.deckReturn = "";
 
@@ -71,24 +114,37 @@ function handoff(node: HTMLElement, name: string, outgoing: WindowExit[]) {
       const from = anchor.box;
       const to = target.getBoundingClientRect();
       if (!to.width || !to.height || !from.width || !from.height) continue;
+      exit.layer.querySelector(`[data-motion-remnant="${key}"]`)?.remove();
       const duplicate = exit.layer.querySelector<HTMLElement>(`[data-motion-anchor="${key}"]`);
       if (duplicate) duplicate.style.visibility = "hidden";
-      exit.layer.dataset.motionHandoff = "";
+      if (key === "paths") {
+        animations.push(...moveShortcuts(exit.collections, target));
+        continue;
+      }
       const flight = target.cloneNode(true) as HTMLElement;
       flight.inert = true;
       flight.setAttribute("aria-hidden", "true");
       flight.dataset.motionFlight = key;
       Object.assign(flight.style, { position: "fixed", left: to.x + "px", top: to.y + "px",
-        width: to.width + "px", height: to.height + "px", margin: "0", transformOrigin: "0 0", pointerEvents: "none", zIndex: "1003" });
-      node.closest(".game-viewport")?.append(flight);
+        width: to.width + "px", height: to.height + "px", margin: "0", padding: getComputedStyle(target).padding,
+        transformOrigin: "0 0", pointerEvents: "none", zIndex: "1003" });
+      stage.append(flight);
+      flights.set(target, flight);
       const duration = 390;
-      const delay = key === "deck-art" ? (name === "menu" ? 600 : 340) : 0;
+      const delay = anchor.moving ? 0 : key === "deck-art" ? (name === "menu" ? 600 : 340) : key === "rogue-o" ? 65 : 0;
       const travel = flight.animate([
         { filter: anchor.filter, transform: `translate(${from.x - to.x}px,${from.y - to.y}px) scale(${from.width / to.width},${from.height / to.height})` },
         { filter: getComputedStyle(target).filter, transform: "none" },
-      ], { duration, delay, fill: "backwards", easing: "cubic-bezier(.22,.78,.2,1)" });
+      ], { duration, delay, fill: "backwards", easing: "cubic-bezier(.4,.04,.22,1)" });
       const hide = target.animate([{ visibility: "hidden" }, { visibility: "hidden" }], duration + delay);
-      void travel.finished.then(() => flight.remove(), () => flight.remove());
+      const cancel = () => { travel.cancel(); hide.cancel(); };
+      const cleanup = () => {
+        window.removeEventListener("resize", cancel);
+        if (flights.get(target) === flight) flights.delete(target);
+        flight.remove();
+      };
+      window.addEventListener("resize", cancel);
+      void travel.finished.then(cleanup, cleanup);
       animations.push(travel, hide);
     }
     return animations;
@@ -96,7 +152,38 @@ function handoff(node: HTMLElement, name: string, outgoing: WindowExit[]) {
   return [];
 }
 
-function leave(node: HTMLElement, name: string) {
+function motionNodes(root: HTMLElement) {
+  return [root, ...root.querySelectorAll<HTMLElement>(":not([data-motion-static] *)")];
+}
+
+function captureTravel(animations: Animation[], sources: HTMLElement[], copies: HTMLElement[]) {
+  for (const animation of animations) {
+    if (animation.playState !== "running" && animation.playState !== "paused") continue;
+    const effect = animation.effect;
+    if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof HTMLElement)) continue;
+    const target = effect.target;
+    let copy = copies[sources.indexOf(target)];
+    if (!copy) {
+      const flight = target.closest<HTMLElement>("[data-motion-flight]");
+      if (!flight) continue;
+      const mask = document.createElement("div");
+      mask.dataset.motionRemnant = flight.dataset.motionFlight;
+      const frozen = flight.cloneNode(true) as HTMLElement;
+      frozen.removeAttribute("data-motion-anchor");
+      mask.append(frozen);
+      copies[0].append(mask);
+      sources.push(...motionNodes(flight));
+      copies.push(...motionNodes(frozen));
+      copy = copies[sources.indexOf(target)];
+    }
+    const style = getComputedStyle(target);
+    for (const key of Object.keys(effect.getKeyframes()[0])) {
+      if (key !== "offset" && key in style) Reflect.set(copy.style, key, Reflect.get(style, key));
+    }
+  }
+}
+
+function leave(node: HTMLElement, name: string, animations: Animation[]) {
   const stage = node.closest<HTMLElement>(".game-viewport");
   if (!stage || reduced() || !node.isConnected) return;
   if (name === "loading" && Array.from(exits).some((exit) => exit.layer.parentElement === stage && exit.layer.hasAttribute("data-motion-hold"))) return;
@@ -106,21 +193,29 @@ function leave(node: HTMLElement, name: string) {
   const layer = node.cloneNode(true) as HTMLElement;
   layer.inert = true;
   layer.setAttribute("aria-hidden", "true");
-  const sourceNodes = [node, ...node.querySelectorAll<HTMLElement>("*")];
-  const copyNodes = [layer, ...layer.querySelectorAll<HTMLElement>("*")];
-  const scrolled = sourceNodes.flatMap((source, index) => source.scrollLeft || source.scrollTop
-    ? [{ copy: copyNodes[index], x: source.scrollLeft, y: source.scrollTop }] : []);
+  const sourceNodes = motionNodes(node);
+  const copyNodes = motionNodes(layer);
+  const restorePlayback = capturePlayback(sourceNodes, copyNodes);
+  const scrolled = sourceNodes.flatMap((source, index) => {
+    if (source.hasAttribute("data-motion-static")) return [];
+    const { scrollLeft: x, scrollTop: y } = source;
+    return x || y ? [{ copy: copyNodes[index], x, y }] : [];
+  });
+  captureTravel(animations, sourceNodes, copyNodes);
   layer.querySelectorAll("iframe, video, audio, object, embed, script, [data-motion-ghost]").forEach((el) => el.remove());
-  for (const el of copyNodes) el.removeAttribute("id");
-  const collections = name === "menu" || name === "store" ? collectionShapes(node) : new Map();
-  const anchors = new Map(sharedElements(node).map((el) => [el.dataset.motionAnchor!, { box: el.getBoundingClientRect(), filter: getComputedStyle(el).filter }]));
+  for (const el of [layer, ...layer.querySelectorAll("[id], [data-motion-enter], [data-motion-flight]")]) {
+    el.removeAttribute("id");
+    el.removeAttribute("data-motion-enter");
+    el.removeAttribute("data-motion-flight");
+  }
+  const collections = name === "menu" || name === "store" || name === "passes" ? collectionShapes(node) : new Map();
+  const anchors = new Map(sharedElements(node).map((el) => [el.dataset.motionAnchor!, measureAnchor(el)]));
   Object.assign(layer.style, { position: "fixed", inset: "auto", left: box.x + "px", top: box.y + "px",
     width: box.width + "px", height: box.height + "px", minHeight: "0", margin: "0", pointerEvents: "none" });
-  delete layer.dataset.motionEnter;
   layer.dataset.motionGhost = name;
   let timer: number;
   let releaseInput: (() => void) | undefined;
-  const exit: WindowExit = { name, source: node, layer, anchors, collections, held: false, depart() {
+  const exit: WindowExit = { name, stage, source: node, layer, anchors, collections, held: false, depart() {
     window.clearTimeout(timer);
     exit.held = false;
     delete layer.dataset.motionHold;
@@ -134,10 +229,12 @@ function leave(node: HTMLElement, name: string) {
   exits.add(exit);
   queueMicrotask(() => {
     if (!exits.has(exit)) return;
-    if (!stage.isConnected || (node.isConnected && node.dataset.motionWindow === name)) { exit.remove(); return; }
+    const covered = name !== "world-loading" && Array.from(exits).some((other) => other.stage === stage && other.name === "world-loading");
+    if (covered || !stage.isConnected || (node.isConnected && node.dataset.motionWindow === name)) { exit.remove(); return; }
     releaseInput = holdInput(stage);
     stage.append(layer);
     for (const { copy, x, y } of scrolled) copy.scrollTo(x, y);
+    restorePlayback();
     if (stage.querySelector('[data-motion-window="loading"]:not([data-motion-ghost])')) {
       layer.dataset.motionHold = "";
       exit.held = true;
@@ -161,7 +258,7 @@ export function motionWindow(name: string) {
         const stage = node.closest<HTMLElement>(".game-viewport");
         const outgoing = Array.from(exits).filter((exit) => stage && exit.layer.parentElement === stage);
         if (stage && outgoing.length) {
-          node.dataset.motionPaired = "";
+          node.dataset.motionPaired = outgoing[outgoing.length - 1].name;
           if (name !== "loading") {
             for (const exit of outgoing) if (exit.held) exit.depart();
           }
@@ -178,8 +275,8 @@ export function motionWindow(name: string) {
       return () => {
         active = false;
         window.clearTimeout(timer);
+        leave(node, name, animations);
         animations.forEach((animation) => animation.cancel());
-        leave(node, name);
         delete node.dataset.motionPaired;
         delete node.dataset.deckReturn;
         delete node.dataset.collectionMorph;

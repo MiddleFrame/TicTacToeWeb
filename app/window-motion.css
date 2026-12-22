@@ -1,17 +1,27 @@
 .deck-header-count { display: inline-flex; gap: 6px; align-items: center; }
 .deck-header-count img { object-fit: contain; }
+:root[data-theme="dark"] .deck-header-count img { filter: invert(1); }
 .roguelite-home {
   display: flex; flex-direction: column; align-items: center; justify-content: space-evenly;
   flex: 1 1 0; min-height: 0; width: 100%; gap: clamp(4px,1dvh,12px);
 }
 .game-viewport .roguelite-home > :is(.unity-menu-actions,.unity-menu-nav) { margin: 0; padding-top: 0; }
 [data-motion-flight] { pointer-events: none !important; }
+[data-motion-flight="paths"] { z-index: 1003; }
 
 .game-viewport .unity-menu-content:has(> .roguelite-logo) {
-  display: grid; grid-template-rows: auto minmax(0,1fr); justify-items: center;
+  display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); justify-items: center;
   align-items: center; padding-top: clamp(8px,2dvh,18px);
 }
-.roguelite-home { height: 100%; }
+.roguelite-home { height: 100%; min-width: 0; }
+@media (max-height: 480px) and (min-width: 540px) {
+  .game-viewport .unity-menu-content:has(> .roguelite-logo) {
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); grid-template-rows: minmax(0,1fr); padding: 0;
+  }
+  .roguelite-home > .unity-menu-actions { overflow: clip; }
+  .roguelite-panel { max-height: 100%; overflow: auto; padding: 0 12px; }
+  .roguelite-panel .settings-row { min-height: 32px; }
+}
 .game-viewport .paper-loading-sheet {
   display: grid; grid-template-rows: auto 1fr auto 1fr; justify-items: center; align-content: center;
   gap: 14px; padding: 18px; text-align: center;
@@ -24,121 +34,248 @@
 .paper-loading-grid i:nth-child(2) { left: 66%; }
 .paper-loading-grid i:nth-child(n+3) { height: 2px; width: 100%; top: 33%; transform-origin: left; }
 .paper-loading-grid i:nth-child(4) { top: 66%; }
-@media (prefers-reduced-motion: no-preference) {
-  [data-motion-window="loading"] .paper-loading-grid i:nth-child(-n+2) { animation: ink-vertical 1.6s ease infinite; }
-  [data-motion-window="loading"] .paper-loading-grid i:nth-child(n+3) { animation: ink-horizontal 1.6s ease 120ms infinite; }
+
+.game-viewport {
+  --land: cubic-bezier(.22,.64,.19,1);
+  --draw: cubic-bezier(.37,.04,.22,1);
+  --lift: cubic-bezier(.55,.02,.74,.46);
 }
+[data-motion-window] { --lead: 0ms; }
+[data-motion-paired] { --lead: 160ms; }
+[data-motion-paired="world-loading"], [data-motion-paired="matchmaking"] { --lead: 65ms; }
+[data-motion-ghost] { z-index: 999; pointer-events: none !important; overflow: clip; }
+[data-motion-ghost].modal-backdrop, [data-motion-ghost].world-loading { z-index: 1002; }
+[data-motion-ghost] * { pointer-events: none !important; }
+[data-motion-remnant] { position: fixed; inset: 0; z-index: 1003; }
+.game-viewport:has(> [data-motion-hold]) [data-motion-window="loading"] { visibility: hidden; }
+[data-motion-ghost][data-motion-hold], [data-motion-ghost][data-motion-hold] * { animation: none !important; }
+
 @keyframes ink-vertical { 0%, 100% { scale: 1 0; } 32%, 85% { scale: 1 1; } }
 @keyframes ink-horizontal { 0%, 100% { scale: 0 1; } 40%, 85% { scale: 1 1; } }
-
 @keyframes ink-line {
   from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
+  to { clip-path: inset(-12px); }
+}
+@keyframes erase-line {
+  from { clip-path: var(--exit-clip, inset(-12px)); }
+  to { clip-path: inset(0 100% 0 0); }
+}
+@keyframes ink-down {
+  from { clip-path: inset(0 0 100%); }
+  to { clip-path: inset(-12px); }
 }
 @keyframes lift-sticker {
-  from { visibility: hidden; translate: var(--arrival-x, 0) var(--arrival-y, 0); rotate: var(--tilt, 0deg); }
-  1% { visibility: visible; }
-  78% { translate: 0 -2px; rotate: .4deg; }
+  from { translate: var(--arrival-x, 0) var(--arrival-y, 0); rotate: var(--tilt, 0deg); }
   to { translate: 0 0; rotate: 0deg; }
 }
-@keyframes clear-sheet {
-  from { clip-path: inset(0); }
-  to { clip-path: inset(0 0 100% 0); }
+@keyframes pull-sticker {
+  to { translate: var(--arrival-x, 0) var(--arrival-y, 0); rotate: var(--tilt, 0deg); }
 }
-@keyframes peel-tab {
-  to { translate: var(--leave-x, -65px) var(--leave-y, 0); rotate: -4deg; }
+@keyframes tab-in {
+  from { translate: 0 26px; clip-path: inset(-10px -8px calc(100% + 10px)); }
+  to { translate: 0 0; clip-path: inset(-10px -8px -8px); }
 }
-[data-motion-ghost] { z-index: 20; pointer-events: none !important; overflow: clip; }
-[data-motion-ghost].modal-backdrop, [data-motion-ghost].world-loading { z-index: 1002; }
-[data-motion-ghost][data-motion-handoff] { z-index: 999; background-color: var(--paper); }
-[data-motion-ghost] * { pointer-events: none !important; }
+@keyframes tab-out {
+  from { clip-path: var(--exit-clip, inset(-10px -8px -8px)); }
+  to { translate: 0 24px; clip-path: inset(100% 0 0); }
+}
+@keyframes retract {
+  from { clip-path: var(--exit-clip, inset(-14px)); }
+  to { clip-path: inset(100% 0 0); }
+}
+@keyframes veil { from { opacity: 0; } to { opacity: 1; } }
+
 @media (prefers-reduced-motion: no-preference) {
-  [data-motion-window].modal-backdrop { animation: none; }
-  [data-motion-enter] > :is(header:not(.unity-menu-top),h2), [data-motion-enter] .paper-loading-grid,
-  [data-motion-enter="battle"] .unity-board-wrap {
-    animation: ink-line 340ms cubic-bezier(.36,.03,.22,1) backwards;
-  }
-  [data-motion-enter] :is(.deck-card-list,.settings-content,.pass-levels,.matchmaking-copy),
-  [data-motion-enter].roguelite-panel > :is(p,.settings-panel),
-  [data-motion-enter] .collection-banner {
-    --arrival-x: 60px; --tilt: 1deg;
-    animation: lift-sticker 350ms 110ms backwards;
-  }
-  [data-motion-enter] .collection-banner:nth-child(2) { animation-delay: 235ms; --arrival-x: -60px; }
-  [data-motion-enter] :is(.collection-footer,.matchmaking-actions), [data-motion-enter].roguelite-panel > button {
-    --arrival-y: 70px;
-    animation: lift-sticker 280ms 290ms backwards;
-  }
-  [data-motion-enter].modal-backdrop > :is(.rules-modal,.pause-modal,.roguelike-modal,.roguelike-card-modal,.ad-privacy-modal,.dust-panel) {
-    --arrival-y: 65dvh; --tilt: -5deg;
-    animation: lift-sticker 380ms cubic-bezier(.18,.72,.24,1) backwards;
-  }
-  [data-motion-enter] .roguelike-card { animation: ink-line 240ms 220ms backwards; }
-  [data-motion-enter] .roguelike-card:nth-child(2) { animation-delay: 310ms; }
-  [data-motion-enter] .roguelike-card:nth-child(3) { animation-delay: 400ms; }
+  [data-motion-window="loading"] .paper-loading-grid i:nth-child(-n+2) { animation: ink-vertical 1.6s ease infinite both; }
+  [data-motion-window="loading"] .paper-loading-grid i:nth-child(n+3) { animation: ink-horizontal 1.6s ease 120ms infinite both; }
+  [data-motion-enter].paper-loading-sheet > :is(button,p) { animation: ink-line 240ms var(--draw) var(--lead) backwards; }
+  [data-motion-enter].paper-loading-sheet > p { animation-delay: calc(var(--lead) + 60ms); }
+  [data-motion-enter].world-loading { animation: ink-down 215ms var(--draw) backwards; }
+  [data-motion-enter].world-loading .figure-x { animation: cross-ink 235ms linear 80ms backwards; }
+  [data-motion-enter].world-loading .figure-o { animation: circle-ink 235ms linear 165ms backwards; }
+  [data-motion-enter].world-loading > .eyebrow { animation: ink-line 180ms 100ms backwards; }
+  [data-motion-enter].world-loading h1 { animation: ink-line 285ms var(--draw) 165ms backwards; }
+  [data-motion-enter].world-loading p { animation: ink-line 220ms var(--draw) 235ms backwards; }
+  [data-motion-enter].world-loading > button { animation: tab-in 240ms var(--land) 270ms backwards; }
+  [data-motion-ghost].world-loading { animation: retract 315ms var(--draw) both; }
 
-  [data-motion-enter].unity-menu-shell :is(.unity-logo,.roguelite-logo) {
-    --arrival-y: -42px; --tilt: -6deg;
-    animation: lift-sticker 430ms cubic-bezier(.18,.72,.24,1) backwards;
+  [data-motion-enter].unity-menu-shell:not([data-motion-paired="world-loading"]) :is(.unity-logo,.roguelite-logo) {
+    animation: ink-line 385ms var(--draw) var(--lead) backwards;
   }
-  [data-motion-enter].unity-menu-shell .unity-menu-top > * { animation: ink-line 240ms 80ms backwards; }
-  [data-motion-enter].unity-menu-shell .unity-menu-top > :nth-child(2) { animation-delay: 175ms; }
-  [data-motion-enter].unity-menu-shell .unity-menu-top > :nth-child(3) { animation-delay: 235ms; }
+  [data-motion-enter="rogue-menu"][data-motion-paired="world-loading"] .roguelite-logo > span { animation: ink-line 215ms var(--draw) 355ms backwards; }
+  [data-motion-enter="rogue-menu"][data-motion-paired="world-loading"] .roguelite-logo h1 { animation: ink-line 225ms var(--draw) 415ms backwards; }
+  [data-motion-enter].unity-menu-shell .unity-menu-top > * {
+    --arrival-y: calc(-100% - 60px);
+    animation: lift-sticker 350ms var(--land) calc(var(--lead) + 65ms) backwards;
+  }
+  [data-motion-enter].unity-menu-shell .unity-menu-top > :nth-child(2) { animation-delay: calc(var(--lead) + 135ms); }
+  [data-motion-enter].unity-menu-shell .unity-menu-top > :nth-child(3) { animation-delay: calc(var(--lead) + 190ms); }
+  [data-motion-enter="menu"][data-motion-paired="store"] .unity-coins { animation: none; }
+
+  .unity-menu-actions > button { --arrival-x: calc(-50% - min(50vw,280px) - 8px); --tilt: -2deg; }
+  .unity-menu-actions > button:nth-child(even) { --arrival-x: calc(50% + min(50vw,280px) + 8px); --tilt: 1.5deg; }
   [data-motion-enter] .unity-menu-actions > button {
-    --arrival-x: -105px; --tilt: -4deg;
-    animation: lift-sticker 300ms 200ms backwards;
+    animation: lift-sticker 390ms var(--land) calc(175ms + var(--lead) * .65) backwards;
   }
-  [data-motion-enter] .unity-menu-actions > :nth-child(2) { --arrival-x: 85px; --tilt: 3deg; animation-delay: 310ms; }
-  [data-motion-enter] .unity-menu-actions > :nth-child(3) { animation-delay: 420ms; }
-  [data-motion-enter] .unity-menu-actions > :nth-child(4) { --arrival-x: 75px; --tilt: 2deg; animation-delay: 530ms; }
-  [data-motion-enter] :is(.pass-shortcuts,.roguelite-stats) { animation: ink-line 320ms 395ms backwards; }
-  [data-motion-enter] .unity-menu-nav > button {
-    --arrival-y: 75px; --tilt: 5deg;
-    animation: lift-sticker 300ms 570ms backwards;
-  }
-  [data-motion-enter] .unity-menu-nav > :nth-child(2) { animation-delay: 660ms; --tilt: -4deg; }
-  [data-motion-enter] .unity-menu-nav > :nth-child(3) { animation-delay: 750ms; }
-  [data-motion-enter].unity-menu-shell .menu-world-footer { animation: ink-line 230ms 810ms backwards; }
-  [data-motion-enter][data-motion-paired] .unity-menu-nav > :first-child { animation: ink-line 280ms 110ms backwards; }
-  [data-motion-enter][data-motion-paired] .pass-shortcuts { animation-delay: 40ms; }
+  [data-motion-enter] .unity-menu-actions > :nth-child(2) { animation-delay: calc(285ms + var(--lead) * .65); }
+  [data-motion-enter] .unity-menu-actions > :nth-child(3) { animation-delay: calc(395ms + var(--lead) * .65); }
+  [data-motion-enter] .unity-menu-actions > :nth-child(4) { animation-delay: calc(505ms + var(--lead) * .65); }
 
-  [data-motion-enter="battle"] .unity-health.enemy { animation: ink-line 240ms 110ms backwards; }
-  [data-motion-enter="battle"] .unity-health.player { animation: ink-line 240ms 195ms backwards; }
+  [data-motion-enter="menu"]:not([data-collection-morph],[data-motion-paired="passes"]) .pass-shortcuts > button {
+    animation: ink-down 260ms var(--draw) 495ms backwards;
+  }
+  [data-motion-enter="menu"]:not([data-collection-morph],[data-motion-paired="passes"]) .pass-shortcuts > button:nth-child(even) { animation-delay: 570ms; }
+  [data-motion-enter] .roguelite-stats > div { animation: ink-down 255ms var(--draw) 345ms backwards; }
+  [data-motion-enter] .roguelite-stats > :nth-child(2) { animation-delay: 420ms; }
+  [data-motion-enter] .roguelite-stats > :nth-child(3) { animation-delay: 495ms; }
+  [data-motion-enter] .roguelite-local-note { animation: ink-line 290ms 545ms backwards; }
+  [data-motion-enter] .unity-menu-nav > button { animation: tab-in 295ms var(--land) 575ms backwards; }
+  [data-motion-enter] .unity-menu-nav > :nth-child(2) { animation-delay: 655ms; }
+  [data-motion-enter] .unity-menu-nav > :nth-child(3) { animation-delay: 735ms; }
+  [data-motion-enter][data-deck-return] .unity-menu-nav > :first-child { animation: none; }
+  [data-motion-enter][data-deck-return] .unity-menu-nav > :first-child span { animation: ink-line 185ms 845ms backwards; }
+  [data-motion-enter].unity-menu-shell .world-switch { animation: ink-line 290ms var(--draw) 740ms backwards; }
+  [data-motion-enter].unity-menu-shell .world-default { animation: ink-line 230ms var(--draw) 820ms backwards; }
+
+  [data-motion-ghost].unity-menu-shell > header { animation: erase-line 155ms var(--draw) both; }
+  [data-motion-ghost] :is(.unity-logo,.roguelite-logo) { animation: erase-line 205ms var(--draw) both; }
+  [data-motion-ghost] .unity-menu-actions > button { animation: pull-sticker 235ms var(--lift) both; }
+  [data-motion-ghost] .unity-menu-actions > :nth-child(even) { animation-delay: 38ms; }
+  [data-motion-ghost] :is(.pass-shortcuts > button,.roguelite-stats,.roguelite-local-note),
+  [data-motion-remnant] { animation: retract 210ms var(--draw) both; }
+  [data-motion-ghost] .unity-menu-nav > button { animation: tab-out 200ms var(--draw) 10ms both; }
+  [data-motion-ghost] .unity-menu-nav > :nth-child(2) { animation-delay: 48ms; }
+  [data-motion-ghost] .unity-menu-nav > :nth-child(3) { animation-delay: 84ms; }
+  [data-motion-ghost] .menu-world-footer { animation: retract 235ms var(--draw) both; }
+
+  [data-motion-enter] > :is(.collection-header,.section-screen-header) {
+    animation: ink-line 300ms var(--draw) var(--lead) backwards;
+  }
+  [data-motion-enter] > :is(.collection-header,.section-screen-header) > div {
+    animation: ink-line 290ms var(--draw) calc(var(--lead) + 70ms) backwards;
+  }
+  [data-motion-enter="collection"] > .deck-library-panel,
+  [data-motion-enter="passes"] > .pass-overview,
+  [data-motion-enter].roguelite-panel > :is(h2,.eyebrow) {
+    animation: ink-line 330ms var(--draw) calc(var(--lead) + 70ms) backwards;
+  }
+  [data-motion-enter="collection"] > .collection-lead,
+  [data-motion-enter="passes"] > .pass-rules,
+  [data-motion-enter].roguelite-panel > p {
+    animation: ink-line 285ms var(--draw) calc(var(--lead) + 130ms) backwards;
+  }
+  [data-motion-enter="collection"] > .deck-filters,
+  [data-motion-enter="passes"] > .pass-track-head { animation: ink-line 260ms var(--draw) calc(var(--lead) + 185ms) backwards; }
+  [data-motion-enter="collection"] > .deck-card-list,
+  [data-motion-enter="passes"] > .pass-levels {
+    animation: ink-down 350ms var(--draw) calc(var(--lead) + 220ms) backwards;
+  }
+  [data-motion-enter="collection"] > .collection-footer,
+  [data-motion-enter].roguelite-panel > button { animation: tab-in 310ms var(--land) calc(var(--lead) + 275ms) backwards; }
+  [data-motion-enter="passes"]:not([data-motion-paired="menu"]) > .pass-shortcuts { animation: ink-line 265ms 60ms backwards; }
+  [data-motion-enter="store"]:not([data-collection-morph]) .collection-banner {
+    --arrival-x: -110%; --tilt: -2deg;
+    animation: lift-sticker 420ms var(--land) calc(var(--lead) + 65ms) backwards;
+  }
+  [data-motion-enter="store"]:not([data-collection-morph]) .collection-banner:nth-child(even) {
+    --arrival-x: 110%; --tilt: 2deg; animation-delay: calc(var(--lead) + 180ms);
+  }
+  [data-motion-enter="store"] .collection-banners { animation: ink-down 370ms var(--draw) var(--lead) backwards; }
+  [data-motion-enter="store"] > :not(header,.collection-banners,.modal-backdrop,.purchase-deck-transfer) {
+    animation: tab-in 260ms var(--land) 415ms backwards;
+  }
+  [data-motion-enter="settings"] .settings-content,
+  [data-motion-enter].roguelite-panel .settings-panel {
+    animation: ink-down 365ms var(--draw) calc(var(--lead) + 95ms) backwards;
+  }
+  [data-motion-enter] .settings-row { animation: ink-line 275ms var(--draw) calc(var(--lead) + 160ms) backwards; }
+  [data-motion-enter] .settings-row:nth-child(2) { animation-delay: calc(var(--lead) + 215ms); }
+  [data-motion-enter] .settings-row:nth-child(3) { animation-delay: calc(var(--lead) + 270ms); }
+  [data-motion-enter] .settings-row:nth-child(4) { animation-delay: calc(var(--lead) + 325ms); }
+  [data-motion-enter] .settings-row:nth-child(n+5) { animation-delay: calc(var(--lead) + 380ms); }
+
+  [data-motion-ghost]:is(.collection-shell,.settings-shell,.pass-shell,.store-shell,.roguelite-panel,.purchase-deck-transfer) {
+    animation: retract 315ms var(--draw) both;
+  }
+  [data-motion-ghost] > :is(.collection-footer,.store-ad-panel) { animation: tab-out 225ms ease-in both; }
+  [data-motion-ghost].roguelite-panel { overflow: visible; }
+
+  [data-motion-enter="matchmaking"]:not(.is-matched) .matchmaking-animation { animation: ink-down 390ms var(--draw) var(--lead) backwards; }
+  [data-motion-enter="matchmaking"] .matchmaking-eyebrow { animation: ink-line 250ms var(--draw) var(--lead) backwards; }
+  [data-motion-enter="matchmaking"]:not(.is-matched) .matchmaking-copy { animation: ink-line 320ms var(--draw) calc(var(--lead) + 100ms) backwards; }
+  [data-motion-enter="matchmaking"] .matchmaking-action { animation: tab-in 270ms var(--land) 370ms backwards; }
+  [data-motion-enter="matchmaking"] .matchmaking-action + button { animation-delay: 450ms; }
+  [data-motion-ghost="matchmaking"] .matchmaking-panel { animation: retract 300ms var(--draw) 35ms both; }
+  [data-motion-ghost="matchmaking"], [data-motion-ghost="battle"] { animation: clear-paper 325ms ease-in both; }
+  [data-motion-ghost="battle"] > .unity-game-stage { animation: retract 270ms var(--draw) both; }
+
+  [data-motion-enter="battle"] .unity-board {
+    --step: calc((100% + var(--grid-gap)) / var(--board-size));
+    animation: draw-grid 355ms var(--draw) var(--lead) backwards;
+  }
+  [data-motion-enter="battle"] .unity-health.enemy { animation: ink-line 240ms var(--draw) calc(var(--lead) + 30ms) backwards; }
+  [data-motion-enter="battle"] .unity-health.player { animation: ink-line 245ms var(--draw) calc(var(--lead) + 85ms) backwards; }
+  [data-motion-enter="battle"] .unity-pause-button { animation: tab-in 225ms var(--land) 315ms backwards; }
+  [data-motion-enter="battle"] .unity-mana { animation: ink-line 220ms var(--draw) 275ms backwards; }
+  [data-motion-enter="battle"] .unity-end-turn { animation: ink-line 220ms var(--draw) 355ms backwards; }
   [data-motion-enter="battle"] .unity-hand-card-slot {
-    --arrival-y: 90px; --tilt: -7deg;
-    animation: lift-sticker 270ms 250ms backwards;
+    --arrival-y: calc(115% + var(--safe-area-bottom)); --tilt: -7deg;
+    animation: lift-sticker 315ms var(--land) 250ms backwards;
   }
   [data-motion-enter="battle"] .unity-hand-card-slot:has(.dragging) { animation: none; }
-  [data-motion-enter="battle"] .unity-hand-card-slot:nth-child(2) { animation-delay: 305ms; }
-  [data-motion-enter="battle"] .unity-hand-card-slot:nth-child(3) { animation-delay: 360ms; }
-  [data-motion-enter="battle"] .unity-hand-card-slot:nth-child(n+4) { animation-delay: 415ms; }
-  [data-motion-enter="world-loading"] h1 { animation: ink-line 480ms 180ms backwards; }
-  [data-motion-enter="world-loading"] p { animation: ink-line 260ms 270ms backwards; }
+  [data-motion-enter="battle"] .unity-hand-card-slot:nth-child(2) { animation-delay: 310ms; --tilt: -4deg; }
+  [data-motion-enter="battle"] .unity-hand-card-slot:nth-child(3) { animation-delay: 355ms; --tilt: 3deg; }
+  [data-motion-enter="battle"] .unity-hand-card-slot:nth-child(n+4) { animation-delay: 370ms; --tilt: 5deg; }
 
-  [data-motion-ghost] { animation: clear-sheet 285ms 75ms ease-in both !important; }
-  [data-motion-ghost] .unity-menu-actions > button { animation: peel-tab 240ms ease-in both; }
-  [data-motion-ghost] .unity-menu-actions > :nth-child(even) { --leave-x: 80px; animation-delay: 65ms; }
-  [data-motion-ghost] .unity-menu-nav > button { --leave-x: 0; --leave-y: 65px; animation: peel-tab 220ms 75ms ease-in both; }
-  [data-motion-ghost] .unity-menu-nav > :nth-child(2) { animation-delay: 105ms; }
-  [data-motion-ghost] .unity-menu-nav > :nth-child(3) { animation-delay: 135ms; }
-  [data-motion-ghost].modal-backdrop > section { --leave-x: 0; --leave-y: 65dvh; animation: peel-tab 320ms ease-in both; }
+  [data-motion-enter].modal-backdrop::before { animation: veil 245ms ease-out backwards; }
+  [data-motion-enter].modal-backdrop > section:not(.store-reveal-sequence) {
+    --arrival-y: calc(50dvh + 50% + 24px); --tilt: -3deg;
+    animation: lift-sticker 405ms var(--land) var(--lead) backwards;
+  }
+  [data-motion-enter].modal-backdrop > .result-modal { animation-duration: 355ms; }
+  [data-motion-enter="result"] .result-modal h2 { animation: ink-line 245ms 500ms var(--draw) backwards; }
+  [data-motion-enter="result"] .latest-winner .result-win-marks i.won:not(:has(+ .won)) { animation: result-mark 205ms 660ms var(--land) backwards; }
+  [data-motion-enter="result"] .result-progress-player { animation: ink-line 265ms var(--draw) 315ms backwards; }
+  [data-motion-enter="result"] .result-progress-player + .result-progress-player { animation-delay: 390ms; }
+  [data-motion-enter="result"] :is(.result-match-summary,.result-next-round,.round-experience) { animation: ink-line 260ms var(--draw) 455ms backwards; }
+  [data-motion-enter="result"] .result-actions button { animation: ink-line 245ms var(--draw) 560ms backwards; }
+  [data-motion-enter="result"] .result-actions button + button { animation-delay: 655ms; }
+  [data-motion-enter].modal-backdrop :is(.pause-modal,.roguelike-modal,.dust-panel) > button {
+    animation: ink-line 225ms var(--draw) calc(var(--lead) + 210ms) backwards;
+  }
+  [data-motion-enter].modal-backdrop :is(.pause-modal,.roguelike-modal,.dust-panel) > button + button { animation-delay: calc(var(--lead) + 295ms); }
+  [data-motion-enter] .roguelike-card { animation: tab-in 265ms var(--land) calc(var(--lead) + 190ms) backwards; }
+  [data-motion-enter] .roguelike-card:nth-child(2) { animation-delay: calc(var(--lead) + 260ms); }
+  [data-motion-enter] .roguelike-card:nth-child(n+3) { animation-delay: calc(var(--lead) + 330ms); }
+  [data-motion-enter] .roguelike-card:nth-child(n+5) { animation-delay: calc(var(--lead) + 400ms); }
+  :is([data-motion-ghost].modal-backdrop,[data-motion-ghost] .modal-backdrop)::before { animation: veil 300ms 45ms ease-in reverse both; }
+  :is([data-motion-ghost].modal-backdrop,[data-motion-ghost] .modal-backdrop) > section {
+    --arrival-x: 0px; --arrival-y: calc(50dvh + 50% + 24px); --tilt: 2deg;
+    animation: pull-sticker 325ms var(--lift) both;
+  }
 }
+
+@keyframes clear-paper { to { background-color: transparent; } }
+@keyframes draw-grid {
+  0%, 100% {
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(to left, var(--ink) var(--grid-gap), transparent 0),
+      linear-gradient(to top, var(--ink) var(--grid-gap), transparent 0);
+    background-position: 0 0;
+    background-repeat: repeat-x, repeat-y;
+  }
+  0% { background-size: var(--step) 0%, 0% var(--step); }
+  24% { background-size: var(--step) 44%, 0% var(--step); }
+  76% { background-size: var(--step) 100%, 80% var(--step); }
+  100% { background-size: var(--step) 100%, 100% var(--step); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  [data-motion-window].modal-backdrop, [data-motion-window] > .result-modal, .unity-turn-banner { animation: none; }
+  .unity-turn-banner { animation: none; }
+  .result-modal * { animation-delay: 0ms !important; }
 }
-[data-motion-ghost][data-motion-hold] {
-  animation: none !important;
-  opacity: 1;
-  background-color: var(--paper);
-}
-[data-motion-ghost][data-motion-hold] * { animation: none !important; }
 
-[data-motion-ghost="reveal"] .store-reveal-sequence * { animation-delay: -60s !important; animation-play-state: paused !important; }
-
-@media (prefers-reduced-motion: no-preference) {
-  [data-motion-enter][data-collection-morph] .collection-banner { animation: none; }
-  [data-motion-enter][data-motion-paired][data-deck-return] .unity-menu-nav > :first-child { animation-delay: 600ms; }
-}
 .collection-morph-plane { position: fixed; inset: 0; z-index: 1003; pointer-events: none; }
 .collection-morph-shell { position: absolute; overflow: hidden; border-style: solid; background: var(--paper); }
 .collection-morph-copy { position: absolute; margin: 0; border-color: transparent; background: transparent; }

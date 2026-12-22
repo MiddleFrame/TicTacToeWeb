@@ -10,6 +10,7 @@ function fixture(fail = false) {
   const localization = { useLocalization: () => ({ language: "ru", t: (key) => key }) };
   const { DeferredScreen } = loadFrontendModule("app/components/game/DeferredScreen.tsx", {
     react: React, "react/jsx-runtime": jsxRuntime, "../../game/localization": localization,
+    "./Primitives": loadFrontendModule("app/components/game/Primitives.tsx", { "react/jsx-runtime": jsxRuntime }),
   });
   const deferred = (name) => () => {
     loaded.push(name);
@@ -62,4 +63,8 @@ test("screen boundary replaces a failed screen with recovery controls", () => {
   const fallback = boundary.render();
   assert.equal(fallback.props.failed, true);
   assert.equal(fallback.props.onBack, f.props.onMenu);
+  const [back, , message] = fallback.type(fallback.props).props.children;
+  assert.equal(back.props["aria-label"], "back");
+  assert.equal(back.props.onClick, f.props.onMenu);
+  assert.equal(message.props.role, "alert");
 });

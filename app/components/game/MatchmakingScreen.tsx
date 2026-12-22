@@ -124,6 +124,7 @@ function BoardMark({
 
 function MatchmakingAnimation({ failed, matched }: { failed: boolean; matched: boolean }) {
   const { activeMark, board, drawing, resolution, tokenPoints } = useMatchmakingAnimation(failed, matched);
+  const searching = !matched && !failed;
   return (
     <div className={`matchmaking-animation ${failed ? "is-failed" : ""} ${matched ? "is-matched" : ""}`} aria-hidden="true">
       <div className="matchmaking-board">
@@ -147,17 +148,13 @@ function MatchmakingAnimation({ failed, matched }: { failed: boolean; matched: b
         </div>
         {(["x", "o"] as MatchmakingMark[]).map((mark) => (
           <span
-            className={`matchmaking-token is-${mark} ${activeMark === mark ? "is-active" : ""} ${drawing?.mark === mark ? "is-painting" : ""}`}
+            className={`matchmaking-token is-${mark} ${searching && activeMark === mark ? "is-active" : ""} ${searching && drawing?.mark === mark ? "is-painting" : ""}`}
             style={{ left: `${tokenPoints[mark].x}%`, top: `${tokenPoints[mark].y}%` }}
             key={mark}
           >
-            <MarkShape mark={mark} />
+            <MarkShape mark={mark} filled={!searching} />
           </span>
         ))}
-        <span className="matchmaking-fusion">
-          <span className="matchmaking-fusion-half is-x"><MarkShape mark="x" filled /></span>
-          <span className="matchmaking-fusion-half is-o"><MarkShape mark="o" filled /></span>
-        </span>
         <span className="matchmaking-connection-impact"><i /><i /><i /><i /></span>
       </div>
     </div>

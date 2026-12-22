@@ -10,6 +10,7 @@ export function ElementProgress({ collectionId, xp, from = xp, compact = false }
   const copy = progressionCopy[language];
   const [shown, setShown] = useState(from);
   useEffect(() => {
+    if (from === xp) return;
     const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 950;
     const started = performance.now();
     let frame = 0;
@@ -21,7 +22,7 @@ export function ElementProgress({ collectionId, xp, from = xp, compact = false }
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [from, xp]);
-  const { level, current, required, percent, total } = levelProgress(shown, collectionId);
+  const { level, current, required, percent, total } = levelProgress(from === xp ? xp : shown, collectionId);
   return (
     <div className={`element-progress${compact ? " element-progress-compact" : ""}`} style={{ "--element-color": collectionById(collectionId).color } as CSSProperties}>
       <div><strong>{compact ? `lvl ${level}` : `${copy.level} ${level} / ${PASS_LEVELS}`}</strong>{!compact && <small>{level === PASS_LEVELS ? copy.maxLevel : `${current} / ${required}`}</small>}</div>

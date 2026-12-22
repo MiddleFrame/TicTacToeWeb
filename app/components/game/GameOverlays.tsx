@@ -47,7 +47,7 @@ function ResultAnimation({ tone, winner }: { tone: ResultTone; winner: Player | 
   return (
     <div className={`result-animation result-${tone} ${winner ? `winner-${winner}` : "draw"}`} aria-hidden="true">
       <div className="result-rays">{Array.from({ length: 10 }, (_, index) => <span key={index} />)}</div>
-      <div className="result-confetti">{Array.from({ length: 18 }, (_, index) => <i key={index} />)}</div>
+      {tone === "victory" && <div className="result-confetti">{Array.from({ length: 8 }, (_, index) => <i key={index} />)}</div>}
       <div className="result-duel">
         {winner && <span className="result-impact">✦</span>}
         <Figure player={1} className="result-figure result-figure-x" />

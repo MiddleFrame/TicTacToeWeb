@@ -1,43 +1,317 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Переходы TTTP и TTTR</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f5f2eb;color:#252525;font:16px/1.5 system-ui,sans-serif}main{max-width:900px;margin:4vh auto;padding:24px;display:grid;grid-template-columns:1fr minmax(240px,360px);gap:30px;align-items:start}h1{font:600 clamp(28px,5vw,45px)/1.08 Georgia,serif;margin:0 0 32px}label,select,a{display:block}select{font:inherit;width:100%;margin:.5em 0 1.2em;padding:8px}video{width:100%;height:auto;border:1px solid #ccc9c1}a{color:inherit}@media(max-width:620px){main{margin:0 auto;grid-template-columns:1fr;gap:12px;padding:16px}h1{margin-bottom:14px}video{max-width:330px}}
-button{font:inherit;padding:.35em .65em;margin:0 .4em .5em 0;cursor:pointer}video{display:block;background:white}</style><main><section><h1>Переходы TTTP и TTTR</h1><p>50 кадров/с · 20 мс на кадр</p><nav aria-label="Сравнить ритм"><button data-clip="turn">Ход</button><button data-clip="battle">Начало матча</button><button data-clip="result">Результат</button><button data-clip="menu">Меню</button><button data-clip="menu-to-store">Меню → магазин</button><button data-clip="tttp-to-tttr">Вход в мир</button></nav><label for="clip">Окно или переход</label><select id="clip"><optgroup label="Переходы между конкретными окнами"><option value="menu-to-collection" data-note="Значок карт остаётся внизу, пока уходят кнопки, затем перелетает к счётчику колоды.">Меню → колода</option><option value="collection-to-menu" data-note="После появления основных кнопок значок возвращается в нижнюю навигацию.">Колода → меню</option><option value="menu-to-passes" data-note="Обе полосы прогресса переезжают в шапку пути.">Меню → путь коллекции</option><option value="passes-to-menu" data-note="Полосы возвращаются под игровые режимы.">Путь коллекции → меню</option><option value="menu-to-store" data-note="Плитки с крестиками и снежинками вырастают в баннеры своих коллекций. Рамки окрашиваются, шкалы расширяются, открываются текст и кнопки.">Меню → магазин</option><option value="store-to-menu" data-note="Баннеры сворачиваются в плитки уровня. Рисунок и шкала каждой коллекции возвращаются на своё место.">Магазин → меню</option><option value="tttp-to-tttr" data-note="От 550 мс на лист загрузки, затем вход в меню рогалика. Полное время зависит от готовности мира.">TTTP → TTTR</option><option value="tttr-to-tttp" data-note="Обратный переход с реальной сменой загруженного игрового раздела.">TTTR → TTTP</option><option value="inspection" data-note="Уже существующий переход от миниатюры к крупной карте и обратно.">Каталог ↔ осмотр карты</option><option value="new-card" data-note="Существующая постановка выдачи карты. Во время записи нажатие ускоряет раскрытие.">Магазин → открытие карты</option><option value="transfer" data-note="Существующий перенос новой карты к её месту в прокручиваемом каталоге.">Открытая карта → ячейка каталога</option><option value="duplicate-to-xp" data-note="Открытая повторка сменяется экраном начисления опыта.">Повторная карта → опыт</option><option value="xp-to-done" data-note="После начисления появляется выбор следующего действия.">Опыт → итог покупки</option></optgroup><optgroup label="Вход и выход окон TTTP"><option value="menu" data-note="До 1050 мс. Логотип садится первым, четыре кнопки входят по очереди, снизу поднимаются три значка.">Главное меню</option><option value="collection" data-note="Каталог поднимается следом за заголовком; нижняя кнопка появляется последней.">Колода</option><option value="passes" data-note="После заголовка раскрывается вертикальная дорожка уровней.">Путь коллекции</option><option value="store" data-note="Предложения коллекций появляются по очереди.">Магазин</option><option value="settings" data-note="Сначала читается заголовок, затем открывается лист параметров.">Настройки</option><option value="matchmaking" data-note="Сетка, текст состояния и действия. В записи используется локальное состояние ожидания.">Поиск соперника</option><option value="turn" data-note="320 мс. Один штрих отмечает смену игрока, поле остаётся на месте.">Смена хода</option><option value="found-to-battle" data-note="Локальный сценарий от найденной пары до раздачи руки.">Соперник найден → бой</option><option value="draw-result" data-note="Две фигуры сходятся в один знак.">Результат при ничьей</option><option value="battle" data-note="До 685 мс. Раскрывается поле, заполняются шкалы, карты по одной ложатся в руку.">Бой</option><option value="rules" data-note="Открытие и закрытие руководства над меню.">Правила</option><option value="pause" data-note="Игровое поле остаётся под листом паузы.">Пауза</option><option value="result" data-note="900 мс. Въезжает лист, сталкиваются фигуры, затем фиксируется счёт.">Результат матча</option><option value="privacy" data-note="Открытие и закрытие диалога согласия.">Настройки рекламы</option><option value="dust" data-note="Вход и выход окна опыта на синтетической повторке.">Начисление XP</option><option value="purchase-done" data-note="Подведение итога, затем возврат в магазин.">Итог покупки</option></optgroup><optgroup label="Окна TTTR"><option value="rogue-menu" data-note="Появление и уход меню забегов.">Главное меню TTTR</option><option value="rogue-collection" data-note="Меняется содержимое между логотипом и нижней навигацией.">Меню ↔ карты TTTR</option><option value="rogue-store" data-note="Открытие раздела и возврат в то же меню.">Меню ↔ магазин TTTR</option><option value="rogue-settings" data-note="Постоянные шапка и подвал, отдельное движение листа параметров.">Меню ↔ настройки TTTR</option><option value="rogue-upgrade" data-note="Выбор улучшения после победы.">Улучшение</option><option value="rogue-reward" data-note="Карты входят с небольшим смещением по времени.">Новая карта</option><option value="rogue-replacement" data-note="Выбор карты, которую заменит награда.">Замена карты</option><option value="rogue-draw" data-note="Предложение повторить этап.">Ничья</option><option value="rogue-defeat" data-note="Итоговая статистика забега.">Конец забега</option></optgroup><optgroup label="Загрузка и восстановление"><option value="world-loading" data-note="Фигуры штрих за штрихом появляются на бумаге.">Загрузка игры</option><option value="loading" data-note="Ожидание модуля и доступный возврат.">Загрузка раздела</option><option value="load-error" data-note="Ошибка импорта, возврат и повторная загрузка.">Ошибка загрузки</option></optgroup></select><p id="note"></p><label for="speed">Скорость просмотра</label><select id="speed"><option value="1">1× · игровой темп</option><option value=".5">0,5× · вдвое медленнее</option></select>
-<button id="prev" aria-label="Предыдущий кадр">← Кадр</button><button id="next" aria-label="Следующий кадр">Кадр →</button>
-<a id="link" href="menu.gif">Открыть GIF отдельно</a></section>
-<video id="film" controls muted loop playsinline width="360" height="640" aria-label="Запись перехода"></video></main>
-<script>
-const framesPerSecond = 50;
-const choice = document.getElementById("clip");
-const speed = document.getElementById("speed");
-const film = document.getElementById("film");
-function show() {
-  const option = choice.selectedOptions[0];
-  film.src = option.value + ".webm";
-  film.setAttribute("aria-label", option.text);
-  document.getElementById("note").textContent = option.dataset.note;
-  document.getElementById("link").href = option.value + ".gif";
-}
-function step(direction) {
-  if (!Number.isFinite(film.duration)) return;
-  film.pause();
-  film.currentTime = Math.max(0, Math.min(film.duration, (Math.floor(film.currentTime * framesPerSecond + .001) + direction) / framesPerSecond));
-}
-for (const shortcut of document.querySelectorAll("button[data-clip]")) {
-  shortcut.addEventListener("click", () => {
-    choice.value = shortcut.dataset.clip;
-    show();
-  });
-}
-choice.value = "menu";
-choice.addEventListener("change", show);
-speed.addEventListener("change", () => { film.playbackRate = Number(speed.value); });
-film.addEventListener("loadedmetadata", () => {
-  film.playbackRate = Number(speed.value);
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) film.play().catch(() => {});
-});
-document.getElementById("prev").addEventListener("click", () => step(-1));
-document.getElementById("next").addEventListener("click", () => step(1));
-show();
-</script></html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Движение в игре · TTTP и TTTR</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { --ink: #121316; --blue: #165fbe; --dim: #555d69; --paper: #fff; }
+    body {
+      margin: 0; color: var(--ink); background: var(--paper);
+      font: 1rem/1.5 system-ui, sans-serif;
+    }
+    main {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(310px, 42%);
+      grid-template-areas: "head screen" "choose screen" "notes screen" "controls screen" "quick screen";
+      gap: 1.3rem 7%; max-width: 1030px; align-content: center;
+      padding: clamp(20px, 4vw, 48px); min-height: 100dvh; margin: auto;
+    }
+    header { grid-area: head; }
+    .signature { display: flex; gap: .75rem; align-items: center; font-weight: 750; letter-spacing: .08em; font-size: .88rem; }
+    .signature svg { width: 52px; height: 24px; stroke: var(--ink); fill: none; stroke-width: 4; stroke-linecap: round; }
+    h1 { font-size: clamp(2.1rem, 4.7vw, 3.35rem); line-height: 1.05; letter-spacing: -.055em; margin: .85rem 0 0; }
+    h1 span { color: var(--blue); }
+    button, select, a, input { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+    button, select { font-size: .95rem; font-weight: 650; min-height: 44px; border: 2px solid; border-radius: 9px; background: var(--paper); padding: .5rem .85rem; }
+    button:is(:hover,[aria-pressed=true]), #play { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+    #play:hover, #play:focus-visible { background: var(--blue); border-color: var(--blue); }
+    button:active { transform: translateY(1px); }
+    :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+    label, h2 { display: block; font-size: .875rem; font-weight: 700; margin: 0 0 .45rem; }
+    .select { position: relative; }
+    .select::after { content: ""; width: .43rem; height: .43rem; position: absolute; top: 44%; right: 1rem; border: solid var(--ink); border-width: 0 2px 2px 0; transform: translateY(-50%) rotate(45deg); pointer-events: none; }
+    select { appearance: none; width: 100%; padding-right: 2.2rem; text-overflow: ellipsis; }
+    select:hover { border-color: var(--blue); }
+    #clip { min-height: 50px; font-size: 1rem; box-shadow: 3px 4px var(--ink); }
+    .choose { grid-area: choose; min-width: 0; }
+    .notes { grid-area: notes; min-height: 6rem; }
+    #note { margin: 0 0 .45rem; }
+    .links { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+    a { font-size: .93rem; font-weight: 650; color: var(--blue); text-underline-offset: .18em; }
+    .screen {
+      grid-area: screen; display: grid; place-items: center; align-self: stretch;
+      background: radial-gradient(circle, #d6dbe2 1.1px, transparent 1.3px) center / 16px 16px;
+      padding: 18px 15px 25px 10px; min-width: 0;
+    }
+    video {
+      display: block; aspect-ratio: 9 / 16; height: auto; width: min(100%, 360px, 48dvh);
+      background: #fff; border: 3px solid var(--ink); border-radius: 12px; box-shadow: 7px 8px 0 var(--ink);
+      overflow: clip; object-fit: contain; cursor: pointer;
+    }
+    .controls { grid-area: controls; }
+    .transport { display: grid; gap: 8px; grid-template-columns: 1.2fr 1fr 1fr 1fr; }
+    .transport > * { min-width: 0; }
+    .transport button { padding-inline: 5px; font-size: .92rem; white-space: nowrap; }
+    .transport select { padding-left: 9px; padding-right: 23px; }
+    .transport .select::after { right: 11px; }
+    .readout { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; color: var(--dim); font-size: .875rem; }
+    #clock { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 650; }
+    input { width: 100%; accent-color: var(--blue); margin: 0 0 6px; height: 28px; }
+    nav { grid-area: quick; border-top: 1px solid #d6dbe2; padding-top: 1.1rem; }
+    nav div { display: flex; flex-wrap: wrap; gap: 7px; }
+    nav button { font-size: .9rem; min-height: 38px; padding: 6px 12px; border-width: 1.5px; border-radius: 30px; }
+    @media (min-width: 781px) and (max-height: 780px) {
+      main { padding-block: 20px; row-gap: 1rem; }
+    }
+    @media (max-width: 780px) {
+      main { max-width: 520px; padding: 18px; grid-template-columns: minmax(0,1fr); grid-template-areas: "head" "choose" "screen" "controls" "notes" "quick"; row-gap: 1rem; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      h1 { margin: 0; font-size: clamp(1.38rem, 5vw, 1.65rem); }
+      .signature { font-size: .8rem; letter-spacing: .01em; gap: 4px; white-space: nowrap; }
+      .signature svg { width: 34px; }
+      .choose label { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+      #clip { min-height: 44px; font-size: .94rem; }
+      .notes { min-height: 0; }
+      .screen { padding: 6px 8px 13px 0; }
+      video { width: min(100%, 360px, 30dvh); }
+    }
+    @media (max-width: 400px) {
+      .signature svg { display: none; }
+      .transport { gap: 4px; }
+      .transport button, .transport select { font-size: .82rem; }
+      .transport .select::after { right: 8px; }
+      .transport select { padding-left: 6px; padding-right: 17px; }
+      .readout { font-size: .81rem; }
+    }
+    @media (max-width: 559px) and (max-height: 600px) {
+      main { padding: 10px 12px 16px; row-gap: 10px; }
+    }
+    @media (min-width: 560px) and (max-height: 510px) {
+      main { padding: 16px; max-width: 880px; grid-template-columns: 1fr 34%; grid-template-areas: "head screen" "choose screen" "controls screen" "notes screen" "quick screen"; gap: 14px; }
+      h1 { font-size: 1.65rem; margin-top: 0; }
+      .signature { display: none; }
+      .screen { position: sticky; top: 0; align-self: start; padding: 8px 10px 12px; }
+      video { width: min(100%, 48dvh); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="signature">
+        <svg viewBox="0 0 52 24" aria-hidden="true"><path d="M3 3l18 18M21 3L3 21"/><circle cx="40" cy="12" r="9.5"/></svg>
+        TTTP · TTTR
+      </div>
+      <h1>Окна и <span>переходы</span></h1>
+    </header>
+    <div class="choose">
+      <label for="clip">Выбрать запись из 49</label>
+      <div class="select"><select id="clip">
+        <optgroup label="Переходы между конкретными окнами">
+          <option value="menu-to-collection" data-note="Когда кнопки разошлись, значок карт отделяется от нижней панели и встаёт рядом со счётчиком колоды. Вылет через 340 мс.">Меню → колода</option>
+          <option value="collection-to-menu" data-note="Значок ждёт появления кнопок режимов. Через 600 мс он возвращается в нижнюю навигацию.">Колода → меню</option>
+          <option value="early-deck" data-note="Нажатие «Назад» на полпути. Значок меняет направление с текущего места, без повторного ожидания.">Колода · быстрый возврат</option>
+          <option value="menu-to-passes" data-note="Первой движется выбранная плитка. Она получает цветную рамку, через 90 мс вторая отправляется следом.">Меню → путь коллекции</option>
+          <option value="passes-to-menu" data-note="Выбранная коллекция ведёт и на обратном пути. Цветная рамка становится тоньше по мере приближения к меню.">Путь коллекции → меню</option>
+          <option value="menu-to-store" data-note="Плитки растут с интервалом 90 мс. Меняются рамки и размеры рисунков, растягиваются шкалы, затем открываются текст и действия.">Меню → магазин</option>
+          <option value="store-to-menu" data-note="Текст закрывается первым. Рисунок, рамка и шкала каждой коллекции возвращаются в свою плитку.">Магазин → меню</option>
+          <option value="early-store" data-note="Нажатие «Назад» в момент появления подписи. Каждая коллекция складывается от своего текущего размера.">Магазин · быстрый возврат</option>
+          <option value="quick-battle" data-note="Возврат в меню прерывается запуском матча. Баннеры уходят с текущих позиций. Метка первого хода появляется после кнопок меню.">Магазин → меню → бой</option>
+          <option value="tttp-to-tttr" data-note="Крестик и нолик рисуются на загрузочном листе, затем по очереди занимают место над названием Roguelite.">TTTP → TTTR</option>
+          <option value="tttr-to-tttp" data-note="Логотип Plus переезжает с загрузочного листа в меню. Загрузка занимает от 550 мс и зависит от готовности игры.">TTTR → TTTP</option>
+          <option value="inspection" data-note="Карта разворачивается от своей позиции в каталоге и возвращается туда же.">Каталог ↔ осмотр карты</option>
+          <option value="new-card" data-note="В этой записи нажатие ускоряет раскрытие карты. Лёд раскалывается, затем появляются стоимость и описание.">Магазин → открытие карты</option>
+          <option value="transfer" data-note="Открытая карта направляется в свою ячейку каталога.">Открытая карта → ячейка каталога</option>
+          <option value="duplicate-to-xp" data-note="Уже знакомая карта переходит с листа открытия на лист опыта.">Повторная карта → опыт</option>
+          <option value="xp-to-done" data-note="Карта складывается, на её месте появляется число. Шкала заполняется перед выходом к итогу покупки.">Опыт → итог покупки</option>
+        </optgroup>
+        <optgroup label="Вход и выход окон TTTP">
+          <option value="menu" data-note="До 1050 мс. Сначала логотип, затем четыре кнопки попеременно слева и справа с шагом 110 мс. Последними собираются нижняя навигация и переключатель игр.">Главное меню</option>
+          <option value="collection" data-note="Под заголовком открываются фильтры, затем каталог. Нижняя панель завершает вход.">Колода</option>
+          <option value="passes" data-note="Сверху вниз открываются выбор коллекции, прогресс и дорожка наград.">Путь коллекции</option>
+          <option value="store" data-note="Сначала открывается заголовок, затем с разных сторон входят две коллекции.">Магазин</option>
+          <option value="settings" data-note="Лист раскрывается сверху вниз. Строки параметров появляются с небольшим сдвигом по времени.">Настройки</option>
+          <option value="matchmaking" data-note="Показаны первые два хода в ожидании соперника. Штрих нолика замыкается и остаётся в ячейке.">Поиск соперника</option>
+          <option value="network-failed" data-note="При ошибке связи знаки сходятся и расходятся в границах поля. В этой записи выбран возврат в меню.">Ошибка подключения → меню</option>
+          <option value="field-ink" data-note="На каждый знак отведено 220 мс. У крестика две отдельные диагонали, нолик замыкается по часовой стрелке.">Постановка крестика и нолика</option>
+          <option value="ice" data-note="Лёд расходится по линии излома. На 390 мс начинается штрих, после оттаивания готовый знак остаётся на месте.">Лёд и появление знака</option>
+          <option value="hit" data-note="Три знака летят с шагом 75 мс. Каждый достигает шкалы здоровья в момент своего удара.">Собранная линия и урон</option>
+          <option value="turn" data-note="320 мс. На поле появляется короткая метка нового игрока. Сетка и карты остаются на месте.">Смена хода</option>
+          <option value="found-to-battle" data-note="За 320 мс фигуры сходятся в пару. Затем прорисовывается поле и начинается раздача.">Соперник найден → бой</option>
+          <option value="draw-result" data-note="Обе фигуры останавливаются рядом. У них одинаковый вес и нет победного акцента.">Результат при ничьей</option>
+          <option value="battle" data-note="До 685 мс. Прорисовываются поле и шкалы, карты ложатся в руку по очереди. Через 335 мс над полем начинается показ первого хода.">Бой</option>
+          <option value="rules" data-note="Открытие и закрытие руководства над меню.">Правила</option>
+          <option value="pause" data-note="Лист целиком поднимается из-за нижнего края. На выходе уезжает вниз, сохраняя форму.">Пауза</option>
+          <option value="result" data-note="900 мс. Фигуры встречаются, победитель занимает центр, затем фиксируется последняя отметка счёта.">Победа в матче</option>
+          <option value="loss-result" data-note="В центре остаётся знак соперника. Счёт закрепляется без цветной россыпи.">Поражение в матче</option>
+          <option value="privacy" data-note="Открытие и закрытие диалога согласия.">Настройки рекламы</option>
+          <option value="dust" data-note="Карта складывается в отметку опыта. Число и полоска показывают начисление на примере тестового повтора.">Начисление XP</option>
+          <option value="purchase-done" data-note="Подведение итога, затем возврат в магазин.">Итог покупки</option>
+        </optgroup>
+        <optgroup label="Окна TTTR">
+          <option value="rogue-menu" data-note="Под логотипом появляются новый забег, три показателя и навигация.">Главное меню TTTR</option>
+          <option value="rogue-collection" data-note="Меняется содержимое между логотипом и нижней навигацией.">Меню ↔ карты TTTR</option>
+          <option value="rogue-store" data-note="Открытие раздела и возврат в то же меню.">Меню ↔ магазин TTTR</option>
+          <option value="rogue-settings" data-note="Постоянные шапка и подвал, отдельное движение листа параметров.">Меню ↔ настройки TTTR</option>
+          <option value="rogue-upgrade" data-note="Выбор улучшения после победы.">Улучшение</option>
+          <option value="rogue-reward" data-note="Карты входят с небольшим смещением по времени.">Новая карта</option>
+          <option value="rogue-replacement" data-note="Выбор карты, которую заменит награда.">Замена карты</option>
+          <option value="rogue-draw" data-note="Предложение повторить этап.">Ничья</option>
+          <option value="rogue-defeat" data-note="Итоговая статистика забега.">Конец забега</option>
+        </optgroup>
+        <optgroup label="Загрузка и восстановление">
+          <option value="world-loading" data-note="Крестик рисуется двумя штрихами, нолик — по окружности. Под надписью идёт линия ожидания.">Загрузка игры</option>
+          <option value="loading" data-note="При долгом ожидании модуля рисуется миниатюра поля. Сверху остаётся кнопка возврата.">Загрузка раздела</option>
+          <option value="load-error" data-note="Ошибка импорта, возврат и повторная загрузка.">Ошибка загрузки</option>
+        </optgroup>
+      </select></div>
+    </div>
+    <div class="screen">
+      <video id="film" muted playsinline loop width="360" height="640" tabindex="0" aria-label="Запись перехода"></video>
+    </div>
+    <section class="controls" aria-label="Воспроизведение">
+      <div class="readout"><span>50 кадров/с · шаг 20 мс</span><span id="clock"></span></div>
+      <input id="timeline" type="range" min="0" max="0" value="0" step="1" aria-label="Кадр записи">
+      <div class="transport">
+        <button id="play">Пуск</button>
+        <button id="prev" aria-label="Предыдущий кадр">−20 мс</button>
+        <button id="next" aria-label="Следующий кадр">+20 мс</button>
+        <div class="select"><select id="speed" aria-label="Скорость просмотра">
+          <option value="1">1×</option><option value=".5">0,5×</option><option value=".25">0,25×</option>
+        </select></div>
+      </div>
+    </section>
+    <div class="notes">
+      <p id="note" aria-live="polite"></p>
+      <div class="links"><a id="link" href="menu.gif">Открыть GIF</a><a id="video" href="menu.webm">Открыть WebM</a></div>
+    </div>
+    <nav aria-label="Быстрый выбор">
+      <h2>Сравнить ритм</h2>
+      <div>
+        <button data-clip="field-ink">Знаки</button>
+        <button data-clip="turn">Ход</button>
+        <button data-clip="battle">Начало матча</button>
+        <button data-clip="result">Победа</button>
+        <button data-clip="draw-result">Ничья</button>
+        <button data-clip="loss-result">Поражение</button>
+        <button data-clip="menu">Меню</button>
+        <button data-clip="menu-to-store">Магазин</button>
+        <button data-clip="menu-to-passes">Путь</button>
+        <button data-clip="quick-battle">Сразу в бой</button>
+        <button data-clip="tttp-to-tttr">Смена игры</button>
+      </div>
+    </nav>
+  </main>
+  <script>
+    const framesPerSecond = 50;
+    const choice = document.getElementById("clip");
+    const film = document.getElementById("film");
+    const speed = document.getElementById("speed");
+    const timeline = document.getElementById("timeline");
+    const play = document.getElementById("play");
+    const clock = document.getElementById("clock");
+    const shortcuts = document.querySelectorAll("button[data-clip]");
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+
+    function show() {
+      const option = choice.selectedOptions[0];
+      film.src = option.value + ".webm";
+      film.setAttribute("aria-label", option.text);
+      document.getElementById("note").textContent = option.dataset.note;
+      document.getElementById("link").href = option.value + ".gif";
+      document.getElementById("video").href = option.value + ".webm";
+      for (const button of shortcuts) {
+        button.setAttribute("aria-pressed", String(button.dataset.clip === option.value));
+      }
+      history.replaceState(null, "", "#" + option.value);
+      timeline.value = 0;
+      timeline.max = 0;
+      clock.textContent = "";
+    }
+
+    function seconds(time) {
+      return time.toFixed(2).replace(".", ",");
+    }
+
+    function refresh() {
+      const label = film.paused ? "Пуск" : "Пауза";
+      if (play.textContent !== label) play.textContent = label;
+      if (!Number.isFinite(film.duration)) return;
+      const frame = Math.floor(film.currentTime * framesPerSecond + .001);
+      timeline.value = frame;
+      clock.textContent = seconds(film.currentTime) + " / " + seconds(film.duration) + " с";
+    }
+
+    let animationFrame;
+    function followPlayback() {
+      refresh();
+      if (!film.paused) animationFrame = requestAnimationFrame(followPlayback);
+    }
+
+    function seek(frame) {
+      if (!Number.isFinite(film.duration)) return;
+      film.pause();
+      const position = Math.max(0, Math.min(Number(timeline.max), frame));
+      film.currentTime = position / framesPerSecond;
+      refresh();
+    }
+
+    function step(direction) {
+      seek(Math.floor(film.currentTime * framesPerSecond + .001) + direction);
+    }
+
+    function toggle() {
+      if (film.paused) film.play().catch(refresh);
+      else film.pause();
+    }
+
+    function selectFromAddress() {
+      choice.value = location.hash.slice(1);
+      if (!choice.value) choice.value = "menu";
+      show();
+    }
+
+    for (const button of shortcuts) {
+      button.addEventListener("click", () => {
+        choice.value = button.dataset.clip;
+        show();
+        if (matchMedia("(max-width: 780px)").matches) film.scrollIntoView({ block: "center" });
+      });
+    }
+    choice.addEventListener("change", show);
+    speed.addEventListener("change", () => { film.playbackRate = Number(speed.value); });
+    film.addEventListener("loadedmetadata", () => {
+      timeline.max = Math.max(0, Math.round(film.duration * framesPerSecond) - 1);
+      film.playbackRate = Number(speed.value);
+      refresh();
+      if (!reduce.matches) film.play().catch(refresh);
+    });
+    film.addEventListener("error", () => { clock.textContent = "Откройте GIF"; });
+    film.addEventListener("play", () => {
+      cancelAnimationFrame(animationFrame);
+      followPlayback();
+    });
+    film.addEventListener("pause", () => {
+      cancelAnimationFrame(animationFrame);
+      refresh();
+    });
+    film.addEventListener("seeked", refresh);
+    film.addEventListener("click", toggle);
+    play.addEventListener("click", toggle);
+    timeline.addEventListener("input", () => seek(Number(timeline.value)));
+    document.getElementById("prev").addEventListener("click", () => step(-1));
+    document.getElementById("next").addEventListener("click", () => step(1));
+    document.addEventListener("keydown", event => {
+      if (event.altKey || event.metaKey || event.ctrlKey || event.target.matches("input,select,button,a")) return;
+      if (event.key === " ") toggle();
+      else if (event.key === "ArrowLeft") step(-1);
+      else if (event.key === "ArrowRight") step(1);
+      else return;
+      event.preventDefault();
+    });
+    window.addEventListener("hashchange", selectFromAddress);
+    selectFromAddress();
+  </script>
+</body>
+</html>
