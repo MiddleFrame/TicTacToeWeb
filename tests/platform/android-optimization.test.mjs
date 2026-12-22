@@ -30,16 +30,20 @@ test("Android includes only the approved MAS networks and their mediation adapte
   const networks = await source("android/gradle/rewarded-networks.gradle");
   const catalog = JSON.parse(await source("android-config/mas-network-catalog.json"));
   const profile = JSON.parse(await source("android-config/mas-networks.json"));
+  const policy = JSON.parse(await source("android-config/release-policy.json"));
   assert.match(gradle, /apply from: '\.\.\/gradle\/rewarded-networks.gradle'/);
   assert.doesNotMatch(gradle + networks, /implementation 'com.yodo1.mas:full/);
-  assert.equal(catalog.sdkVersion, "4.18.1");
-  assert.equal(Object.keys(catalog.networks).length, 14);
+  assert.equal(catalog.sdkVersion, "4.18.2");
+  assert.equal(policy.toolchain.mas, catalog.sdkVersion);
+  assert.deepEqual(policy.enabledNetworks, profile.enabled);
+  assert.deepEqual(policy.disabledRoutes, profile.disabledRoutes);
+  assert.equal(Object.keys(catalog.networks).length, 13);
   assert.equal(new Set(profile.enabled).size, profile.enabled.length);
   assert.ok(["admob", "applovin"].every((name) => profile.enabled.includes(name)));
   assert.ok(profile.enabled.every((name) => Object.hasOwn(catalog.networks, name)));
-  assert.deepEqual(Object.keys(catalog.networks).filter((name) => !profile.enabled.includes(name)),
-    ["bidmachine", "topon", "vungle"]);
-  assert.deepEqual(profile.disabledRoutes, ["mintegral:ironsource"]);
+  assert.deepEqual(Object.keys(catalog.networks).filter((name) => !profile.enabled.includes(name)).sort(),
+    ["bidmachine", "inmobi", "mintegral", "unityads", "vungle"]);
+  assert.deepEqual(profile.disabledRoutes, []);
   assert.match(networks, /mas-network-catalog\.json/);
   assert.match(networks, /mas-networks\.json/);
   assert.match(networks, /enabled\.contains\(mediator\(adapter\)\)/);
@@ -65,8 +69,12 @@ test("the MAS catalog keeps supported routes between the retained mediators", as
     assert.ok(enabled.includes(mediator(adapter)));
     assert.ok(networks[network].includes(adapter));
   }
-  assert.ok(enabled.includes("mintegral"));
-  assert.ok(["admob", "applovin"].every((adapter) => networks.mintegral.includes(adapter)));
+  assert.deepEqual(networks.admob, ["applovin-ad-manager", "applovin-admob"]);
+  assert.deepEqual(networks.applovin, ["admob"]);
+  assert.deepEqual(networks.bigo, ["applovin"]);
+  for (const name of ["bidmachine", "facebook", "fyber", "inmobi", "ironsource", "mintegral", "moloco", "pangle", "unityads", "vungle"]) {
+    assert.deepEqual(networks[name], ["admob", "applovin"], name);
+  }
 });
 
 test("MAS runtime entry points stay protected without retaining generated resource tables", async () => {

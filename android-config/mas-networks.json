@@ -1,7 +1,7 @@
 {
   "enabled": [
-    "admob", "applovin", "bigo", "facebook", "fyber", "inmobi",
-    "ironsource", "mintegral", "moloco", "pangle", "unityads"
+    "admob", "applovin", "bigo", "facebook",
+    "fyber", "ironsource", "moloco", "pangle"
   ],
-  "disabledRoutes": ["mintegral:ironsource"]
+  "disabledRoutes": []
 }

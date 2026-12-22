@@ -12,9 +12,13 @@ Google Auth Platform also has separate Android OAuth clients for each signing ce
 
 ## Release optimization
 
-With the owner's approval, `android/gradle/rewarded-networks.gradle` uses MAS custom integration. `mas-networks.json` selects networks and disabled mediation routes; `mas-network-catalog.json` records the commercial networks and supported routes from MAS 4.18.1's full POM. This follows [Yodo1's custom Android integration](https://developers.yodo1.com/docs/sdk/guides/android/integration/#customize-ad-networks); AdMob and AppLovin are mandatory.
+The app uses [Yodo1's custom Android integration](https://developers.yodo1.com/docs/sdk/guides/android/integration/#customize-ad-networks). AdMob and AppLovin are mandatory. `mas-networks.json` selects the networks and any disabled routes. `mas-network-catalog.json` lists the 13 commercial networks and 24 routes in the [MAS 4.18.2 full POM](https://repo.maven.apache.org/maven2/com/yodo1/mas/full/4.18.2/full-4.18.2.pom). The test network stays out of the release.
 
-Release 48 restores 11 of the 14 commercial networks instead of retaining just three. It excludes BidMachine, TopOn and Vungle. Mintegral remains available through AdMob/AppLovin; only its ironSource adapter is excluded because it pins all AndroidX code. The Yodo1 test-ad network is not a production advertising network and is not included. See [the measured network audit](NETWORK_OPTIMIZATION.md) for evidence and limitations.
+[MAS 4.18.2](https://developers.yodo1.com/docs/sdk/support/changelog/) removed LevelPlay and TopOn HyperBid mediation. ironSource remains an ad source through AdMob and AppLovin. The old `mintegral:ironsource` exception in [the release 48 audit](NETWORK_OPTIMIZATION.md) no longer applies because that adapter is absent from the new catalog. See the [version 53 measurements](../docs/android-mas-53-2026-12-22.md) for the updated graph, size and release checks.
+
+Version 53 uses eight networks and 14 mediation adapters. Unity Ads, InMobi and Mintegral are disabled alongside BidMachine and Vungle. The catalog still lists these SDKs because they are part of the vendor distribution. Check placement availability, fill and revenue in MAS before rollout.
+
+The Android package excludes Java Lite source schemas in `google/protobuf/*.proto`. The generated code remains packaged. When changing this dependency, compare the AAB against a build with the same networks and no resource exclusions.
 
 Keep rules supplied by the remaining SDKs are used unchanged. All supported routes between included networks and mediators are added except the explicit disabled routes. The complete resolved MAS dependency set is checked before every release build and saved to `android/app/build/reports/optimization/networks.json`. Fewer networks or routes may affect fill rate and revenue; monitor both after rollout.
 
@@ -32,7 +36,7 @@ R8 is pinned to 9.4.14 independently of AGP. The [Android configuration analyzer
 
 `bundleRelease` reads `BUNDLE-METADATA/com.android.tools/r8.json` from the actual signed bundle. It fails if any optimization, obfuscation or shrinking score is missing or below 25%. Scores are `100 - no*Percentage`, not the percentage of bytes removed. A compact result is saved to `android/app/build/reports/optimization/release.json`. Run `:app:testOptimizationVerification` to test the validator, including the threshold boundary and malformed metadata.
 
-Release 48 (0.7.8), with 11 networks, records 27.05% optimization, 27.16% obfuscation and 27.16% shrinking. The previous three-network release 47 recorded 38.12%, 38.35% and 38.35%. Candidate 49 (0.7.9), with the same 11 networks and newer AGP/Gradle, records 27.02%, 27.15% and 27.14%. The current threshold margin is only 2.02 percentage points: always inspect the new AAB after dependency changes. These are embedded R8 measurements, not Play download-size or runtime RAM measurements.
+Release 48 (0.7.8), with 11 networks, recorded 27.05% optimization, 27.16% obfuscation and 27.16% shrinking. The previous three-network release 47 recorded 38.12%, 38.35% and 38.35%. Candidate 49 (0.7.9), with the same 11 networks and newer AGP/Gradle, recorded 27.02%, 27.15% and 27.14%. That left a margin of 2.02 percentage points. Check each new AAB after dependency changes. Measure Play download size and runtime RAM separately.
 
 The [controlled toolchain comparison](../docs/android-toolchain-check-2026-09-03.md) found only 0.42% smaller AAB and 0.60% smaller DEX with no coverage improvement. Upgrading build tools alone did not resolve the advertising libraries' keep-rule restrictions. The candidate has not yet been device-tested or processed by Play.
 

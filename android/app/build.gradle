@@ -80,6 +80,9 @@ android {
         buildConfig true
         resValues true
     }
+    packaging {
+        resources.excludes.add('google/protobuf/*.proto')
+    }
     testOptions {
         unitTests {
             includeAndroidResources = true

@@ -58,7 +58,7 @@ android/gradlew.bat -p android :app:lintRelease --rerun-tasks --max-workers=2 '-
 node scripts/check-android-lint.mjs --report android/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt --started-at $lintStartedAt --output work/android-lint-regression.json
 ```
 
-The checker does not alter Gradle's result. Full lint remains failed when a known error is present. Exit zero from the checker means only that no new errors were found. `android-config/lint-known-issues.json` currently permits one exact `NotificationPermission` issue rooted in Picasso's `RemoteViewsAction.NotificationAction`, with owner, maximum count, and a review deadline of 2026-10-07. A changed message/source, additional occurrence, new error, expired exception, mismatched totals, or stale report fails the regression check. Warnings remain visible in the counts. Do not add a notification permission to silence unused vendor functionality, globally suppress lint, or present this check as full lint success.
+The checker does not alter Gradle's result. Full lint remains failed when a known error is present. Exit zero from the checker means only that no new errors were found. `android-config/lint-known-issues.json` has no active exceptions. The Picasso `NotificationPermission` exception expired on 2026-10-07 and was removed with the InMobi dependency in [version 53](android-mas-53-2026-12-22.md). Any error, mismatched totals, or stale report fails the regression check. Warnings remain visible in the counts. Do not add a notification permission to silence unused vendor functionality, globally suppress lint, or present this check as full lint success.
 
 The former `RestrictedApi` error was fixed in app code. The machine-only SDK properties issue is repaired through the writer below; neither error is allowlisted. Use official [Credential Manager troubleshooting](https://developer.android.com/identity/sign-in/credential-manager-troubleshooting-guide) and [Yodo1 Android integration](https://developers.yodo1.com/docs/sdk/guides/android/integration/) guidance when reviewing future SDK changes.
 
@@ -68,7 +68,7 @@ The former `RestrictedApi` error was fixed in app code. The machine-only SDK pro
 
 ## Before commercial release
 
-Keep native unit tests, the repository quality command, Android release policy/optimization checks, and the honest full-lint/regression pair in the release record. Clear the Picasso exception through a supported vendor change or reviewed evidence before its deadline. Test Google sign-in cancellation/recreation, rewarded failure/retry and background/resume, old/unknown WebView fallback, supported-provider startup, and 16 KiB runtime behavior on owner-authorized devices. Measure startup, PSS, CPU and WebView renders independently of bundle size and R8 coverage. APK installation or data changes on an owner's phone require their explicit permission.
+Keep native unit tests, the repository quality command, Android release policy/optimization checks, and the honest full-lint/regression pair in the release record. Check the actual dependency graph when re-enabling any network. Test Google sign-in cancellation/recreation, rewarded failure/retry and background/resume, old/unknown WebView fallback, supported-provider startup, and 16 KiB runtime behavior on owner-authorized devices. Measure startup, PSS, CPU and WebView renders independently of bundle size and R8 coverage. APK installation or data changes on an owner's phone require their explicit permission.
 
 ## Verification of this change
 

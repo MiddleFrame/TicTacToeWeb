@@ -107,7 +107,7 @@ HTTP-запрос имеет deadline 20 секунд и освобождает 
 
 Подробности native implementation и поддерживаемые команды: [android-engineering.md](android-engineering.md).
 
-Единый поддерживаемый профиль: Java 21, compile/target SDK 36, min SDK 25, AGP 9.3.2, Gradle 9.5.0, R8 9.4.14, MAS 4.18.1. Сохраняются 11 сетей и отключённый `mintegral:ironsource`. Значения и бюджеты находятся в [release-policy.json](../android-config/release-policy.json).
+Проект использует Java 21, compile/target SDK 36, min SDK 25, AGP 9.3.2, Gradle 9.5.0, R8 9.4.14 и MAS 4.18.2. В этой версии MAS нет посредников LevelPlay и TopOn HyperBid. Сеть ironSource доступна через AdMob и AppLovin. Сборка 53 использует восемь сетей без Unity Ads, InMobi и Mintegral. Состав сетей и бюджеты фиксирует [release-policy.json](../android-config/release-policy.json). Изменения зависимостей и результаты проверок описаны в [отчёте по сборке 53](android-mas-53-2026-12-22.md).
 
 | Метрика | Baseline аудита, bytes/count | Порог review |
 |---|---:|---:|
@@ -144,7 +144,7 @@ Pop-Location
 node scripts/check-android-lint.mjs --report android/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt --started-at $releaseLintStarted --output work/release-lint.json
 ```
 
-Сначала зафиксировать exit code самого Gradle. `fullLintStatus=failed` остаётся ошибкой полного lint, даже если `regressionStatus=no-new-errors`. Единственное исключение — конкретная vendor notification path Picasso; совпадение ограничено ID, source, line/message, count и сроком review. Никаких global lint suppressions. Локальный PropertyEscape исправлен точечной заменой SDK path; его возврат считается новой ошибкой.
+Сначала зафиксировать exit code самого Gradle. `fullLintStatus=failed` остаётся ошибкой полного lint, даже если `regressionStatus=no-new-errors`. После удаления InMobi и Picasso в сборке 53 список исключений пуст. Возврат `NotificationPermission` считается ошибкой. Глобальное подавление lint запрещено. Локальный PropertyEscape исправлен точечной заменой SDK path, его возврат считается новой ошибкой.
 
 Для кандидата проверить signing verification и 16 KiB ZIP alignment APK существующими Android tooling checks; подпись не менять. Проверки ELF внутри AAB и ZIP layout APK — разные проверки. Файлы подписи читает только действующий signing workflow; содержимое не открывать и не печатать. Никаких `adb install`, uninstall, clear или загрузки в Google Play в обычном инженерном gate.
 

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "baseline": "docs/audit-support/android-measurements.json",
-  "toolchain": { "java": "21", "gradle": "9.5.0", "agp": "9.3.2", "r8": "9.4.14", "mas": "4.18.1", "minSdk": 25, "targetSdk": 36, "compileSdk": 36 },
-  "enabledNetworks": ["admob", "applovin", "bigo", "facebook", "fyber", "inmobi", "ironsource", "mintegral", "moloco", "pangle", "unityads"],
-  "disabledRoutes": ["mintegral:ironsource"],
+  "toolchain": { "java": "21", "gradle": "9.5.0", "agp": "9.3.2", "r8": "9.4.14", "mas": "4.18.2", "minSdk": 25, "targetSdk": 36, "compileSdk": 36 },
+  "enabledNetworks": ["admob", "applovin", "bigo", "facebook", "fyber", "ironsource", "moloco", "pangle"],
+  "disabledRoutes": [],
   "abis": ["arm64-v8a", "armeabi-v7a"],
   "webView": { "minimumChromiumMajor": 111, "errorPage": "webview-update.html" },
   "webLoading": { "maximumInitialJavaScriptBytes": 340000 },
