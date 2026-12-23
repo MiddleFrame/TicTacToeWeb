@@ -1,0 +1,85 @@
+.lab-cover { z-index: 100; padding: 18px; }
+.lab-sheet {
+  width: min(304px,100%);
+  padding: 23px;
+  position: relative;
+  max-height: calc(100dvh - 56px - env(safe-area-inset-top) - var(--safe-area-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.lab-sheet.wide { width: min(374px,100%); padding: 22px 15px; gap: 14px; }
+.lab-sheet .lab-back { top: 15px; left: 8px; }
+.lab-sheet h2 { font-size: 25px; margin: 0 0 5px; }
+.lab-sheet .primary-button { margin-top: 0; }
+.lab-sheet .figure { justify-self: center; }
+.lab-sheet .lab-quiet { font-size: 14px; min-height: 35px; }
+.lab-sheet p, .lab-sheet small { margin: 0; font-size: 14px; line-height: 1.35; color: #484848; text-wrap: balance; }
+.lab-sheet small { font-size: 12px; }
+.lab-manual { text-align: left; }
+.lab-manual p { text-wrap: pretty; }
+.lab-manual p + p { margin-top: 12px; }
+.lab-choices { text-align: center; display: grid; gap: 6px; font-size: 14px; }
+.lab-choices > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(28%,1fr)); gap: 4px; }
+.lab-choices[aria-label="Карт за ход по раундам"] > div { grid-template-columns: repeat(2, 1fr); }
+.lab-growth-lesson { grid-column: 1 / -1; }
+.lab-choices button {
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  padding: 4px 1px;
+  min-height: 35px; font-size: 13px; cursor: pointer;
+}
+.lab-choices button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.lab-pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 14px; }
+.lab-picker > div { display: grid; grid-template-columns: 1fr minmax(0, 60%) 1fr; margin-top: 8px; }
+.lab-picker button:not(.lab-pack) { border: none; background: transparent; font-size: 32px; padding: 0; cursor: pointer; }
+.lab-lessons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 7px 0 11px; }
+.lab-pack {
+  display: grid; align-content: center; justify-items: center; min-width: 0; gap: 3px;
+  padding: 7px 3px 10px; min-height: 102px;
+  border: 2px solid var(--ink); box-shadow: 1px 2px 0 var(--ink); border-radius: 7px;
+  background: var(--paper); color: var(--ink); font-weight: 700; font-size: 14px;
+  cursor: pointer; align-self: center;
+}
+.lab-pack .lab-sample { width: min(66px, 100%); }
+.lab-pack:active { transform: translateY(2px); box-shadow: none; }
+.lab-pack small { font-size: 11px; font-weight: 400; }
+.lab-cycle, .lab-materials, .lab-pair { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.lab-cycle strong { min-width: 90px; }
+.lab-cycle button { background: transparent; padding: 0; border: 0; width: 44px; height: 36px; cursor: pointer; font-size: 30px; }
+.lab-materials .lab-pack { width: 43%; font-size: 16px; }
+.lab-materials .lab-sample { width: min(112px, 100%, 16dvh); }
+.lab-materials [aria-pressed=true] { border-width: 3px; box-shadow: 2px 3px var(--ink),0 0 0 2px #acc4dd; }
+.lab-materials [aria-pressed=false] { border: 2px solid #ccc; box-shadow: none; }
+.lab-pair .lab-sample { width: min(58px, 8dvh); }
+.lab-sources { display: grid; grid-template-columns: repeat(3,1fr); font-size: 12px; color: var(--muted); gap: 8px; }
+.lab-sources b { display: block; font-size: 16px; color: var(--ink); margin-bottom: 4px; }
+@media (max-height: 700px), (max-width: 359px) {
+  .lab-game .unity-health.player { min-height: 42px; }
+  .lab-game .unity-health.enemy { min-height: 55px; }
+  .lab-game .unity-hand-card { padding: 10px 4px 11px; }
+  .lab-game .unity-hand-card strong { font-size: 12px; }
+  .lab-caption,.lab-prompt { font-size: 12px; }
+  .lab-sheet.wide { gap: 10px; }
+  .lab-sheet h2 { font-size: 23px; }
+}
+@media (max-width: 364px) {
+  .lab-game .unity-end-turn { min-width: 112px; padding-inline: 8px; }
+  .lab-sheet.wide { padding-inline: 10px; }
+  .lab-pack,.lab-choices button { font-size: 12px; }
+}
+@media (max-height: 590px) and (max-width: 539px) {
+  .lab-game .unity-board { width: min(calc(100% - 12px), 79cqh); }
+  .lab-game .unity-health.player { min-height: 31px; }
+  .lab-game .unity-controls { min-height: 48px; }
+  .lab-game .unity-hand-zone, .lab-game .unity-hand-cards {
+    --hand-card-width: 74px; --hand-card-height: 94px; min-height: 92px; height: 94px;
+  }
+}
+@media (max-height: 480px) and (min-width: 540px) {
+  .lab-game .unity-health.enemy { grid-area: 1/1; }
+  .lab-game .unity-controls { align-self: start; }
+  .lab-game .unity-hand-zone { grid-area: 2 / 2 / 4 / 3; }
+  .lab-reading { bottom: auto; top: 46%; translate: -50% -50%; }
+}
