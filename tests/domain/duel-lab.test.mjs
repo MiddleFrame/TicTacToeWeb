@@ -5,7 +5,7 @@ import { operationRandom } from "../../app/game/card-purchase.ts";
 import { duel, finishTurn, play } from "../../scripts/duel-lab/battle.ts";
 import { decide, seededDecision } from "../../scripts/duel-lab/bot.ts";
 import { allowance, CARDS, current, deckList, hand, lockedCard, remaining } from "../../scripts/duel-lab/cards.ts";
-import { nextClue, puzzles, solved, startPuzzle } from "../../scripts/duel-lab/puzzles.ts";
+import { nextClue, puzzles, replyDemo, solved, startPuzzle } from "../../scripts/duel-lab/puzzles.ts";
 import { pairedSeries } from "../../scripts/duel-lab/simulate.mjs";
 import { survey } from "../../scripts/duel-lab/survey.mjs";
 import { legalMoves } from "../../scripts/duel-lab/targets.ts";
@@ -48,18 +48,25 @@ test("the lesson follows a valid reverse order and never suggests an impossible 
   assert.equal(nextClue(2, turn(startPuzzle(2), "place", 6)), null);
   const corner = turn(startPuzzle(6), "place", 3);
   assert.deepEqual(nextClue(6, corner), { card: "swap", at: 5, to: 1 });
+  const fire = turn(startPuzzle(9), "place", 6);
+  assert.deepEqual(nextClue(9, fire), { card: "spark", at: 1, to: 2 });
+  const charge = turn(startPuzzle(5), "arc", 3, 1);
+  assert.equal(charge.game.board[2], null);
+  assert.deepEqual(nextClue(5, charge), { card: "chain", at: 0 });
+  const square = turn(startPuzzle(5), "place", 1);
+  assert.equal(solved(5, turn(square, "chain", 0)), true);
   const bigger = turn(startPuzzle(0), "place", 8);
   assert.deepEqual(nextClue(0, bigger), { card: "corner", at: 15 });
 });
-test("a cross counts the centre once and the size bonus stacks once with an active fuse", () => {
+test("a cross counts the centre once and fuse allows a capture without extra damage", () => {
   const ordinary = position("fire", ["OXO", "X.X", ".X."]);
   const cross = turn(ordinary, "place", 4);
   assert.equal(cross.game.lastGain, 7);
   assert.equal(cross.bonusSource, null);
   assert.equal(turn({ ...ordinary, bonus: false }, "place", 4).game.lastGain, 5);
   const empowered = turn(turn(ordinary, "fuse", -1), "place", 4);
-  assert.equal(empowered.game.lastGain, 8);
-  assert.equal(empowered.bonusSource, "fuse");
+  assert.equal(empowered.game.lastGain, 7);
+  assert.equal(empowered.bonusSource, null);
   const base = startPuzzle(1);
   assert.equal(play(base, { card: "place", at: 4 }), base);
   const fused = turn(base, "fuse", -1);
@@ -67,13 +74,13 @@ test("a cross counts the centre once and the size bonus stacks once with an acti
   assert.equal(play(fused, { card: "place", at: 4, to: 5 }), fused);
   assert.equal(play(fused, { card: "fuse", at: -1 }), fused);
   const hit = turn(fused, "place", 4);
-  assert.equal(hit.game.lastGain, 8);
-  assert.equal(hit.game.scores[1] - base.game.scores[1], 8);
-  assert.equal(hit.bonusSource, "fuse");
+  assert.equal(hit.game.lastGain, 7);
+  assert.equal(hit.game.scores[1] - base.game.scores[1], 7);
+  assert.equal(hit.bonusSource, null);
   assert.equal(hit.lastCells.length, 5);
   assert.deepEqual(hit.game.board, [2, null, 2, null, null, null, null, null, null]);
   const plain = turn({ ...fused, bonus: false }, "place", 4);
-  assert.equal(plain.game.lastGain, 6);
+  assert.equal(plain.game.lastGain, 5);
   assert.equal(plain.game.phase, "playing");
 });
 test("a pair of ordinary clears never earns a big-clear bonus", () => {
@@ -227,17 +234,37 @@ test("a filled 4×4 or 5×5 can grow past the starting sizes without changing he
     assert.notEqual(play(after, move), after);
   }
 });
+test("spark places in an adjacent free corner without needing a previous mark", () => {
+  const opening = duel({ x: "fire", o: "stone", first: 2 });
+  const reply = finishTurn(turn(opening, "place", 1));
+  assert.deepEqual(legalMoves(reply, "spark"), [
+    { card: "spark", at: 1, to: 0 }, { card: "spark", at: 1, to: 2 },
+  ]);
+  assert.equal(play(reply, { card: "spark", at: 1 }), reply);
+  assert.equal(play(reply, { card: "spark", at: 1, to: 4 }), reply);
+  assert.equal(play(reply, { card: "spark", at: 1, to: 6 }), reply);
+  const placed = turn(reply, "spark", 1, 0);
+  assert.deepEqual(placed.game.board.slice(0, 3), [1, 2, null]);
+  assert.deepEqual(placed.burning, [1]);
+  assert.deepEqual(legalMoves(placed), []);
+  reply.game.frozen[0] = { owner: 2, turns: 1 };
+  reply.game.board[2] = 1;
+  assert.deepEqual(legalMoves(reply, "spark"), []);
+  const wrapped = position("fire", ["...", "O..", "X.X"]);
+  assert.equal(play(wrapped, { card: "spark", at: 3, to: 2 }), wrapped);
+});
+
 test("a burning figure can escape, join a line or receive help from stone or ice", () => {
-  const start = position("fire", ["OO.", ".X.", "..."]);
+  const start = position("fire", [".O.", "XO.", "..."]);
   assert.equal(play(start, { card: "spark", at: 0 }), start);
-  const burned = finishTurn(turn(start, "spark", 1));
+  const burned = finishTurn(turn(start, "spark", 1, 0));
   const escaped = structuredClone(burned);
   escaped.kits[2].pile = ["step", "reply", "fuse", "spark"];
   const moved = finishTurn(turn(escaped, "step", 1, 2));
   assert.deepEqual(moved.burning, []);
   assert.equal(moved.game.board[2], 2);
   assert.equal(moved.game.board[1], null);
-  const collected = finishTurn(turn(burned, "place", 2));
+  const collected = finishTurn(turn(burned, "place", 7));
   assert.equal(collected.game.board[1], null);
   assert.equal(collected.game.scores[2], 3);
   const ignored = finishTurn(turn(burned, "place", 5));
@@ -245,16 +272,16 @@ test("a burning figure can escape, join a line or receive help from stone or ice
   assert.deepEqual(ignored.burning, []);
   const stone = duel({ x: "fire", o: "stone", unlock: 1 });
   stone.game.board = [...start.game.board];
-  const late = finishTurn(turn(stone, "spark", 1));
+  const late = finishTurn(turn(stone, "spark", 1, 0));
   const protectedStone = finishTurn(turn(late, "anchor", 1));
   assert.equal(protectedStone.game.board[1], 2);
   assert.equal(protectedStone.kits[2].anchor, 1);
   assert.deepEqual(protectedStone.burning, []);
   stone.kits[2].anchor = 1;
-  assert.equal(play(stone, { card: "spark", at: 1 }), stone);
+  assert.equal(play(stone, { card: "spark", at: 1, to: 0 }), stone);
   const ice = duel({ x: "fire", o: "ice", unlock: 1 });
   ice.game.board = [...start.game.board];
-  const rescue = turn(finishTurn(turn(ice, "spark", 1)), "thaw", 1);
+  const rescue = turn(finishTurn(turn(ice, "spark", 1, 0)), "thaw", 1);
   assert.deepEqual(rescue.game.frozen[1], { owner: 2, turns: 1 });
   assert.deepEqual(rescue.burning, []);
   assert.equal(finishTurn(turn(finishTurn(rescue), "place", 8)).game.board[1], 2);
@@ -314,21 +341,57 @@ test("wind wraps enemy figures and respects frozen lanes and supports; a push fo
   assert.equal(play(t, { card: "wind", at: 0, to: 3 }), t);
   assert.equal(play(t, { card: "wind", at: 0, to: 8 }), t);
 });
-test("arc cannot wrap across edges; a conductor connects real marks but gives no damage itself", () => {
-  const t = position("storm", ["X..", ".O.", "..."]);
-  const arc = turn(t, "arc", 8);
-  assert.deepEqual(arc.game.board, [1, null, null, null, 2, null, null, null, 1]);
+test("wind rewards only its own clear and keeps the ordinary placement unchanged", () => {
+  const t = position("air", [".X.", ".X.", "X.."]);
+  const hit = turn(t, "wind", 6, 7);
+  assert.deepEqual(hit.lastCells, [1, 4, 7]);
+  assert.equal(hit.game.lastGain, 4);
+  assert.equal(hit.bonusSource, "wind");
+  assert.equal(turn(t, "place", 7).game.lastGain, 3);
+  assert.equal(turn(hit, "place", 7).bonusSource, null);
+  const later = turn(startPuzzle(3), "wind", 8, 7);
+  assert.equal(later.bonusSource, null);
+  assert.equal(turn(later, "place", 4).game.lastGain, 7);
+});
+
+test("arc jumps one rival or ice, clears fire and respects occupied landings, edges and anchors", () => {
+  const t = position("storm", ["XO.", "...", "..."]);
+  t.burning = [0, 1];
+  assert.deepEqual(legalMoves(t, "arc"), [{ card: "arc", at: 0, to: 2 }]);
+  assert.equal(play(t, { card: "arc", at: 2 }), t);
+  const arc = turn(t, "arc", 0, 2);
+  assert.deepEqual(arc.game.board, [null, null, 1, null, null, null, null, null, null]);
+  assert.deepEqual(arc.burning, []);
+  assert.equal(arc.game.lastGain, 0);
+  const diagonal = position("storm", ["X..", ".O.", "..."]);
+  assert.deepEqual(legalMoves(diagonal, "arc"), []);
+  const wrapped = position("storm", ["..X", "O..", "..."]);
+  assert.equal(play(wrapped, { card: "arc", at: 2, to: 4 }), wrapped);
+  const inside = position("storm", ["....", ".XX.", "....", "...."]);
+  assert.equal(play(inside, { card: "arc", at: 5, to: 7 }), inside);
+  inside.game.board[6] = null;
+  assert.equal(play(inside, { card: "arc", at: 5, to: 7 }), inside);
+  inside.game.frozen[6] = { owner: 1, turns: 1 };
+  const conducted = turn(inside, "arc", 5, 7);
+  assert.equal(conducted.game.board[7], 1);
+  assert.equal(conducted.game.board[5], null);
+  assert.deepEqual(conducted.game.frozen, {});
+  t.game.frozen[2] = { owner: 2, turns: 1 };
+  assert.deepEqual(legalMoves(t, "arc"), []);
+  t.game.frozen = {};
+  t.game.board[2] = 2;
+  assert.deepEqual(legalMoves(t, "arc"), []);
+  t.game.board[2] = null;
+  t.burning = [];
+  t.kits[2].anchor = 1;
+  assert.deepEqual(legalMoves(t, "arc"), []);
+  t.kits[2].anchor = null;
+  t.kits[1].anchor = 0;
+  assert.deepEqual(legalMoves(t, "arc"), []);
+});
+test("chain connects real marks through ice but the ice gives no damage itself", () => {
   const broken = position("storm", ["X..", ".XX", "..."]);
   assert.equal(play(broken, { card: "chain", at: 0 }), broken);
-  const wrapped = position("storm", ["..X", "O..", "..."]);
-  assert.equal(play(wrapped, { card: "arc", at: 4 }), wrapped);
-  const inside = position("storm", ["....", ".XX.", "....", "...."]);
-  assert.equal(play(inside, { card: "arc", at: 7 }), inside);
-  inside.game.board[6] = null;
-  inside.game.frozen[6] = { owner: 1, turns: 1 };
-  const conducted = turn(inside, "arc", 7);
-  assert.equal(conducted.game.board[7], 1);
-  assert.equal(conducted.game.frozen[6].owner, 1);
   const link = position("storm", ["X..", "...", ".X."]);
   link.game.frozen = { 1: { owner: 2, turns: 1 }, 4: { owner: 2, turns: 2 } };
   const discharge = turn(link, "chain", 0);
@@ -482,6 +545,30 @@ test("the first match reply allows two cards once and preserves both plays in ro
   }
 });
 
+test("the reply example lets a player jump the opening O and later rescue the burning X in a normal match", () => {
+  const { options, seed } = replyDemo;
+  function bot(table) {
+    assert.equal(table.game.turn, 2);
+    const { move } = seededDecision(table, options.strategy, seed, false);
+    const next = turn(table, move.card, move.at, move.to);
+    assert.deepEqual(legalMoves(next), []);
+    return finishTurn(next);
+  }
+  const start = bot(duel({ ...options, deal: { seed } }));
+  assert.equal(start.game.singleRound, false);
+  assert.equal(start.game.board[4], 2);
+  assert.equal(allowance(start), 2);
+  const jump = turn(turn(start, "place", 3), "arc", 3, 5);
+  assert.deepEqual(jump.game.board.slice(3, 6), [null, null, 1]);
+  const again = bot(finishTurn(jump));
+  assert.equal(allowance(again), 1);
+  const fire = bot(finishTurn(turn(again, "place", 0)));
+  assert.deepEqual(fire.burning, [5]);
+  const saved = turn(fire, "arc", 5, 3);
+  assert.deepEqual(saved.game.board.slice(3, 6), [1, null, null]);
+  assert.deepEqual(saved.burning, []);
+});
+
 test("the 1 / 2 / 3 control follows the round number and respects a reduced limit", () => {
   for (const size of [3, 4, 5]) {
     const t = duel({ x: "ice", o: "ice", budget: "rising", size, chill: "limit" });
@@ -571,7 +658,7 @@ test("a bot cannot choose from hidden opposing cards and one-card rounds do not 
   }
 });
 
-test("a corner, an arc and a leap give one extra point only when the card itself scores", () => {
+test("damage depends on which card completes a line", () => {
   const corner = position("basic", ["XX.", ".O.", "..."]);
   const hit = turn(corner, "corner", 2);
   assert.equal(hit.game.lastGain, 4);
@@ -579,17 +666,31 @@ test("a corner, an arc and a leap give one extra point only when the card itself
   const rest = turn(hit, "place", 2);
   assert.equal(rest.bonusSource, null);
   assert.equal(rest.game.lastGain, 0);
-  const arc = position("storm", ["X..", ".O.", "XX."]);
-  const bolt = turn(arc, "arc", 8);
+  const arc = position("storm", ["..X", "..O", "XX."]);
+  const bolt = turn(arc, "arc", 2, 8);
   assert.equal(bolt.game.lastGain, 4);
   assert.equal(bolt.bonusSource, "arc");
+  assert.deepEqual(bolt.lastCells, [6, 7, 8]);
   assert.equal(turn(arc, "place", 8).game.lastGain, 3);
   const leap = position("basic", ["XX.", ".O.", "..."]);
   leap.kits[1].pile = ["leap", "corner", "swap", "step", "reply"];
   const moved = turn(leap, "place", 8);
   const jumped = turn(moved, "leap", 8, 2);
-  assert.equal(jumped.game.lastGain, 4);
+  assert.equal(jumped.game.lastGain, 3);
+  assert.equal(jumped.bonusSource, null);
   assert.equal(jumped.game.board[8], null);
+});
+test("swap earns one point only if it completes the line, even with no extra damage for size", () => {
+  const corner = turn(startPuzzle(6), "corner", 3);
+  const completed = turn(corner, "swap", 5, 1);
+  assert.equal(completed.game.lastGain, 6);
+  assert.equal(completed.bonusSource, "swap");
+  assert.equal(completed.game.board[5], 2);
+  assert.equal(turn({ ...corner, bonus: false }, "swap", 5, 1).game.lastGain, 5);
+  const setup = position("basic", ["XO.", ".X.", "..."]);
+  const swapped = turn(setup, "swap", 4, 1);
+  assert.equal(swapped.bonusSource, null);
+  assert.equal(turn(swapped, "place", 2).game.lastGain, 3);
 });
 
 test("one early gift is a real choice, persists until used and never pollutes the deck", () => {
@@ -626,21 +727,23 @@ function observe(t, ...moves) {
 }
 
 test("growth preserves a burning mark without recording a rescue before conversion", () => {
-  const t = duel({ x: "basic", o: "fire", first: 2 });
-  t.game.board = [2, 1, 2, 1, 1, 2, 2, 2, null];
-  const { table, totals } = observe(t, { card: "spark", at: 3 }, null, { card: "place", at: 8 }, null);
-  assert.equal(table.game.size, 4);
-  assert.ok(table.lastCells.includes(4));
-  assert.equal(totals[1].rescued, 0);
-  assert.equal(totals[2].conversions, 1);
+  for (const [last, at] of [[1, 12], [null, 8]]) {
+    const t = duel({ x: "basic", o: "fire", first: 2 });
+    t.game.board = [2, 1, 2, 1, 1, 2, null, 2, last];
+    const { table, totals } = observe(t, { card: "spark", at: 3, to: 6 }, null, { card: "place", at }, null);
+    assert.equal(table.game.size, 4);
+    assert.deepEqual(table.lastCells, [0, 4, 8]);
+    assert.equal(totals[1].rescued, 0);
+    assert.equal(totals[2].conversions, 1);
+  }
 });
 
 test("a burning mark collected when ice thaws is rescued before its owner's first play", () => {
   const t = duel({ x: "ice", o: "fire", first: 2 });
-  t.game.board = [1, 1, null, 2, null, null, null, null, null];
-  t.game.frozen[2] = { owner: 1, turns: 1 };
-  const { table, totals } = observe(t, { card: "spark", at: 0 }, null);
-  assert.deepEqual(table.lastCells, [0, 1, 2]);
+  t.game.board = [null, 1, null, 2, 1, null, null, null, null];
+  t.game.frozen[7] = { owner: 1, turns: 1 };
+  const { table, totals } = observe(t, { card: "spark", at: 1, to: 0 }, null);
+  assert.deepEqual(table.lastCells, [1, 4, 7]);
   assert.equal(totals[1].rescued, 1);
   assert.equal(totals[2].conversions, 0);
 });

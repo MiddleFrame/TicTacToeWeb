@@ -33,4 +33,5 @@ await mkdir(directory, { recursive: true });
 const output = new URL("index.html", directory);
 await writeFile(output, html);
 await writeFile(new URL("match.html", directory), html);
+await writeFile(new URL("reply.html", directory), html);
 console.log(fileURLToPath(output), Buffer.byteLength(html), "bytes");

@@ -16,10 +16,10 @@ const directions: Record<Card, string> = {
   step: "Выберите X и соседнюю свободную клетку.",
   reply: "Поставьте X рядом с O по прямой.",
   fuse: "Сначала нужен свой X на поле.",
-  spark: "Подожгите O на краю по соседству с X.",
+  spark: "Выберите O рядом со свободным углом, затем этот угол.",
   frost: "Заморозьте клетку. В начале вашего следующего хода появится X.",
   thaw: "Растопите свой лёд или заморозьте соседний O.",
-  arc: "Поставьте копию X через O или лёд.",
+  arc: "Выберите X и перепрыгните через O или лёд по прямой.",
   chain: "Выберите группу X, соединённых сторонами.",
   wind: "Выберите X и направление сдвига всего ряда.",
   push: "Выберите O рядом с X и толкните его по прямой.",
@@ -89,7 +89,7 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   function describe(card: Card) {
     const note = frozen === card ? "Карта во льду до конца вашего хода. " : "";
     const text = note + CARDS[card].text;
-    if (card === "place" && mine.hot) return text + " Запал даёт +1 за сбор. Ещё можно заменить чужой знак или лёд рядом с X по прямой.";
+    if (card === "place" && mine.hot) return text + " С «Запалом» можно заменить чужой знак или лёд рядом с X по прямой.";
     if (card === "trace" || card === "ring" || card === "chord") {
       return text + " Если след уже есть, сначала сработает он. На свободную клетку вернётся X, на занятой повтор сохранится.";
     }
@@ -149,11 +149,13 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
     if (passing) return table.repeated !== null ? "Эхо вернуло фигуру." : "";
     if (active && active === frozen) return "Карта во льду до конца вашего хода.";
     if (notice) return notice;
+    if (source !== null && picked === "spark") return "Поставьте X в соседний свободный угол.";
+    if (source !== null && picked === "arc") return "Выберите клетку за O или льдом.";
     if (source !== null) return "Выберите вторую клетку.";
     if (stuck) return "Одним действием уже не успеть. Верните ход.";
     if (hint && puzzle && clue) return after && clue.at >= 0 ? "Сыграйте карту «" + CARDS[clue.card].name + "» на выделенной клетке." : puzzle.tip;
     if (active && !moves.length) return active === "fuse" && !mine.hot ? directions.fuse : "Сейчас для этой карты нет цели.";
-    if (active === "place" && mine.hot) return "Запал даёт +1 за сбор. Можно занять O или лёд рядом с X.";
+    if (active === "place" && mine.hot) return "С «Запалом» можно занять O или лёд рядом с X.";
     if (active === "corner" && mine.find) return "Займите угол и получите сложную карту на следующий ход.";
     if (active) return directions[active];
     if (puzzle?.expand && after && clue) return "Сыграйте карту «" + CARDS[clue.card].name + "» в правом нижнем углу.";

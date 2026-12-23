@@ -91,7 +91,7 @@ function resolve(before: GameState, table: Table, card?: Card): Table {
 
   const actor = game.turn;
   const anchor = current(table).anchor;
-  const bonusSource = card === "fuse" || card === "chain" || card === "arc" || card === "corner" || card === "leap" ? card : null;
+  const bonusSource = card === "wind" || card === "chain" || card === "arc" || card === "corner" || card === "swap" ? card : null;
   const bonus = Number(bonusSource !== null) + (table.bonus ? extraDamage(cells.length) : 0);
   const scores = { ...game.scores, [actor]: game.scores[actor] + bonus };
   game = settleClear({ ...game, scores });
@@ -146,6 +146,17 @@ function changeBoard(table: Table, move: Move): Table {
   const { game } = table;
   if (card === "trace" || card === "ring" || card === "chord") return echo(table, move);
   if (to !== undefined) {
+    if (card === "spark") return { ...table, game: placeFigure(game, to), burning: [...table.burning, at] };
+    if (card === "arc") {
+      const middle = (at + to) / 2;
+      const board = [...game.board];
+      board[at] = null;
+      board[middle] = null;
+      const frozen = { ...game.frozen };
+      delete frozen[middle];
+      const burning = table.burning.filter((i) => i !== at && i !== middle);
+      return { ...table, game: placeFigure({ ...game, board, frozen }, to), burning };
+    }
     const moved = card === "wind" ? lane(game.size, at, to) : [at, to];
     const burning = table.burning.filter((i) => !moved.includes(i));
     return { ...table, burning, game: movePiece(game, move, to) };
@@ -155,7 +166,6 @@ function changeBoard(table: Table, move: Move): Table {
     const placed = game.board[at] ? game : placeFigure(game, at);
     return withKit({ ...table, game: placed, burning: table.burning.filter((i) => i !== at) }, { anchor: at });
   }
-  if (card === "spark") return { ...table, burning: [...table.burning, at] };
   const owner = game.board[at];
   if (card === "thaw" && owner) {
     const board = [...game.board];
@@ -186,12 +196,11 @@ function changeBoard(table: Table, move: Move): Table {
 
 function playLegal(table: Table, move: Move): Table {
   const played = [...table.played, move.card];
-  const source = move.card === "place" && current(table).hot ? "fuse" : move.card;
   const next = withKit({ ...table, played, repeated: null }, {
     hot: move.card === "fuse",
     anchor: move.card === "wall" ? move.at : current(table).anchor,
   });
-  return resolve(table.game, changeBoard(next, move), source);
+  return resolve(table.game, changeBoard(next, move), move.card);
 }
 
 export function play(table: Table, move: Move): Table {

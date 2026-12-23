@@ -4,7 +4,7 @@ import { duel } from "./battle";
 import type { Deck, Table } from "./cards";
 import { Lobby, type Options, type Page } from "./dialogs";
 import { Play } from "./play";
-import { puzzles, startPuzzle } from "./puzzles";
+import { puzzles, replyDemo, startPuzzle } from "./puzzles";
 import "../../app/globals.css";
 import "../../app/viewport.css";
 import "../../app/window-motion.css";
@@ -16,13 +16,15 @@ function deal(options: Options, id: number, seed = String(Math.random())) {
   return { options, seed, id, firstTable: duel({ ...options, deal: { seed } }) };
 }
 
-const initial = deal({
+const defaults: Options = {
   x: "echo", o: "ice", size: 3, match: true, first: 1, bonus: true, growth: "se", budget: "stages",
   order: "loser", strategy: "defend", chill: "card", find: true, unlock: 2,
-}, 0);
+};
+const reply = location.pathname.endsWith("/reply.html");
+const initial = reply ? deal({ ...defaults, ...replyDemo.options }, 0, replyDemo.seed) : deal(defaults, 0);
 
 function App() {
-  const [lesson, setLesson] = useState(location.hash !== "#match" && !location.pathname.endsWith("/match.html"));
+  const [lesson, setLesson] = useState(!reply && location.hash !== "#match" && !location.pathname.endsWith("/match.html"));
   const [index, setIndex] = useState(Math.max(0, puzzles.findIndex((p) => "#" + p.trick === location.hash)));
   const [lessonId, resetLesson] = useState(0);
   const [match, setMatch] = useState(initial);

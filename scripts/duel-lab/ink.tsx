@@ -12,7 +12,7 @@ function Sketch({ card, hot }: { card: Card; hot: boolean }) {
   switch (card) {
     case "place": return <Sign side={1} ink={hot ? "fire" : ""} />;
     case "fuse": return <Sign side={1} ink="fire" />;
-    case "spark": return <Sign side={2} ink="fire" />;
+    case "spark": return <><Sign side={1} /><Sign side={2} ink="fire" /></>;
     case "frost": return <span className="lab-frost"><Sign side={1} ink="ice" /></span>;
     case "thaw": return <><Sign side={1} /><span className="lab-frost" /></>;
     case "anchor": return <Sign side={1} ink="stone" />;

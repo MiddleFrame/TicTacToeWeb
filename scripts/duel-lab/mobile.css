@@ -63,6 +63,9 @@
   .lab-caption,.lab-prompt { font-size: 12px; }
   .lab-sheet.wide { gap: 10px; }
   .lab-sheet h2 { font-size: 23px; }
+  .lab-lessons { gap: 8px; margin: 4px 0 6px; }
+  .lab-lessons .lab-pack { min-height: 0; gap: 1px; padding-block: 4px 5px; }
+  .lab-lessons .lab-sample { width: min(100%, 8dvh); }
 }
 @media (max-width: 364px) {
   .lab-game .unity-end-turn { min-width: 112px; padding-inline: 8px; }

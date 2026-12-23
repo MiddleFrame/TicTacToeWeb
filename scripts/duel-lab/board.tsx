@@ -57,7 +57,7 @@ function label(table: Table, at: number) {
 
 function sources(move: Move | undefined, size: number) {
   const from = new Map<number, number>();
-  if (move?.to === undefined) return from;
+  if (move?.to === undefined || move.card === "spark") return from;
   const { card, at, to } = move;
   if (card === "wind") {
     const row = lane(size, at, to);
@@ -100,7 +100,7 @@ function useTrajectory({ table, move, collecting }: BoardProps) {
 
 function shadow(card: Card | null, occupied: boolean) {
   if (card === "frost" || (card === "thaw" && occupied)) return <span className="lab-frost" />;
-  if (card && ["place", "reply", "corner", "arc", "thaw", "wall", "trace", "anchor"].includes(card)) {
+  if (card && ["place", "reply", "corner", "thaw", "wall", "trace", "anchor"].includes(card)) {
     if (card === "anchor" && occupied) return null;
     return <Figure player={1} className="placement-preview" />;
   }

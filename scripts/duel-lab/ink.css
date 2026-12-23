@@ -61,12 +61,12 @@
   right: 4%; bottom: 4%; color: #385363; font-size: clamp(10px,2.65vw,12px); border: 1px solid #8da7b4;
 }
 .lab-ice .lab-frost { animation: lab-freeze .42s var(--land); }
-.lab-heat { background: linear-gradient(transparent 65%,#a8572910); }
+.lab-heat { background-image: linear-gradient(transparent 65%,#a8572910); }
 .lab-primed {
   background: linear-gradient(176deg,white 52%,#fffaf5 75%,#f6e1d1) !important;
   box-shadow: 0 2px var(--ink), 0 0 0 2px #c7845855 !important;
 }
-:is(.sample-step,.sample-breeze,.sample-leap,.sample-reply,.sample-swap,.sample-wall,.sample-chain) .figure { width: 38%; }
+:is(.sample-step,.sample-breeze,.sample-leap,.sample-reply,.sample-swap,.sample-wall,.sample-spark,.sample-chain) .figure { width: 38%; }
 .lab-trace {
   position: absolute;
   bottom: 3%;
@@ -84,7 +84,7 @@
 :is(.sample-trace,.sample-ring,.sample-chord) .figure:last-child { translate: 8% 7%; }
 .sample-ring .figure { width: 48%; }
 .sample-chord .figure { width: 65%; }
-:is(.sample-step,.sample-breeze,.sample-leap) .figure:first-child { opacity: .2; }
+:is(.sample-step,.sample-breeze,.sample-leap,.sample-arc) .figure:first-child { opacity: .2; }
 .sample-leap .figure:first-child { translate: 0 42%; }
 .sample-leap .figure:last-child { translate: 0 -42%; }
 [data-looks~="echo"] .ink-echo { --paint: linear-gradient(140deg,#323045,#7c5e85 32%,#8bacb4 56%,#413462 74%,#332c50); --shine: #fcf8ff; }
@@ -137,14 +137,15 @@
   92%,100% { background-position: 100% 56%; }
 }
 @keyframes lab-freeze { from { clip-path: inset(74% 68% 0 0); } to { clip-path: inset(0); } }
-@keyframes shift-mark { 0%,22% { translate: var(--from-x, -42%) 0; } 64%,100% { translate: 0 0; } }
+@keyframes shift-mark { 0%,22% { translate: -42% 0; } 64%,100% { translate: 0 0; } }
+@keyframes trade-marks { 0%,22% { rotate: var(--angle); } 64%,100% { rotate: 0deg; } }
 @keyframes thaw-mark { 0%,20% { translate: 11% 0; } 70%,100% { translate: -5% 0; } }
 @media (prefers-reduced-motion: no-preference) {
   .lab-sample:is(.sample-wind,.sample-push,.sample-step,.sample-breeze) .figure:last-child,
-  .sample-wind .figure, .sample-push .ink-air, .sample-swap .figure {
+  .sample-wind .figure, .sample-push .ink-air {
     animation: shift-mark 3.2s ease-in-out infinite alternate;
   }
-  .sample-swap .figure:first-child { --from-x: 113%; }
-  .sample-swap .figure:last-child { --from-x: -113%; }
+  .sample-swap { --angle: 180deg; animation: trade-marks 3.2s ease-in-out infinite alternate; }
+  .sample-swap .figure { --angle: -180deg; animation: inherit; }
   .sample-thaw .lab-frost { animation: thaw-mark 4s ease-in-out infinite alternate; }
 }

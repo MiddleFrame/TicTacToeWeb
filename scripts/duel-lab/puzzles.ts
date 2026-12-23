@@ -1,6 +1,11 @@
 import { duel, outcomes } from "./battle.ts";
 import { type Deck, type Move, type Table, type Trick } from "./cards.ts";
 
+export const replyDemo = {
+  seed: "51",
+  options: { x: "storm", o: "fire", first: 2, match: true, budget: "first-reply", strategy: "defend" },
+} as const;
+
 type Puzzle = {
   deck: Deck;
   title: string;
@@ -29,12 +34,12 @@ export const puzzles: Puzzle[] = [
     lesson: "Рост сохранил второе действие. «Угол» даёт ещё один урон, только если этой картой завершить сбор.",
   },
   {
-    deck: "fire", title: "Крест за 8", goal: "Соберите пять фигур одним ходом.",
-    rows: ["OXO", "XOX", ".X."], health: 8, trick: "fuse",
+    deck: "fire", title: "Крест за 7", goal: "Соберите пять фигур одним ходом.",
+    rows: ["OXO", "XOX", ".X."], health: 7, trick: "fuse",
     guide: "Разыграйте «Запал», затем поставьте X поверх центрального O.",
     tip: "Центр стоит между двумя X сразу в двух направлениях. «Запал» разрешает занять его.",
     solution: [{ card: "fuse", at: -1 }, { card: "place", at: 4 }],
-    lesson: "Пять фигур, ещё два урона за размер сбора и один за «Запал». Центр посчитан один раз.",
+    lesson: "Пять фигур и ещё два урона за размер сбора. Центр посчитан один раз.",
   },
   {
     deck: "ice", title: "Раньше срока", goal: "Замкните ряд из четырёх X.",
@@ -50,7 +55,7 @@ export const puzzles: Puzzle[] = [
     guide: "Сдвиньте ряд целиком. Крайняя фигура вернётся с другой стороны.",
     tip: "Выберите «Вихрь». Сдвиньте нижний X на одну клетку влево и займите центр.",
     solution: [{ card: "wind", at: 8, to: 7 }, { card: "place", at: 4 }],
-    lesson: "Вихрь двигает обе стороны. Перед сдвигом проверьте, где окажутся чужие фигуры.",
+    lesson: "«Вихрь» двигает весь ряд. Если собрать линию самим сдвигом, он добавит ещё один урон.",
   },
   {
     deck: "stone", title: "Точка опоры", goal: "Соберите ряд и сохраните X в центре.",
@@ -62,19 +67,19 @@ export const puzzles: Puzzle[] = [
   },
   {
     deck: "storm", title: "На повороте", goal: "Соберите четыре X без прямой линии.",
-    rows: ["X.O", "XX.", ".O."], health: 6, trick: "chain",
-    guide: "Соедините свои фигуры сторонами и разрядите получившуюся цепь.",
-    tip: "Замкните квадрат в левом верхнем углу. Затем сыграйте «Цепь» на любом X в нём.",
-    solution: [{ card: "place", at: 1 }, { card: "chain", at: 4 }],
+    rows: ["X.OX", "XX..", ".O..", "...."], health: 6, trick: "chain",
+    guide: "«Дуга» поможет сложить квадрат. Соберите его «Цепью».",
+    tip: "Прыгните из D1 через O в B1. Затем сыграйте «Цепь» на любом X в квадрате.",
+    solution: [{ card: "arc", at: 3, to: 1 }, { card: "chain", at: 5 }],
     lesson: "Четыре X принесли пять урона, ещё один добавила «Цепь». Диагонали ток не проводят.",
   },
   {
-    deck: "basic", title: "Сначала угол", goal: "Нанесите пять урона одним сбором.",
-    rows: ["XOX.", ".X.O", "..O.", "...."], health: 5, trick: "swap",
+    deck: "basic", title: "Сначала угол", goal: "Нанесите шесть урона одним сбором.",
+    rows: ["XOX.", ".X.O", "..O.", "...."], health: 6, trick: "swap",
     guide: "Если начать с обмена, три фигуры исчезнут раньше, чем вы поставите четвёртую.",
     tip: "Сначала займите правый верхний угол. Затем поменяйте местами X второго ряда и O над ним.",
     solution: [{ card: "corner", at: 3 }, { card: "swap", at: 5, to: 1 }],
-    lesson: "Полезно придержать короткую линию. За четыре фигуры вы получаете пять урона.",
+    lesson: "Четыре X принесли пять урона. «Обмен» завершил ряд и добавил ещё один.",
   },
   {
     deck: "echo", title: "Невидимая пара", goal: "Соберите четыре X одной картой.",
@@ -92,6 +97,14 @@ export const puzzles: Puzzle[] = [
     solution: [{ card: "breeze", at: 8, to: 5 }, { card: "place", at: 4 }],
     lesson: "«Бриз» можно сыграть один раз сверх лимита, до или после обычной карты.",
   },
+  {
+    deck: "fire", title: "Огонь в углу", goal: "Подожгите O и достройте диагональ.",
+    rows: [".O.", ".X.", "..."], health: 3, trick: "spark",
+    guide: "Выберите картой «Искра» чужой O. Затем займите соседний угол.",
+    tip: "Подожгите O в B1, поставьте X в A1 и завершите диагональ в C3.",
+    solution: [{ card: "spark", at: 1, to: 0 }, { card: "place", at: 8 }],
+    lesson: "Вы заняли угол и подожгли O одной картой. Если соперник не погасит огонь за свой ход, O станет вашим X.",
+  },
 ];
 
 export function startPuzzle(index: number): Table {
@@ -101,7 +114,7 @@ export function startPuzzle(index: number): Table {
     budget: one ? "single" : "double", unlock: 1, find: false,
   });
   const first = table.kits[1];
-  const alternate = trick === "swap" ? "corner" : "reply";
+  const alternate = trick === "swap" ? "corner" : trick === "chain" ? "arc" : "reply";
   first.pile = [trick, alternate, ...first.pile.filter((card) => card !== trick && card !== alternate)];
   if (echo !== undefined) first.echo = { at: echo, left: 1 };
   table.game.board = [...rows.join("")].map((cell) => cell === "X" ? 1 : cell === "O" ? 2 : null);
