@@ -141,7 +141,7 @@ export async function getGoogleIdentity(
   return row ?? null;
 }
 
-async function findGoogleIdentity(
+export async function findGoogleIdentity(
   providerUserId: string,
 ): Promise<{ id: string; userId: string } | null> {
   return await getDb()
@@ -167,6 +167,14 @@ export async function createAccountSession(
     createdAt: now,
   });
   return { sessionToken, expiresAt };
+}
+
+export async function signInKnownGoogleIdentity(currentUserId: string, subject: string, email: string | null) {
+  const match = await findGoogleIdentity(subject);
+  if (!match || (await findAccountByUserId(match.userId))?.status !== "active") return null;
+  await getDb().update(identities).set({ providerEmail: email }).where(eq(identities.id, match.id));
+  const session = await createAccountSession(match.userId);
+  return { ...session, userId: match.userId, switched: match.userId !== currentUserId };
 }
 
 export async function connectGoogleIdentity(

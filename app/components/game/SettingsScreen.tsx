@@ -1,3 +1,4 @@
+import { GAME_ORIGIN } from "../../game/server-origins";
 import { motionWindow } from "./window-motion";
 import { useLocalization } from "../../game/localization";
 import { Image } from "./Image";
@@ -10,10 +11,12 @@ type SettingsScreenProps = {
   googleError: boolean;
   googleLinked: boolean;
   googlePending: boolean;
+  googlePaused: boolean;
   muted: boolean;
   playerName: string;
   onBack: () => void;
   onConnectGoogle: () => void;
+  googleRestore?: boolean;
   onNameChange: (name: string) => void;
   onToggleSound: () => void;
 };
@@ -53,7 +56,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         {props.googleAvailable && (
           <button
             className="settings-row settings-toggle settings-google"
-            disabled={props.googlePending}
+            disabled={props.googlePending || props.googlePaused}
             onClick={props.onConnectGoogle}
           >
             <span>{t("googleAccount")}</span>
@@ -64,11 +67,11 @@ export function SettingsScreen(props: SettingsScreenProps) {
               <strong className={props.googleError ? "settings-error" : ""}>
                 {props.googlePending
                   ? t("googleConnecting")
-                  : props.googleLinked
-                    ? t("googleRelink")
-                    : props.googleError
-                      ? t("googleFailed")
-                      : t("googleConnect")}
+                  : props.googleError
+                    ? props.googlePaused ? language === "ru" ? "Позже" : "Later" : t("googleFailed")
+                    : props.googleLinked
+                      ? t("googleRelink")
+                      : props.googleRestore ? language === "ru" ? "Восстановить" : "Restore" : language === "ru" ? "Войти" : "Sign in"}
               </strong>
             </span>
           </button>
@@ -79,9 +82,15 @@ export function SettingsScreen(props: SettingsScreenProps) {
         </a>
       </section>
       <div className="settings-account">
+      {props.googleAvailable && !props.googleRestore && !props.googleLinked && !props.googlePending && <p>{language === "ru"
+        ? "При входе через Google проверим прежнее сохранение. Если оно есть, откроем его."
+        : "Signing in with Google opens your previous save if you have one."}</p>}
+      {props.googleRestore && !props.googlePending && <p>{language === "ru"
+        ? "Чтобы управлять аккаунтом, подтвердите прежний профиль Google. Можно продолжать играть на этом устройстве."
+        : "Confirm your previous Google profile to manage this account. You can keep playing on this device."}</p>}
       {!props.googlePending && <AccountDeletionPanel english={language === "en"} />}
-      <p><a href="https://tic-tac-toe-plus-alpha.stofs.chatgpt.site/delete-account" target="_blank" rel="noreferrer">{language === "ru" ? "Удаление через сайт и поддержка" : "Account deletion website and support"}</a></p>
-      <p><a href="https://tic-tac-toe-plus-alpha.stofs.chatgpt.site/privacy" target="_blank" rel="noreferrer">{language === "ru" ? "Политика конфиденциальности" : "Privacy policy"}</a></p>
+      <p><a href={GAME_ORIGIN + "/delete-account"} target="_blank" rel="noreferrer">{language === "ru" ? "Удаление через сайт и поддержка" : "Account deletion website and support"}</a></p>
+      <p><a href={GAME_ORIGIN + "/privacy"} target="_blank" rel="noreferrer">{language === "ru" ? "Политика конфиденциальности" : "Privacy policy"}</a></p>
       </div>
       </div>
     </main>

@@ -1,9 +1,9 @@
 import type { PlusMode } from "../types";
 import { useCallback, useRef, useState } from "react";
-import { initialPasses, PROGRESSION_VERSION, type RewardTrack, type XpAward, type RoundOutcome } from "../../../game/element-progression";
-import { initialDeckLibrary, type DeckLibrary } from "../../../game/saved-decks";
+import { PROGRESSION_VERSION, type RewardTrack, type XpAward, type RoundOutcome } from "../../../game/element-progression";
+import type { DeckLibrary } from "../../../game/saved-decks";
 import type { PlayerProgressSnapshot } from "../../../game/player-progress";
-import { battleCollection, playerBattle, type BuildChange, type Loadout } from "../../../game/duel/catalog";
+import { playerBattle, type BuildChange, type Loadout } from "../../../game/duel/catalog";
 import { applyLocalProgressionAction } from "../../../game/local-player-progress";
 import type { ProgressOperation } from "../../../game/progress-operation-queue";
 
@@ -11,10 +11,11 @@ export function useElementProgression(
   commitProgress: (operation: ProgressOperation, progress: PlayerProgressSnapshot) => void,
   readProgress: () => PlayerProgressSnapshot,
   assertMutable: () => void,
+  initial: PlayerProgressSnapshot,
 ) {
-  const [passes, setPasses] = useState(initialPasses);
-  const [battle, setBattle] = useState(() => battleCollection([]));
-  const [deckLibrary, setDeckLibrary] = useState(initialDeckLibrary);
+  const [passes, setPasses] = useState(initial.passes);
+  const [battle, setBattle] = useState(() => playerBattle(initial));
+  const [deckLibrary, setDeckLibrary] = useState(initial.deckLibrary);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const lock = useRef(false);

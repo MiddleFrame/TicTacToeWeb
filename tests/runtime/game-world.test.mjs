@@ -255,3 +255,21 @@ test("invalid and future TTTR saves are retained, while missing saves start sepa
   }
   assert.equal(gameWorld("unknown"), "tttp");
 });
+
+test("cold entry has no artificial hold and deliberate world changes keep their animation", async () => {
+  const f = worldFixture();
+  f.render();
+  await f.clock.tickTimer();
+  f.render();
+  assert.ok([...f.clock.timers.values()].every(item => item.duration === 0));
+  const ready = await f.complete(f.requests[0]);
+  ready.switchWorld("tttr");
+  f.render();
+  f.requests[1].resolve({ world: "tttr", component: () => null });
+  await flushMicrotasks();
+  assert.equal(f.render().scene.world, "tttp");
+  assert.ok([...f.clock.timers.values()].some(item => item.duration > 0));
+  await f.clock.tickTimer();
+  assert.equal(f.render().scene.world, "tttr");
+  f.runtime.unmount();
+});

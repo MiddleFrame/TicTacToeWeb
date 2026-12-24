@@ -90,6 +90,10 @@ export function readLocalPlayerProgress(storage: Pick<Storage, "getItem">): Play
 
 export function cacheLocalPlayerProgress(storage: Pick<Storage, "setItem" | "getItem">, progress: PlayerProgressSnapshot): void {
   const state = readLocalState(storage);
+  if (state.cloud?.selecting) {
+    if (progress.accountId !== storage.getItem("tttp-cloud-account")) throw new Error("unconfirmed-progress-owner");
+    delete state.cloud.selecting;
+  }
   writeLocalState(storage, { ...state, snapshot: { ...progress, battle: playerBattle(progress) } });
 }
 

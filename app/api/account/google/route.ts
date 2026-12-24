@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import {
   connectGoogleIdentity,
+  signInKnownGoogleIdentity,
   getGoogleIdentity,
   revokeSession,
 } from "../../../backend/accounts";
@@ -46,11 +47,14 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const expectedNonce = await googleSessionNonce(authenticated.token);
     const identity = await verifyGoogleIdToken(input.idToken, audience, expectedNonce);
-    const connected = await connectGoogleIdentity(
+    const connect = "REQUIRE_GOOGLE_TRANSFER" in env && env.REQUIRE_GOOGLE_TRANSFER === true
+      ? signInKnownGoogleIdentity : connectGoogleIdentity;
+    const connected = await connect(
       authenticated.account.id,
       identity.subject,
       identity.email,
     );
+    if (!connected) return apiJson(request, { error: "profile-confirmation-required" }, { status: 409 });
     await revokeSession(authenticated.token);
     const nativeClient = request.headers.get("x-tttp-client") === "android";
     return apiJson(

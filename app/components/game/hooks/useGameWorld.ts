@@ -41,7 +41,7 @@ export function useGameWorld() {
     let cancelled = false;
     let timer: number | undefined;
     const animation = new Promise<void>((resolve) => {
-      timer = window.setTimeout(() => { timer = undefined; resolve(); }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 550);
+      timer = window.setTimeout(() => { timer = undefined; resolve(); }, !scene || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 550);
     });
     void Promise.all([loadWorld(request.target), animation]).then(([next]) => {
       if (cancelled) return;
@@ -52,7 +52,7 @@ export function useGameWorld() {
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [request]);
+  }, [request, scene]);
 
   const makeDefault = () => {
     if (!scene || preferenceWrite.current) return;

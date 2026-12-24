@@ -1,5 +1,6 @@
 import { motionWindow } from "./window-motion";
 import { useState } from "react";
+import { GAME_ORIGIN } from "../../game/server-origins";
 import { useLocalization } from "../../game/localization";
 
 type AdPrivacyDialogProps = {
@@ -53,7 +54,7 @@ export function AdPrivacyDialog({ onCancel, onConfirm }: AdPrivacyDialogProps) {
         </div>
         <a
           className="ad-privacy-link"
-          href="https://tic-tac-toe-plus-alpha.stofs.chatgpt.site/privacy"
+          href={GAME_ORIGIN + "/privacy"}
           target="_blank"
           rel="noreferrer"
         >

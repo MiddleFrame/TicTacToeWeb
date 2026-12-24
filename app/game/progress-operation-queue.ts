@@ -10,6 +10,10 @@ export type ProgressOperation =
 
 type QueueStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
+export function accountSelectionPending(storage: Pick<Storage, "getItem">): boolean {
+  return readLocalState(storage).cloud?.selecting === true;
+}
+
 export function readProgressOperations(storage: Pick<Storage, "getItem">): ProgressOperation[] {
   const { operations } = readLocalState(storage);
   if (!operations.every(isProgressOperation)) throw new Error("invalid-local-queue");
@@ -18,9 +22,11 @@ export function readProgressOperations(storage: Pick<Storage, "getItem">): Progr
 
 export function enqueueProgressOperation(storage: QueueStorage, operation: ProgressOperation, progress?: PlayerProgressSnapshot): void {
   const state = readLocalState(storage);
+  if (state.cloud?.selecting) throw new Error("account-transition-pending");
   if (!state.operations.every(isProgressOperation) || !isProgressOperation(operation)) throw new Error("invalid-local-queue");
   if (state.operations.some((item) => item.id === operation.id)) return;
-  const operations = state.operations.filter((item) => !supersededBy(item, operation));
+  const reserved = state.cloud?.previous?.ids.length ?? 0;
+  const operations = state.operations.filter((item, index) => index < reserved || !supersededBy(item, operation));
   writeLocalState(storage, { ...state, snapshot: progress ?? state.snapshot, operations: [...operations, operation] });
 }
 
@@ -35,7 +41,9 @@ function isProgressOperation(item: unknown): item is ProgressOperation {
 }
 
 function supersededBy(current: ProgressOperation, next: ProgressOperation): boolean {
-  if (current.type === "profile" && next.type === "profile") return true;
+  if (current.type === "profile" && next.type === "profile") {
+    return Object.keys(current.input).every(key => Object.hasOwn(next.input, key));
+  }
   if (current.type !== "progression" || next.type !== "progression") return false;
   return current.input.type === "save-decks" && next.input.type === "save-decks";
 }

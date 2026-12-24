@@ -12,12 +12,13 @@ import * as elementProgress from "../../app/game/element-progression.ts";
 import * as localCommit from "../../app/game/local-progress-commit.ts";
 import { createAnimationClock, createHookRuntime, flushMicrotasks, jsxRuntime, loadFrontendModule } from "../helpers/frontend-runtime.mjs";
 import { LOCAL_STATE_KEY } from "../../app/game/local-state.ts";
-import { memoryStorage } from "../helpers/frontend-runtime.mjs";
+import { memoryStorage, deferred } from "../helpers/frontend-runtime.mjs";
+import * as sync from "../../app/game/progress-sync.ts";
+import * as errors from "../../app/game/progress-request-error.ts";
 
-function sessionFixture() {
+function sessionFixture(client, storage = memoryStorage()) {
   const hooks = createHookRuntime();
   const clock = createAnimationClock();
-  const storage = memoryStorage();
   clock.globals.window.localStorage = storage;
   const noop = () => undefined;
   const gates = [];
@@ -27,6 +28,11 @@ function sessionFixture() {
     react, "../../../game/element-progression": elementProgress, "../../../game/saved-decks": savedDecks,
     "../../../game/duel/catalog": catalog, "../../../game/local-player-progress": localProgress,
   }, { crypto });
+  const events = { addEventListener: noop, removeEventListener: noop };
+  const cloud = client && loadFrontendModule("app/components/game/hooks/useCloudAccount.ts", {
+    react, "../../../game/player-progress-client": client, "../../../game/progress-operation-queue": queue,
+    "../../../game/progress-sync": sync, "../../../game/progress-request-error": errors,
+  }, { window: { ...clock.globals.window, ...events }, document: events });
   const { usePlayerCollection } = loadFrontendModule("app/components/game/hooks/usePlayerCollection.ts", {
     react,
     "../../../game/collections": collections, "../../../game/duel/catalog": catalog,
@@ -36,7 +42,7 @@ function sessionFixture() {
     "../../../game/account-operation-gate": { createAccountOperationGate: () => {
       const gate = operationGate.createAccountOperationGate(); gates.push(gate); return gate;
     } },
-    "./useCloudAccount": { useCloudAccount: (apply, gate) => {
+    "./useCloudAccount": cloud ?? { useCloudAccount: (apply, gate) => {
       restoreCloud = apply;
       return { assertMutable: () => gate.assertMutable(), requestSync: noop, mutationsBlocked: false };
     } },
@@ -239,5 +245,169 @@ test("a failed local write in an online round keeps the same id through retry an
   assert.equal(passes.echo.xp, 12);
   assert.equal(passes.regular.xp, 18);
   hooks.unmount();
+  f.hooks.unmount();
+});
+
+test("the first frame uses the saved balance and build before any network call, even on a stalled or offline restart", async () => {
+  const storage = memoryStorage();
+  const saved = { ...localProgress.initialLocalPlayerProgress(), nickname: "Local", coins: 395, accountId: crypto.randomUUID() };
+  saved.battle.lineup.x = "fire";
+  localProgress.cacheLocalPlayerProgress(storage, saved);
+  const network = deferred();
+  let requests = 0;
+  let prompts = 0;
+  const client = {
+    initializePlayerProgress() { requests++; return network.promise; },
+    getGoogleAccountState: async () => null,
+    connectGoogleAccount: () => { prompts++; },
+    sendCloudProgressOperation: () => assert.fail("send while offline"),
+  };
+  const f = sessionFixture(client, storage);
+  const current = () => f.render("tttp").collection;
+  assert.equal(current().coins, 395);
+  assert.equal(current().profileName, "Local");
+  assert.equal(current().progression.battle.lineup.x, "fire");
+  assert.equal(requests, 0);
+  await f.clock.tickTimer();
+  assert.equal(requests, 1);
+  assert.equal(current().mutationsBlocked, false);
+  const cards = catalog.loadout(current().progression.battle, "x");
+  await current().progression.recordRound(crypto.randomUUID(), cards, "win", "bot");
+  await current().buyCards(1, "fire");
+  assert.equal(current().coins, 345);
+  assert.equal(current().progression.passes.regular.xp, 18);
+  assert.ok(current().progression.passes.fire.xp >= 12);
+  const pending = queue.readProgressOperations(storage);
+  assert.deepEqual(pending.map(op => op.type), ["progression", "purchase"]);
+  f.hooks.unmount();
+  network.resolve(saved);
+  await flushMicrotasks();
+  assert.equal(f.hooks.writesAfterUnmount(), 0);
+  const again = sessionFixture({ ...client, initializePlayerProgress: async () => { throw new Error("offline"); } }, storage);
+  const restarted = () => again.render("tttp").collection;
+  assert.equal(restarted().coins, 345);
+  await again.clock.tickTimer();
+  assert.equal(restarted().syncState, "offline");
+  assert.equal(restarted().mutationsBlocked, false);
+  assert.equal(restarted().progression.passes.regular.xp, 18);
+  assert.deepEqual(queue.readProgressOperations(storage), pending);
+  assert.equal(prompts, 0);
+  again.hooks.unmount();
+  assert.equal(again.clock.timers.size, 0);
+});
+
+test("leaving settings unchanged does not enqueue a name for a former guest, actual edits persist once", async () => {
+  const f = sessionFixture();
+  const current = () => f.render("tttp").collection;
+  current();
+  await f.clock.tickTimer();
+  current().saveProfile();
+  current().changeName(current().profileName);
+  current().saveProfile();
+  assert.deepEqual(queue.readProgressOperations(f.storage), []);
+  current().changeName("Edited");
+  current().changeName("Edited name");
+  current().saveProfile();
+  current().saveProfile();
+  const pending = queue.readProgressOperations(f.storage);
+  assert.equal(pending.length, 1);
+  assert.deepEqual(pending[0].input, { nickname: "Edited name" });
+  assert.equal(localProgress.readLocalPlayerProgress(f.storage).nickname, "Edited name");
+  f.hooks.unmount();
+});
+
+function switchingFixture() {
+  const storage = memoryStorage();
+  const a = { ...localProgress.initialLocalPlayerProgress(), nickname: "Guest", accountId: "guest-a" };
+  const b = { ...a, accountId: "player-b", nickname: "Owner", coins: 840 };
+  storage.setItem("tttp-cloud-account", a.accountId);
+  localProgress.cacheLocalPlayerProgress(storage, a);
+  let scenario = "lost";
+  const client = {
+    async initializePlayerProgress() {
+      if (scenario === "expired") throw new errors.ProgressRequestError("account-session-expired", 401);
+      if (scenario === "offline") throw new errors.ProgressRequestError("unavailable", 503, 60_000);
+      return scenario === "recovered" ? b : a;
+    },
+    async getGoogleAccountState() { return { available: true, linked: false, email: null }; },
+    async connectGoogleAccount() {
+      const state = JSON.parse(storage.getItem(LOCAL_STATE_KEY));
+      storage.setItem(LOCAL_STATE_KEY, JSON.stringify({ ...state, cloud: { version: 1, selecting: true } }));
+      if (scenario === "lost") {
+        scenario = "expired";
+        throw new Error("lost reply after rotation");
+      }
+      scenario = "offline";
+      storage.setItem("tttp-cloud-account", b.accountId);
+      return { progress: b, email: null, linked: true, switched: true };
+    },
+    async sendCloudProgressOperation() { assert.fail("stale operation"); },
+  };
+  const f = sessionFixture(client, storage);
+  return { ...f, client, current: () => f.render("tttp").collection, set: value => { scenario = value; } };
+}
+
+test("a lost switch response rechecks the old session and a verified switch immediately publishes the new balance", async () => {
+  const f = switchingFixture();
+  f.current();
+  await f.clock.tickTimer();
+  assert.equal(f.current().coins, 220);
+  await f.current().connectGoogle();
+  await flushMicrotasks();
+  f.current().saveProfile();
+  assert.deepEqual(queue.readProgressOperations(f.storage), []);
+  assert.equal(f.current().mutationsBlocked, true);
+  assert.equal(f.current().syncState, "auth-required");
+  await f.current().connectGoogle();
+  assert.equal(f.current().profileName, "Owner");
+  assert.equal(f.current().coins, 840);
+  assert.equal(f.current().mutationsBlocked, false);
+  assert.equal(localProgress.readLocalPlayerProgress(f.storage).accountId, "player-b");
+  assert.equal(JSON.parse(f.storage.getItem(LOCAL_STATE_KEY)).cloud.selecting, undefined);
+  f.hooks.unmount();
+});
+
+test("a failed new snapshot write keeps the previous account read-only through restart until its owner is known", async () => {
+  const f = switchingFixture();
+  f.current();
+  await f.clock.tickTimer();
+  f.set("expired");
+  await f.current().synchronize();
+  const write = f.storage.setItem;
+  f.storage.setItem = (key, value) => {
+    if (key === LOCAL_STATE_KEY && JSON.parse(value).snapshot?.accountId === "player-b") throw new Error("out of space");
+    write(key, value);
+  };
+  await f.current().connectGoogle();
+  await flushMicrotasks();
+  assert.equal(f.current().mutationsBlocked, true);
+  await f.current().buyCards(1, "fire");
+  assert.equal(f.current().beginRewardAd(), null);
+  assert.deepEqual(queue.readProgressOperations(f.storage), []);
+  f.hooks.unmount();
+  f.storage.setItem = write;
+  f.set("recovered");
+  const restart = sessionFixture(f.client, f.storage);
+  const local = () => restart.render("tttp").collection;
+  assert.equal(local().mutationsBlocked, true);
+  await restart.clock.tickTimer();
+  assert.equal(local().mutationsBlocked, false);
+  assert.equal(local().coins, 840);
+  assert.equal(localProgress.readLocalPlayerProgress(f.storage).accountId, "player-b");
+  restart.hooks.unmount();
+});
+
+test("renaming while offline does not replace a queued selection from the previous profile editor", async () => {
+  const f = sessionFixture();
+  const current = () => f.render("tttp").collection;
+  current();
+  await f.clock.tickTimer();
+  const saved = { id: crypto.randomUUID(), type: "profile", input: { selectedKinds: [...cards.STARTER_SELECTED_KINDS] } };
+  queue.enqueueProgressOperation(f.storage, saved);
+  current().changeName("New name");
+  current().saveProfile();
+  const operations = queue.readProgressOperations(f.storage);
+  assert.deepEqual(operations[0], saved);
+  assert.equal(operations[1].input.nickname, "New name");
   f.hooks.unmount();
 });

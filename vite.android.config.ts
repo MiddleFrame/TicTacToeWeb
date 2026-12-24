@@ -1,4 +1,5 @@
 import react from "@vitejs/plugin-react";
+import { GAME_ORIGIN } from "./app/game/server-origins";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { androidPublicAssetsPlugin } from "./build/android-public-assets-plugin";
@@ -16,7 +17,7 @@ export default defineConfig({
   base: "./",
   define: {
     "process.env.NEXT_PUBLIC_API_ORIGIN": JSON.stringify(
-      process.env.NEXT_PUBLIC_API_ORIGIN ?? "https://tic-tac-toe-plus-alpha.stofs.chatgpt.site",
+      process.env.NEXT_PUBLIC_API_ORIGIN ?? GAME_ORIGIN,
     ),
     "process.env.NEXT_PUBLIC_PHOTON_APP_ID": JSON.stringify(
       process.env.NEXT_PUBLIC_PHOTON_APP_ID ?? "",

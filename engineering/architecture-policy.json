@@ -46,6 +46,7 @@
     "round-progression.ts",
     "round-transition.ts",
     "saved-decks.ts",
+    "server-origins.ts",
     "turn-effects.ts"
   ],
   "adapterGameModules": [
@@ -59,6 +60,7 @@
     "photon-config.ts",
     "photon.ts",
     "player-progress-client.ts",
+    "profile-transfer.ts",
     "progress-operation-queue.ts",
     "progress-sync.ts",
     "request-timeout.ts",

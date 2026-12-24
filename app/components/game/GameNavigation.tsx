@@ -71,6 +71,7 @@ export function GameNavigation(props: GameNavigationProps) {
         googleError={collection.googleError}
         googleLinked={collection.googleLinked}
         googlePending={collection.googlePending}
+        googlePaused={collection.googlePaused}
         muted={audio.muted}
         playerName={collection.profileName}
         onBack={() => {
@@ -78,7 +79,8 @@ export function GameNavigation(props: GameNavigationProps) {
           onNavigate("menu");
         }}
         onNameChange={collection.changeName}
-        onConnectGoogle={collection.connectGoogle}
+        onConnectGoogle={() => void collection.connectGoogle()}
+        googleRestore={collection.googleRestore}
         onToggleSound={() => {
           audio.playSfx("click", 0.38);
           audio.setMuted(!audio.muted);

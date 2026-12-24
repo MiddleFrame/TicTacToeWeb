@@ -1,17 +1,17 @@
 import { BATTLE_PACK, type Collectible } from "../../../game/duel/catalog";
 import { compatibleDeck } from "../../../game/collections";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DECK_BUILDING_KINDS, STARTER_SELECTED_KINDS, type CardKind } from "../../../game/cards";
+import { DECK_BUILDING_KINDS, type CardKind } from "../../../game/cards";
 import {
   cacheLocalPlayerProgress,
-  initialLocalPlayerProgress,
   purchaseLocalCardPack,
   readLocalPlayerProgress,
   rewardLocalCoins,
   updateLocalProfile,
 } from "../../../game/local-player-progress";
 import {
-  enqueueProgressOperation,
+  accountSelectionPending,
+  readProgressOperations,
   migrateLegacyProgressOperations,
   type ProgressOperation,
 } from "../../../game/progress-operation-queue";
@@ -24,16 +24,14 @@ import type { PlayerProgressSnapshot } from "../../../game/player-progress";
 import type { PlaySound } from "./useGameAudio";
 import { useElementProgression } from "./useElementProgression";
 
-const PENDING_NAME_KEY = "tttp-pending-name";
-
 export function usePlayerCollection(playSfx: PlaySound) {
-  const [initial] = useState(initialLocalPlayerProgress);
+  const [initial] = useState(() => readLocalPlayerProgress(window.localStorage));
   const progressRef = useRef(initial);
   const syncElements = useRef<(progress: PlayerProgressSnapshot) => void>(() => undefined);
   const requestSync = useRef<() => void>(() => undefined);
   const [accountGate] = useState(createAccountOperationGate);
-  const [selectedKinds, setSelectedKinds] = useState<CardKind[]>([...STARTER_SELECTED_KINDS]);
-  const [unlockedKinds, setUnlockedKinds] = useState<CardKind[]>([...STARTER_SELECTED_KINDS]);
+  const [selectedKinds, setSelectedKinds] = useState<CardKind[]>(initial.selectedKinds);
+  const [unlockedKinds, setUnlockedKinds] = useState<CardKind[]>(initial.unlockedKinds);
   const [coins, setCoins] = useState(initial.coins);
   const [drops, setDrops] = useState<CardDrop[]>([]);
   const [purchaseError, setPurchaseError] = useState(false);
@@ -73,6 +71,7 @@ export function usePlayerCollection(playSfx: PlaySound) {
     commitProgress,
     useCallback(() => progressRef.current, []),
     cloud.assertMutable,
+    initial,
   );
   useEffect(() => { syncElements.current = progression.sync; }, [progression.sync]);
 
@@ -80,19 +79,11 @@ export function usePlayerCollection(playSfx: PlaySound) {
 
   useEffect(() => {
     const restore = window.setTimeout(() => {
-      const local = readLocalPlayerProgress(window.localStorage);
-      applyProgress(local);
-      migrateLegacyProgressOperations(window.localStorage, local);
+      if (!accountSelectionPending(window.localStorage)) migrateLegacyProgressOperations(window.localStorage, progressRef.current);
       requestSync.current();
     }, 0);
     return () => window.clearTimeout(restore);
-  }, [applyProgress]);
-
-  const enqueue = (operation: ProgressOperation) => {
-    cloud.assertMutable();
-    enqueueProgressOperation(window.localStorage, operation);
-    requestSync.current();
-  };
+  }, []);
 
   const toggleCard = (kind: CardKind) => {
     if (cloud.mutationsBlocked || !unlockedKinds.includes(kind)) return;
@@ -109,15 +100,19 @@ export function usePlayerCollection(playSfx: PlaySound) {
 
   const changeName = (name: string) => {
     if (cloud.mutationsBlocked) return;
-    applyProgress(updateLocalProfile(progressRef.current, name));
-    window.localStorage.setItem(PENDING_NAME_KEY, name);
+    cloud.assertMutable();
+    const next = updateLocalProfile(progressRef.current, name);
+    if (next.nickname === progressRef.current.nickname) return;
+    commitLocalProgressOperation(window.localStorage, {
+      type: "profile", id: crypto.randomUUID(), input: { nickname: next.nickname },
+    }, next);
+    displayProgress(next);
   };
 
   const saveProfile = () => {
-    if (cloud.mutationsBlocked) return;
-    const nickname = progressRef.current.nickname;
-    enqueue({ id: crypto.randomUUID(), type: "profile", input: { nickname } });
-    window.localStorage.removeItem(PENDING_NAME_KEY);
+    if (!cloud.mutationsBlocked && readProgressOperations(window.localStorage).some(op => op.type === "profile")) {
+      requestSync.current();
+    }
   };
 
   const buyCards = async (count: number, id: string) => {

@@ -22,7 +22,7 @@ function GameWorlds() {
       world: world.scene!.world, defaultWorld: world.defaultWorld,
       onSwitch: world.switchWorld, onMakeDefault: world.makeDefault, error: world.preferenceFailed, pending: world.preferencePending,
     }} /></DeferredScreen></div>}
-    {(world.loading || world.failed) && <WorldLoading world={world.target} failed={world.failed}
+    {((world.scene && world.loading) || world.failed) && <WorldLoading world={world.target} failed={world.failed}
       onRetry={world.retry} onBack={world.scene ? world.cancel : () => world.switchWorld(world.target === "tttr" ? "tttp" : "tttr")}
       language={language} />}
   </>;

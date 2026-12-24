@@ -22,7 +22,7 @@ function cloudFixture(overrides = {}) {
     initializePlayerProgress: async () => initial,
     sendCloudProgressOperation: async () => ({ progress: initial }),
     getGoogleAccountState: async () => ({ available: true, linked: false, email: null }),
-    connectGoogleAccount: async () => ({ progress: { ...initial, accountId: "account-b" }, email: null }),
+    connectGoogleAccount: async () => ({ progress: { ...initial, accountId: "account-b" }, email: null, linked: true }),
     ...overrides,
   };
   const events = {
@@ -324,4 +324,168 @@ test("rewarded hook completes the owning attempt after unmount without duplicate
   assert.equal(removed, 1);
   assert.equal(harness.writesAfterUnmount(), 0);
   gate.beginTransition()();
+});
+
+test("the handover can require proof without opening sign-in, a retry loop, or a local play lock", async () => {
+  let calls = 0;
+  let prompts = 0;
+  const f = cloudFixture({
+    async initializePlayerProgress() { calls++; throw new errors.ProgressRequestError("profile-confirmation-required", 409); },
+    async getGoogleAccountState() { return { available: true, restore: true, linked: false, email: null }; },
+    async connectGoogleAccount() { prompts++; },
+  });
+  assert.equal(await f.render().synchronize(), false);
+  const local = f.render();
+  assert.equal(local.syncState, "offline");
+  assert.equal(local.googleRestore, true);
+  local.assertMutable();
+  local.requestSync();
+  f.listeners.get("online")();
+  await tick();
+  assert.equal(calls, 1);
+  assert.equal(prompts, 0);
+  assert.equal(f.timers.size, 0);
+  f.harness.unmount();
+});
+
+test("local edits, resume and reconnect respect Retry-After even when the previous cloud is unreachable", async () => {
+  let calls = 0;
+  const f = cloudFixture({
+    async initializePlayerProgress() { calls++; throw new errors.ProgressRequestError("transfer-unavailable", 503, 45_000); },
+  });
+  await f.render().synchronize();
+  const local = f.render();
+  local.assertMutable();
+  local.requestSync();
+  f.listeners.get("online")();
+  f.listeners.get("visibilitychange")();
+  await tick();
+  assert.equal(calls, 1);
+  assert.equal(f.timers.size, 1);
+  assert.ok([...f.timers.values()][0].delay >= 44_000);
+  f.harness.unmount();
+});
+
+for (const [message, status, expected, blocked] of [
+  ["insufficient-coins", 409, "conflict", true],
+  ["reward-rate-limited", 429, "rate-limited", true],
+  ["unavailable", 503, "offline", false],
+]) {
+  test("old owner recovery runs the original pending command under the regular sync policy for " + status, async () => {
+    let prompts = 0;
+    let attempts = 0;
+    const f = cloudFixture({
+      async initializePlayerProgress() {
+        attempts++;
+        if (!prompts) throw new errors.ProgressRequestError("profile-confirmation-required", 409);
+        throw new errors.ProgressRequestError(message, status, status === 409 ? null : 60_000);
+      },
+      async connectGoogleAccount() { prompts++; return { resumeTransfer: true }; },
+    });
+    const operation = { id: crypto.randomUUID(), type: "purchase", count: 1, collectionId: "ice" };
+    queue.enqueueProgressOperation(f.storage, operation);
+    await f.render().synchronize();
+    await f.render().connectGoogle();
+    const cloud = f.render();
+    assert.equal(cloud.syncState, expected);
+    assert.equal(cloud.mutationsBlocked, blocked);
+    assert.equal(cloud.googleLinked, false);
+    assert.equal(f.applied.length, 0);
+    assert.equal(f.timers.size, status === 409 ? 0 : 1);
+    if (status !== 409) {
+      assert.ok([...f.timers.values()][0].delay >= 59_000);
+      await cloud.connectGoogle();
+      f.listeners.get("online")();
+      await tick();
+    }
+    assert.equal(attempts, 2);
+    assert.equal(prompts, 1);
+    assert.deepEqual(queue.readProgressOperations(f.storage), [operation]);
+    f.harness.unmount();
+  });
+}
+
+test("reconnect restores an unavailable recovery control without restarting migration or opening Google", async () => {
+  let metadata = 0;
+  let synchronizations = 0;
+  const f = cloudFixture({
+    async initializePlayerProgress() { synchronizations++; throw new errors.ProgressRequestError("profile-confirmation-required", 409); },
+    async getGoogleAccountState() {
+      if (++metadata === 1) throw new Error("offline");
+      return { available: true, restore: true, linked: false, email: null };
+    },
+    async connectGoogleAccount() { assert.fail("automatic prompt"); },
+  });
+  await f.render().synchronize();
+  assert.equal(f.render().googleAvailable, false);
+  f.listeners.get("online")();
+  await tick();
+  assert.equal(f.render().googleAvailable, true);
+  assert.equal(synchronizations, 1);
+  assert.equal(f.timers.size, 0);
+  f.render().assertMutable();
+  f.harness.unmount();
+});
+
+for (const status of [429, 503]) {
+  test("manual Google sign-in honors Retry-After independently of gameplay and background sync for " + status, async () => {
+    let prompts = 0;
+    let attempts = 0;
+    const f = cloudFixture({
+      async initializePlayerProgress() { attempts++; throw new errors.ProgressRequestError("profile-confirmation-required", 409); },
+      async connectGoogleAccount() {
+        prompts++;
+        throw new errors.ProgressRequestError(status === 429 ? "profile-temporarily-limited" : "transfer-unavailable", status, 60_000);
+      },
+    });
+    await f.render().synchronize();
+    const settings = f.render();
+    await settings.connectGoogle();
+    await settings.connectGoogle();
+    await f.render().connectGoogle();
+    assert.equal(prompts, 1);
+    const local = f.render();
+    local.assertMutable();
+    assert.equal(local.googlePaused, true);
+    assert.equal(local.googlePending, false);
+    assert.equal(local.googleError, true);
+    assert.equal(f.timers.size, 1);
+    assert.ok([...f.timers.values()][0].delay >= 59_000);
+    f.listeners.get("online")();
+    await tick();
+    assert.equal(attempts, 1);
+    assert.equal(prompts, 1);
+    f.harness.unmount();
+    assert.equal(f.timers.size, 0);
+  });
+}
+
+test("a single native read failure retries the same account without a prompt or a process restart", async () => {
+  let reads = 0;
+  let prompts = 0;
+  const sent = [];
+  const f = cloudFixture({
+    async initializePlayerProgress() {
+      if (++reads === 1) throw new errors.ProgressRequestError("native-session-unavailable", 503);
+      return f.initial;
+    },
+    async sendCloudProgressOperation(op) { sent.push(op.id); return { progress: { ...f.initial, coins: 170 } }; },
+    async connectGoogleAccount() { prompts++; },
+  });
+  const operation = { id: crypto.randomUUID(), type: "purchase", count: 1, collectionId: "ice" };
+  queue.enqueueProgressOperation(f.storage, operation);
+  await f.render().synchronize();
+  const local = f.render();
+  local.assertMutable();
+  assert.equal(local.syncState, "offline");
+  assert.equal(local.googleAvailable, true);
+  assert.equal(f.timers.size, 1);
+  f.listeners.get("online")();
+  await tick();
+  assert.equal(f.render().syncState, "ready");
+  assert.equal(f.timers.size, 0);
+  assert.equal(prompts, 0);
+  assert.deepEqual(sent, [operation.id]);
+  assert.equal(f.applied.at(-1).coins, 170);
+  f.harness.unmount();
 });

@@ -31,8 +31,8 @@ public class SecureSessionPlugin extends Plugin {
             String encoded = preferences().getString(TOKEN, null);
             result.put("value", encoded == null ? null : decrypt(encoded));
         } catch (Exception error) {
-            preferences().edit().remove(TOKEN).apply();
-            result.put("value", null);
+            call.reject("Session token could not be read");
+            return;
         }
         call.resolve(result);
     }
@@ -45,8 +45,8 @@ public class SecureSessionPlugin extends Plugin {
             return;
         }
         try {
-            preferences().edit().putString(TOKEN, encrypt(value)).apply();
-            call.resolve();
+            if (persist(preferences(), encrypt(value))) call.resolve();
+            else call.reject("Session token could not be stored");
         } catch (Exception error) {
             call.reject("Session token could not be stored");
         }
@@ -54,8 +54,19 @@ public class SecureSessionPlugin extends Plugin {
 
     @PluginMethod
     public void removeToken(PluginCall call) {
-        preferences().edit().remove(TOKEN).apply();
-        call.resolve();
+        try {
+            if (persist(preferences(), null)) call.resolve();
+            else call.reject("Session token could not be removed");
+        } catch (RuntimeException error) {
+            call.reject("Session token could not be removed");
+        }
+    }
+
+    static boolean persist(SharedPreferences store, String encrypted) {
+        String previous = store.getString(TOKEN, null);
+        if (store.edit().putString(TOKEN, encrypted).commit()) return true;
+        store.edit().putString(TOKEN, previous).apply();
+        return false;
     }
 
     private SharedPreferences preferences() {

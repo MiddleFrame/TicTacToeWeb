@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vinext dev",
     "build": "vinext build",
+    "build:vps": "vite build --config vite.vps.config.ts --ssr vps/main.mjs && vite build --config vite.vps.config.ts",
     "start": "vinext start",
     "test": "node scripts/run-tests.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",

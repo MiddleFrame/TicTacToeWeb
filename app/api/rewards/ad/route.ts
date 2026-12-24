@@ -1,5 +1,5 @@
 import { grantRewardedAdCoins } from "../../../backend/progress";
-import { RewardedAdRateLimitError } from "../../../backend/rewarded-rewards";
+import { RewardedAdRateLimitError, TransferredRewardDelay } from "../../../backend/rewarded-rewards";
 import { authenticateRequest } from "../../../backend/request-session";
 import { apiJson, apiOptions } from "../../../backend/responses";
 import { isOperationId } from "../../../game/player-progress";
@@ -20,6 +20,9 @@ export async function POST(request: Request): Promise<Response> {
     const progress = await grantRewardedAdCoins(authenticated.account.id, input.operationId);
     return apiJson(request, { progress });
   } catch (error) {
+    if (error instanceof TransferredRewardDelay) {
+      return apiJson(request, { error: error.message }, { status: 503, headers: { "Retry-After": String(error.retryAfter) } });
+    }
     const code = error instanceof Error ? error.message : "reward-failed";
     return apiJson(request, { error: code }, {
       status: code === "reward-rate-limited" ? 429 : 400,

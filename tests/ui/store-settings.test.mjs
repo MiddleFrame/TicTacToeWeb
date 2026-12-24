@@ -10,7 +10,7 @@ import { element, elements } from "../helpers/elements.mjs";
 
 const noop = () => {};
 const localization = { useLocalization: () => ({ language: "ru", t: key => key }) };
-const shared = { "react/jsx-runtime": jsxRuntime, "../../game/localization": localization,
+const shared = { "../../game/server-origins": { GAME_ORIGIN: "https://game.example" }, "react/jsx-runtime": jsxRuntime, "../../game/localization": localization,
   "./Image": { Image: noop }, "./Primitives": { BackIcon: noop, SoundIcon: noop } };
 
 test("offline store permits affordable packs and disables only unaffordable or pending purchases", () => {
@@ -66,6 +66,10 @@ test("settings dispatch profile and account intentions and block edits during Go
   element(view, n => n.props.className === "settings-row settings-toggle settings-google").props.onClick();
   element(view, n => n.type === "button" && n.props["aria-pressed"] === false).props.onClick();
   assert.deepEqual(calls, ["New name", "google", "sound"]);
+  view = SettingsScreen({ ...props, googleError: true, googlePaused: true });
+  assert.equal(element(view, n => n.props.className === "settings-row settings-toggle settings-google").props.disabled, true);
+  assert.equal(element(view, n => n.props["aria-label"] === "back").props.disabled, false);
+  assert.equal(element(view, n => n.type === "input").props.disabled, false);
   props.googlePending = true;
   view = SettingsScreen(props);
   assert.equal(element(view, n => n.type === "input").props.disabled, true);
@@ -73,4 +77,12 @@ test("settings dispatch profile and account intentions and block edits during Go
   assert.equal(element(view, n => n.props.className === "settings-row settings-toggle settings-google").props.disabled, true);
   props.googleAvailable = false;
   assert.equal(elements(SettingsScreen(props), n => n.props.className === "settings-row settings-toggle settings-google").length, 0);
+});
+
+test("background cloud work never opens a progress or connection prompt", () => {
+  const { ProgressSyncNotice } = loadFrontendModule("app/components/game/ProgressSyncNotice.tsx", shared);
+  for (const state of ["restoring", "syncing", "offline", "ready"]) {
+    assert.equal(ProgressSyncNotice({ state, onRetry: noop }), null);
+  }
+  assert.equal(ProgressSyncNotice({ state: "conflict", onRetry: noop }).props.role, "status");
 });

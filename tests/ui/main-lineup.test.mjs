@@ -28,7 +28,7 @@ function fixture(focus = null) {
     snapshot = next;
     progression.sync(snapshot);
   }
-  const state = () => progress.render(() => useElementProgression(commit, () => snapshot, () => {}));
+  const state = () => progress.render(() => useElementProgression(commit, () => snapshot, () => {}, snapshot));
   let progression = state();
   progression.sync(snapshot);
   const load = (file, deps) => loadFrontendModule("app/components/game/duel/" + file, { "react/jsx-runtime": jsxRuntime, ...deps });

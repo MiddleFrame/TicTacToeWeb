@@ -24,6 +24,7 @@ export function deletionError(error: unknown, english: boolean): string {
   const messages: Record<string, [string, string]> = {
     unauthorized: ["Нет действующей сессии. Войдите через Google на странице удаления или повторите после подключения к сети.", "No valid session. Use Google on the deletion page or retry when online."],
     "account-not-found": ["К этому Google-аккаунту не привязан игровой профиль. Возможно, он уже удалён.", "No game profile is linked to this Google account. It may already have been deleted."],
+    "profile-confirmation-required": ["Сначала подтвердите прежний профиль Google в настройках игры.", "Confirm your previous Google profile in game settings first."],
     "google-verification-required": ["Подтвердите удаление тем же Google-аккаунтом, который привязан к этому игроку.", "Verify with the same Google account linked to this player."],
     "deletion-expired": ["Подтверждение истекло или уже использовано. Начните заново; повторный запрос не удалит другой аккаунт.", "Confirmation expired or was already used. Start again; a retry cannot delete another account."],
     "rate-limited": ["Слишком много попыток. Повторите через 10 минут.", "Too many attempts. Retry in 10 minutes."],

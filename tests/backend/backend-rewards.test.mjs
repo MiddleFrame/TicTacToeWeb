@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { grantRewardedAd, RewardedAdRateLimitError } from "../../app/backend/rewarded-rewards.ts";
+import { grantRewardedAd, RewardedAdRateLimitError, TransferredRewardDelay } from "../../app/backend/rewarded-rewards.ts";
 import { purchaseCollectionPack } from "../../app/backend/collection-store.ts";
 import { apiJson, apiOptions } from "../../app/backend/responses.ts";
 import { isOperationId } from "../../app/game/player-progress.ts";
@@ -145,8 +145,8 @@ test("Android cross-origin responses expose Retry-After without changing their J
 test("the rewarded HTTP route validates JSON and exposes the existing quota error with Retry-After", async () => {
   let grantCalls = 0;
   const modules = {
-    "../../../backend/progress": { grantRewardedAdCoins: async () => { grantCalls += 1; throw new RewardedAdRateLimitError(17); } },
-    "../../../backend/rewarded-rewards": { RewardedAdRateLimitError },
+    "../../../backend/progress": { grantRewardedAdCoins: async () => { if (grantCalls++) throw new TransferredRewardDelay(595); throw new RewardedAdRateLimitError(17); } },
+    "../../../backend/rewarded-rewards": { RewardedAdRateLimitError, TransferredRewardDelay },
     "../../../backend/request-session": { authenticateRequest: async () => ({ account: { id: "owner" } }) },
     "../../../backend/responses": { apiJson, apiOptions },
     "../../../game/player-progress": { isOperationId },
@@ -166,4 +166,8 @@ test("the rewarded HTTP route validates JSON and exposes the existing quota erro
   assert.equal(limited.headers.get("Retry-After"), "17");
   assert.equal(limited.headers.get("Access-Control-Expose-Headers"), "Retry-After");
   assert.deepEqual(await limited.json(), { error: "reward-rate-limited" });
+  const held = await post(JSON.stringify({ operationId: crypto.randomUUID() }));
+  assert.equal(held.status, 503);
+  assert.equal(held.headers.get("Retry-After"), "595");
+  assert.deepEqual(await held.json(), { error: "transfer-reward-delay" });
 });

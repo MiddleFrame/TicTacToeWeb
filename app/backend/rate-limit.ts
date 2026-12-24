@@ -15,7 +15,7 @@ export function apiRatePolicy(pathname: string, method: string): RatePolicy | nu
   if (path === "/api/account/guest" && method === "POST") {
     return { name: "guest", limit: 10, windowMs: 10 * MINUTE };
   }
-  if (path === "/api/account/google" && method === "POST") {
+  if ((path === "/api/account/google" || path === "/api/account/transfer") && method === "POST") {
     return { name: "google", limit: 15, windowMs: 10 * MINUTE };
   }
   if (path.startsWith("/api/admin/")) {

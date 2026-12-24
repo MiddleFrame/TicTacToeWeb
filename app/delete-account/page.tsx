@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LEGACY_ORIGIN } from "../game/server-origins";
 import { ProgressAccess } from "../components/ProgressAccess";
 import Link from "next/link";
 import { AccountDeletionPanel } from "../components/account/AccountDeletionPanel";
@@ -17,6 +18,7 @@ export default function DeleteAccountPage() {
       <p className="eyebrow">Tic Tac Toe Plus · MiddleFrame</p>
       <h1>Удаление аккаунта</h1>
       <p>Здесь можно удалить игровой аккаунт без установки или открытия игры. Вход через Google только подтверждает владельца: после него вы увидите ник и код игрока и сможете отдельно подтвердить удаление.</p>
+      {process.env.NEXT_PUBLIC_VPS === "1" && <p>Эта страница относится к текущему серверу. Если вы играли до версии Android 0.8.0, прежнюю копию профиля можно удалить отдельно на <a href={LEGACY_ORIGIN + "/delete-account"}>старом сайте игры</a>. При проблемах со входом или для запроса по обеим копиям напишите в поддержку по адресу ниже. Для защиты от повторного переноса удалённого профиля хранится хеш прежнего идентификатора.</p>}
       <ProgressAccess><AccountDeletionPanel external /></ProgressAccess>
       <h2>Что и когда удаляется</h2>
       <p>После подтверждения удаление выполняется сразу в рабочей базе: профиль и ник, привязка Google и email, коллекция, колода, облачный прогресс, валюта, история покупок и наград, связанные записи просмотра в админке. Все сессии на всех устройствах отзываются. Восстановление этого прогресса через игру невозможно.</p>
