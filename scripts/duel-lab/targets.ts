@@ -21,6 +21,8 @@ function singleTarget(table: Table, card: Card, at: number): boolean {
     case "bonfire": return empty && besideEnemies(table, at).length >= 2;
     case "socket": return empty && touchesPair(table.game, at);
     case "center": return empty && edgeCount(at, size) === 0;
+    case "rim": return empty && edgeCount(at, size) === 1;
+    case "aid": return empty && besideAlly(table.game, at);
     case "brand": return enemy && !table.burning.includes(at);
     case "flash": return enemy && (table.burning.includes(at) || touchesPair(table.game, at));
     case "fall": return empty && landing(table.game, at);

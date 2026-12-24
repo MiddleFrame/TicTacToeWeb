@@ -1,3 +1,4 @@
+.lab-sheet.wide:has(.lab-editor) { width: min(440px,100%); }
 .lab-editor { display: grid; min-width: 0; gap: 12px; }
 .lab-tabs { display: flex; justify-content: center; gap: 28px; }
 .lab-tabs button {
@@ -8,10 +9,12 @@
 .lab-editor .lab-choices button { font-size: 13px; }
 .lab-page { display: grid; gap: 8px; }
 .lab-label { font-weight: 700; font-size: 13px; }
-.lab-tray { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.lab-tray { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: clamp(4px,1.35vw,8px); }
+.lab-tray .lab-pack:only-child { grid-column: 3; }
 .lab-tray .lab-pack {
-  width: 100%; gap: 2px; min-height: 0; padding: 4px 2px 6px;
-  font-size: 12px; transition: transform .22s var(--land);
+  width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr);
+  gap: 3px; min-height: 0; padding: 8px 1px; align-self: stretch;
+  font-size: clamp(9px, 2.85vw, 12px); letter-spacing: -.025em; transition: transform .22s var(--land);
 }
 .lab-tray .lab-sample { width: min(81%, 62px, 7dvh); }
 .lab-tray .lab-pack[aria-pressed=false] { border-color: #9d9a95; border-width: 1px; box-shadow: 0 1px #999; }
@@ -32,8 +35,8 @@
 .lab-game .lab-round .lab-quiet { text-decoration: underline; text-underline-offset: 3px; min-height: 36px; padding: 0; font-size: 13px; }
 @media (prefers-reduced-motion: no-preference) {
   .lab-page .lab-pack { animation: lab-deal .32s var(--land) both; }
-  .lab-page .lab-pack:nth-child(3n+1) { --tilt: -7deg; --shift: -14px; }
-  .lab-page .lab-pack:nth-child(3n) { --tilt: 7deg; --shift: 14px; }
+  .lab-page .lab-pack:first-child { --tilt: -7deg; --shift: -14px; }
+  .lab-page .lab-pack:last-child { --tilt: 7deg; --shift: 14px; }
   .lab-tray:not(.chosen) .lab-pack { animation-delay: .06s; }
   .lab-tray:not(.chosen) .lab-pack:nth-child(n+4) { animation-delay: .12s; }
 }
@@ -42,7 +45,6 @@
 }
 @media (max-height: 720px), (max-width: 359px) {
   .lab-editor { gap: 8px; }
-  .lab-tray .lab-pack { font-size: 11px; }
   .lab-card-text { font-size: 12px; }
   .lab-editor .lab-choices button { font-size: 12px; }
   .lab-page { gap: 6px; }
@@ -69,18 +71,19 @@
   .lab-tray .lab-sample { width: 5.8dvh; }
   .lab-tray.chosen .lab-sample { width: 6.7dvh; }
 }
-.lab-upcoming { display: flex; justify-content: center; gap: 12px; }
+.lab-upcoming { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; width: 100%; }
 .lab-upcoming > span {
-  display: grid; place-items: center; width: 82px; padding: 4px 4px 6px;
+  display: grid; place-items: center; min-width: 0; padding: 4px 1px 6px;
   border: 2px solid var(--ink); border-radius: 6px; box-shadow: 1px 2px var(--ink);
-  font-weight: 700; font-size: 13px;
+  font-weight: 700; font-size: 12px;
 }
 .lab-upcoming > span:first-child { rotate: -4deg; --shift: -5vw; --tilt: -14deg; }
 .lab-upcoming > span:last-child { rotate: 4deg; --shift: 5vw; --tilt: 14deg; }
 .lab-upcoming .lab-sample { width: min(9dvh, 60px); }
 @media (prefers-reduced-motion: no-preference) {
   .lab-upcoming > span { animation: lab-deal .42s .16s var(--land) both; }
-  .lab-upcoming > span:last-child { animation-delay: .25s; }
+  .lab-upcoming > span:nth-child(2) { animation-delay: .22s; }
+  .lab-upcoming > span:last-child { animation-delay: .28s; }
 }
 @media (max-height: 640px) {
   .lab-sheet:has(.lab-upcoming) { padding: 16px; gap: 9px; }

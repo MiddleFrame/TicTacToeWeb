@@ -100,6 +100,14 @@
 .lab-game .unity-hand-card.lab-picked { transform: scale(.98); box-shadow: 0 0 0 2px var(--mana); }
 .lab-game .unity-hand-card.lab-lifted { transform: translateY(28px) scale(.86); filter: grayscale(1); }
 .lab-game .unity-hand-card-slot { transition: left .26s var(--land); }
+@media (prefers-reduced-motion: no-preference) {
+  .lab-game:not([data-motion-enter],[data-motion-ghost]) .lab-draw .unity-hand-card-slot {
+    --arrival-x: calc(44px - 16px * var(--fan-index));
+    --arrival-y: calc(115% + var(--safe-area-bottom));
+    --tilt: calc(9deg - 8deg * var(--fan-index));
+    animation: lift-sticker 315ms var(--land) calc(var(--fan-index) * 55ms) backwards;
+  }
+}
 .lab-carried, .lab-reading {
   z-index: 85;
   position: fixed;

@@ -30,8 +30,9 @@ const html = [
   code[0].code.replace(/<\/script/gi, "<\\/script"), '</script></body></html>',
 ].join("");
 await mkdir(directory, { recursive: true });
-const output = new URL("index.html", directory);
 for (const name of ["index", "match", "reply", "deck", "rounds", "combos"]) {
-  await writeFile(new URL(name + ".html", directory), html);
+  const page = html.replace("<body>", '<body data-entry="' + name + '">');
+  const output = new URL(name + ".html", directory);
+  await writeFile(output, page);
+  console.log(fileURLToPath(output), Buffer.byteLength(page), "bytes");
 }
-console.log(fileURLToPath(output), Buffer.byteLength(html), "bytes");

@@ -102,7 +102,7 @@ function useTrajectory({ table, move, collecting }: BoardProps) {
 
 function shadow(card: Card | null, occupied: boolean) {
   if (card === "frost" || card === "sleet" || (card === "thaw" && occupied)) return <span className="lab-frost" />;
-  if (card && ["place", "reply", "corner", "thaw", "wall", "trace", "anchor", "bonfire", "center", "ember", "follow", "note", "fall", "slab", "span"].includes(card)) {
+  if (card && ["place", "reply", "corner", "thaw", "wall", "trace", "anchor", "bonfire", "center", "rim", "aid", "ember", "follow", "note", "fall", "slab", "span"].includes(card)) {
     if (card === "anchor" && occupied) return null;
     return <Figure player={1} className="placement-preview" />;
   }

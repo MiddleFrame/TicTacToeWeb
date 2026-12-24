@@ -22,10 +22,11 @@ const defaults: Options = {
   x: "echo", o: "ice", size: 3, match: true, first: 1, bonus: true, growth: "se", budget: "stages",
   order: "loser", strategy: "defend", chill: "card", find: true, unlock: 2,
 };
-const reply = location.pathname.endsWith("/reply.html");
-const editor = location.pathname.endsWith("/deck.html");
-const combos = location.pathname.endsWith("/combos.html");
-const split = editor || combos || location.pathname.endsWith("/rounds.html");
+const entry = document.body.dataset.entry;
+const reply = entry === "reply";
+const editor = entry === "deck";
+const combos = entry === "combos";
+const split = editor || combos || entry === "rounds";
 const splitDefaults: Options = { ...defaults, x: "stone", o: "echo", unlock: "split" };
 const initial = reply ? deal({ ...defaults, ...replyDemo.options }, 0, replyDemo.seed)
   : deal(split ? splitDefaults : defaults, 0);
@@ -33,7 +34,7 @@ const first = split ? firstCombo : 0;
 const part = lessonRange(first);
 
 function App() {
-  const [lesson, setLesson] = useState(combos || (!reply && !split && location.hash !== "#match" && !location.pathname.endsWith("/match.html")));
+  const [lesson, setLesson] = useState(combos || (!reply && !split && location.hash !== "#match" && entry !== "match"));
   const [index, setIndex] = useState(Math.max(first, puzzles.findIndex((p, i) => i >= first && i < part.end && "#" + p.trick === location.hash)));
   const [lessonId, resetLesson] = useState(0);
   const [match, setMatch] = useState(initial);

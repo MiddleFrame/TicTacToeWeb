@@ -8,7 +8,8 @@ import {
 } from "./cards.ts";
 import { isLegal, legalMoves } from "./targets.ts";
 import { changeBoard, withKit } from "./effects.ts";
-import { SLOTS, type Build } from "./builds.ts";
+import { sameBuild, starter, type Build } from "./builds.ts";
+import { draw } from "./draw.ts";
 import { expandTable, type Growth } from "./expansion.ts";
 
 export type Setup = {
@@ -33,13 +34,19 @@ export type Setup = {
   order?: "alternate" | "same" | "loser";
 };
 
+function mirrored({ x, o, unlock, buildX, buildO }: Setup) {
+  if (x !== o) return false;
+  if (unlock !== "split" || buildX === buildO) return true;
+  return sameBuild(buildX ?? starter(x), buildO ?? starter(o));
+}
+
 function offsets(setup: Setup, size: number) {
   if (!setup.deal) return [setup.offsetX, setup.offsetO] as const;
-  const { seed, reverse, independent = setup.x !== setup.o } = setup.deal;
-  const permutations = setup.unlock === "split" ? 72 : 240;
-  const draw = (side: Player) => Math.floor(operationRandom([seed, size, side, "deal"].join("/"))() * permutations);
-  const first = draw(1);
-  const second = independent ? draw(2) : first;
+  const { seed, reverse, independent = !mirrored(setup) } = setup.deal;
+  const range = setup.unlock === "split" ? 2 ** 32 : 240;
+  const offset = (side: Player) => Math.floor(operationRandom([seed, size, side, "deal"].join("/"))() * range);
+  const first = offset(1);
+  const second = independent ? offset(2) : first;
   return reverse ? [second, first] : [first, second];
 }
 
@@ -101,7 +108,7 @@ function resolve(before: GameState, table: Table, card?: Card): Table {
   const actor = game.turn;
   const anchor = current(table).anchor;
   const bonusSource = card && [
-    "wind", "chain", "arc", "corner", "swap", "fall", "flank", "axis", "cut", "exchange", "center", "follow", "skip",
+    "wind", "chain", "arc", "corner", "swap", "fall", "flank", "axis", "cut", "exchange", "center", "follow", "skip", "rim", "aid",
   ].includes(card) ? card : null;
   const bonus = Number(bonusSource !== null) + (table.bonus ? extraDamage(cells.length) : 0);
   const scores = { ...game.scores, [actor]: game.scores[actor] + bonus };
@@ -138,14 +145,10 @@ export function outcomes(table: Table) {
 
 function rotate(table: Table): Kit {
   const active = current(table);
-  if (table.unlock === "split" && table.round === 3) {
-    const pile = [...active.pile.slice(2), ...active.pile.slice(0, 2)];
-    if (Math.ceil(table.turnNumber / 2) % SLOTS === 0) {
-      const first = pile[1];
-      for (let i = 1; i < pile.length - 2; i += 2) pile[i] = pile[i + 2];
-      pile[pile.length - 1] = first;
-    }
-    return { ...active, pile, chilled: false };
+  if (active.draw) {
+    const { seed, choice } = active.draw;
+    const turn = Math.ceil(table.turnNumber / 2);
+    return { ...active, draw: draw(active.pile, seed, turn, choice), chilled: false };
   }
   const drawn = active.loan ? 1 : 2;
   const pile = active.pile.slice(drawn);

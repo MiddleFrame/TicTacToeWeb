@@ -9,7 +9,6 @@ import { legalMoves } from "./targets";
 import { useHand } from "./use-hand";
 import { useRound } from "./use-round";
 import { lessonRange, nextClue, puzzles, solved } from "./puzzles";
-import { ROUNDS } from "./builds";
 import type { Strategy } from "./bot";
 
 const directions: Record<Card, string> = {
@@ -34,7 +33,7 @@ const directions: Record<Card, string> = {
   ring: "Сдвиньте X на клетку по прямой.",
   chord: "Сдвиньте X на клетку по диагонали.",
   brand: "Подожгите O без опоры. У соперника будет ход на спасение.",
-  ember: "Поставьте X рядом с O, чтобы усилить «Фигуру».",
+  ember: "Поставьте X рядом с O, чтобы усилить обычный ход.",
   flash: "Заберите горящий O или O рядом хотя бы с двумя X по сторонам.",
   slide: "Выберите X или свой лёд. На старте останется льдина.",
   fall: "Выберите, где остановится летящий сверху X.",
@@ -71,6 +70,8 @@ const directions: Record<Card, string> = {
   axis: "Отразите свой X через центр на свободную клетку.",
   cut: "Передвиньте X на клетку по диагонали.",
   center: "Поставьте X в любую клетку внутри поля, кроме края.",
+  rim: "Поставьте X на край поля, кроме углов.",
+  aid: "Поставьте X рядом с другим X по прямой.",
   follow: "Займите клетку у O по прямой.",
   exchange: "Поменяйте X и O местами по диагонали.",
   pivot: "Поменяйте X и O по прямой, если между ними нет преград.",
@@ -125,8 +126,9 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   const suggested = source === null ? clue?.at : source === clue?.at ? clue.to : undefined;
   const targets = hint && suggested !== undefined && suggested >= 0 ? [suggested]
       : moves.flatMap((m) => source === null || dragging ? [m.at] : m.at === source && m.to !== undefined ? [m.to] : []);
-  const cards: Card[] = table.game.turn === 2 ? ["place", ...dealt(mine)]
-    : [...(table.played.includes("place") ? [] : ["place" as const]), ...hand(table)];
+  const cards: Card[] = table.game.turn === 2 ? dealt(mine) : hand(table);
+  if (!split && (table.game.turn === 2 || !table.played.includes("place"))) cards.unshift("place");
+  const usable = new Set(locked ? [] : cards.filter((card) => legalMoves(table, card).length));
   const selecting = !!(picked || hint || notice);
   const optional = !puzzle && after && !locked;
   const free = !waiting && legalMoves(table, "breeze").length > 0;
@@ -148,10 +150,16 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
     tell("");
   }
 
+  function unavailable(card: Card) {
+    if (card === frozen) return "Карта во льду до конца вашего хода.";
+    return card === "fuse" && !mine.hot ? directions.fuse : "Сейчас для этой карты нет цели.";
+  }
+
   function select(card: Card) {
     clear();
     if (picked !== card) {
-      if (card === "fuse" && legalMoves(table, card).length) act(card, -1);
+      if (split && !usable.has(card)) return tell(unavailable(card));
+      if (card === "fuse" && usable.has(card)) act(card, -1);
       else {
         pick(card);
         showHint(hint && card === clue?.card);
@@ -179,6 +187,7 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   }
 
   function tap(at: number) {
+    if (split && !picked && table.played.includes("place")) return tell("X уже поставлен. Выберите карту.");
     act(picked ?? "place", at);
   }
 
@@ -188,7 +197,6 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
     if (done) return "";
     if (waiting) return move ? CARDS[move.card].name : "";
     if (passing) return table.repeated !== null ? "Эхо вернуло фигуру." : "";
-    if (active && active === frozen) return "Карта во льду до конца вашего хода.";
     if (notice) return notice;
     if (source !== null && picked === "spark") return "Поставьте X в соседний свободный угол.";
     if (source !== null && picked === "arc") return "Выберите клетку за O или льдом.";
@@ -197,28 +205,27 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
     if (source !== null) return "Выберите вторую клетку.";
     if (stuck) return "Одним действием уже не успеть. Верните ход.";
     if (hint && puzzle && clue) return after && clue.at >= 0 ? "Сыграйте карту «" + CARDS[clue.card].name + "» на выделенной клетке." : puzzle.tip;
-    if (active && !moves.length) return active === "fuse" && !mine.hot ? directions.fuse : "Сейчас для этой карты нет цели.";
+    if (active && !moves.length) return unavailable(active);
     if (active === "wall" && split && mine.anchor === null) return "Поставьте X рядом со своим. Новый X станет опорой.";
     if (active === "place" && mine.hot) return "Можно занять O или лёд рядом с X.";
     if (active === "corner" && mine.find) return "Займите угол и получите сложную карту на следующий ход.";
     if (active) return directions[active];
     if (puzzle?.expand && after && clue) return "Сыграйте карту «" + CARDS[clue.card].name + "» в правом нижнем углу.";
     if (puzzle) return after && clue ? directions[clue.card] : puzzle.guide;
+    if (after && split) return table.played.includes("place")
+      ? "Можно сыграть ещё карту." : usable.size ? "Выберите карту или поставьте X." : directions.place;
     if (after) return !left && free ? "Можно бесплатно сыграть «Бриз»." : "Можно сыграть ещё карту.";
     if (frozen) return "«" + CARDS[frozen].name + "» во льду до конца хода.";
     if (mine.loan) return "«" + CARDS[mine.loan].name + "» останется у вас до розыгрыша.";
-    if (mine.hot) return "Следующая «Фигура» может заменить O или лёд рядом с X.";
     if (mine.echo && !table.game.board[mine.echo.at] && !table.game.frozen[mine.echo.at]) return "Карта Эха вернёт X на свободный след.";
     if (allowance(table) < turnLimit(table)) return "Иней уменьшил лимит на одну карту.";
-    if (split && table.turnNumber <= 2) {
-      if (table.round === 3) return "Оба уровня в руке. Порядок карт выбираете вы.";
-      const group = ROUNDS[mine.deck][table.round - 1];
-      const name = mine.pile.some((card) => group.cards.includes(card)) ? group.name : DECKS.basic.name;
-      return name + " · Только карты " + (table.round === 1 ? "I" : "II") + " уровня.";
+    if (split) {
+      if (!usable.size) return "У карт нет цели. Поставьте X на свободную клетку.";
+      if (table.turnNumber <= 2) return "Нажмите на поле для X или выберите карту.";
     }
     if (table.turnNumber <= 2 && allowance(table) > 1) return "В этот ход можно сыграть до " + left + " карт.";
     if (table.turnNumber <= 2) {
-      const alternative = available.some((card) => card !== "place" && legalMoves(table, card).length);
+      const alternative = cards.some((card) => card !== "place" && usable.has(card));
       return alternative ? "Поставьте X или сыграйте карту." : directions.place;
     }
     return "";
@@ -265,10 +272,11 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
               onClick={() => { clear(); showHint(!hint); }}>{hint ? "Скрыть подсказку" : "Подсказка"}</button>
             : optional ? <button className="unity-end-turn" onClick={end}>Конец хода</button>
               : <span className="lab-action">{done || passing ? "" : waiting ? "Ход бота"
-                : left === 0 ? "" : left === 1 ? "Одна карта" : "До " + left + " карт"}</span>}
+                : left === 0 ? "" : split ? left + (left === 1 ? " действие" : " действия")
+                  : left === 1 ? "Одна карта" : "До " + left + " карт"}</span>}
         </section>
-        <Hand deck={split ? mine.deck : undefined} cards={cards} hot={mine.hot} input={input} picked={active} describe={describe} frozen={frozen}
-          allowed={(card) => !locked && legalMoves(table, card).length > 0} locked={locked} />
+        <Hand key={mine.draw?.choice} deck={split ? mine.deck : undefined} cards={cards} hot={mine.hot} input={input} picked={active} describe={describe} frozen={frozen}
+          allowed={(card) => usable.has(card)} locked={locked} />
         {!puzzle && <div className="unity-turn-banner" key={table.turnNumber}>
           <span>Ход</span><Figure player={table.game.turn} />
         </div>}

@@ -11,13 +11,13 @@ export type Options = Omit<Setup, "buildX" | "buildO"> & {
 };
 
 const alternatives: Record<Deck, Build> = {
-  fire: [["brand", "wisp", "center"], ["ember", "flash", "fuse"]],
-  ice: [["sleet", "hail", "corner"], ["slide", "ram", "fall"]],
-  storm: [["bolt", "skip", "center"], ["bridge", "short", "exchange"]],
-  air: [["sail", "draft", "step"], ["wind", "gale", "swap"]],
-  stone: [["wall", "pillar", "step"], ["slab", "brace", "swap"]],
-  basic: [["flank", "cut", "center"], ["swap", "exchange", "pivot"]],
-  echo: [["ring", "note", "step"], ["mirror", "axis", "swap"]],
+  fire: [["brand", "wisp", "center", "cut", "rim"], ["ember", "flash", "fuse", "swap", "exchange"]],
+  ice: [["sleet", "hail", "corner", "step", "rim"], ["slide", "ram", "fall", "pivot", "follow"]],
+  storm: [["bolt", "skip", "center", "cut", "rim"], ["bridge", "short", "exchange", "follow", "pivot"]],
+  air: [["sail", "draft", "step", "cut", "center"], ["wind", "gale", "swap", "exchange", "pivot"]],
+  stone: [["wall", "pillar", "step", "anchor", "rim"], ["slab", "brace", "swap", "pivot", "exchange"]],
+  basic: [["flank", "cut", "center", "corner", "step"], ["swap", "exchange", "pivot", "leap", "follow"]],
+  echo: [["ring", "note", "step", "flank", "rim"], ["mirror", "axis", "swap", "leap", "aid"]],
 };
 
 export function presetsFor(options: Options, side: Seat): Presets {

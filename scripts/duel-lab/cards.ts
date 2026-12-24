@@ -1,6 +1,7 @@
 import { starter, validateBuild, type Build } from "./builds.ts";
 import type { GameState, Player } from "../../app/game/engine.ts";
 import type { Growth } from "./expansion.ts";
+import { draw, shuffle, type Draw } from "./draw.ts";
 
 export const CARDS = {
   place: { name: "Фигура", rank: 1, text: "Поставьте свою фигуру на свободную клетку." },
@@ -60,6 +61,8 @@ export const CARDS = {
   copy: { name: "Блик", rank: 2, text: "Выберите чужую фигуру и отразите её через центр поля. Появится ваш знак, даже поверх чужого. Лёд и опора защищены." },
   axis: { name: "Ось", rank: 2, text: "Выберите свою фигуру. Добавьте её копию на свободную клетку напротив через центр поля. За сбор ещё один урон." },
   cut: { name: "Косая", rank: 1, text: "Сдвиньте свою фигуру на одну клетку по диагонали. За сбор ещё один урон." },
+  rim: { name: "Край", rank: 1, text: "Поставьте фигуру на свободный край поля, кроме углов. За сбор ещё один урон." },
+  aid: { name: "Подмога", rank: 2, text: "Поставьте фигуру рядом со своей по прямой. За сбор ещё один урон." },
   center: { name: "Центр", rank: 1, text: "Займите свободную клетку вдали от края поля. За сбор ещё один урон." },
   follow: { name: "Прижим", rank: 2, text: "Поставьте фигуру рядом с чужой по прямой. За сбор ещё один урон." },
   exchange: { name: "Смена", rank: 2, text: "Поменяйте местами соседние по диагонали свою и чужую фигуры. За сбор ещё один урон." },
@@ -80,6 +83,8 @@ export function description(card: Card, split: boolean, chill: Table["chill"] = 
   }
   if (card === "copy" || card === "axis") return text + " Свободный след вернёт фигуру.";
   if (!split) return text;
+  if (card === "fuse") return "Следующим нажатием на поле без карты можно заменить чужой знак или лёд рядом со своим по прямой. Другая карта погасит запал.";
+  if (card === "ember") return "Поставьте X рядом с O по прямой. При следующей постановке X без карты можно занять O или лёд рядом с X по прямой. Другая карта погасит огонь.";
   if (card === "wall") return "Поставьте фигуру рядом с опорой. Без опоры подойдёт любой свой знак. Новая фигура станет опорой.";
   if (card === "anchor") return "Укрепите свой знак или займите угол без своих соседей по стороне. Единственная опора гасит огонь, защищает от льда, сдвига и подмены. Переживёт один сбор.";
   return text;
@@ -105,6 +110,7 @@ export type Move = { card: Card; at: number; to?: number };
 export type Kit = {
   deck: Deck;
   pile: Trick[];
+  draw: Draw | null;
   hot: boolean;
   anchor: number | null;
   echo: { at: number; left: number } | null;
@@ -137,33 +143,21 @@ export function other(side: Player): Player {
   return side === 1 ? 2 : 1;
 }
 
-function shuffle(cards: Trick[], k: number) {
-  for (let i = 0; i < cards.length - 1; i++) {
-    const n = cards.length - i;
-    const j = i + k % n;
-    [cards[i], cards[j]] = [cards[j], cards[i]];
-    k = Math.floor(k / n);
-  }
-  return cards;
-}
-
-function roundPile(deck: Deck, round: number, offset: number, build = starter(deck)): Trick[] {
+function roundPile(deck: Deck, round: number, build = starter(deck)): Trick[] {
   validateBuild(deck, build);
-  const a = shuffle([...build[0]], offset);
-  const b = shuffle([...build[1]], Math.floor(offset / 6));
-  if (round < 3) return round === 1 ? a : b;
-  return a.flatMap((card, i) => offset < 36 ? [card, b[i]] : [b[i], card]);
+  return round === 3 ? build.flat() : [...build[round - 1]];
 }
 
 type Deal = { round: number; offset?: number; unlock: Unlock; find?: boolean; build?: Build };
 
 export function kit(deck: Deck, { round, offset = 0, unlock, find = true, build }: Deal): Kit {
   const rank = unlock !== "split" && round >= unlock ? 2 : 1;
-  const pile = unlock === "split" ? roundPile(deck, round, offset, build)
+  const pile = unlock === "split" ? roundPile(deck, round, build)
     : shuffle([...DECKS[deck].cards.filter((card) => CARDS[card].rank <= rank), "step", "reply"], Math.floor(offset / 2));
   const gift = unlock !== "split" && find && deck === "basic" && round === 1 && rank === 1;
   return {
-    deck, pile, hot: false, anchor: null, echo: null, chilled: false, loan: null,
+    deck, pile, draw: unlock === "split" ? draw(pile, offset) : null,
+    hot: false, anchor: null, echo: null, chilled: false, loan: null,
     find: gift ? offset % 2 ? "leap" : "swap" : null,
   };
 }
@@ -173,6 +167,7 @@ export function current(table: Table) {
 }
 
 export function dealt(kit: Kit): Trick[] {
+  if (kit.draw) return [...kit.draw.cards];
   return kit.loan ? [kit.loan, kit.pile[0]] : kit.pile.slice(0, 2);
 }
 

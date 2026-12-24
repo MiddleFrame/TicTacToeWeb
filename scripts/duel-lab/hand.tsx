@@ -18,7 +18,7 @@ export function Hand({ deck, cards, picked, hot, input, allowed, locked, frozen,
   const center = (cards.length - 1) / 2;
   const { drag, inspect } = input;
   return <section className="unity-hand-zone" aria-label="Карты в руке">
-    <div className="unity-hand-cards">
+    <div className={deck ? "unity-hand-cards lab-draw" : "unity-hand-cards"}>
       {cards.map((card, i) => {
         const primed = card === "place" && hot;
         const chosen = picked === card;
@@ -30,15 +30,15 @@ export function Hand({ deck, cards, picked, hot, input, allowed, locked, frozen,
         } as CSSProperties}>
           <button {...input.bind(card)} aria-label={CARDS[card].name} aria-describedby={"note-" + card}
             disabled={locked} aria-pressed={chosen} className={classes.filter(Boolean).join(" ")}>
-            {deck && card !== "place" && <span className="lab-tier">{tier(card)}</span>}
+            {deck && <span className="lab-tier">{tier(card)}</span>}
             <Face card={card} hot={primed} />
           </button>
-          <span hidden id={"note-" + card}>{deck && card !== "place" && "Уровень " + tier(card) + ". "}{describe(card)}</span>
+          <span hidden id={"note-" + card}>{deck && "Уровень " + tier(card) + ". "}{describe(card)}</span>
         </div>;
       })}
     </div>
     {inspect && <div className="lab-reading" role="status">
-      <Sample card={inspect} hot={hot} /><strong>{CARDS[inspect].name}</strong><p>{describe(inspect)}</p><small>{deck ? inspect === "place" ? "Всегда в руке" : "Уровень " + tier(inspect)
+      <Sample card={inspect} hot={hot} /><strong>{CARDS[inspect].name}</strong><p>{describe(inspect)}</p><small>{deck ? "Уровень " + tier(inspect)
         : CARDS[inspect].rank === 1 ? "Простая" : "Сложная"}</small>
     </div>}
     {drag && <div className={"lab-carried" + (drag.overField ? " over" : "")}

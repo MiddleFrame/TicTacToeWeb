@@ -165,16 +165,18 @@
   content: ""; position: absolute; background: var(--ink); width: 2%; height: 72%; top: 14%; left: 49%; opacity: .21;
 }
 :is(.sample-copy,.sample-axis) .lab-formation::before { rotate: 45deg; height: 90%; top: 5%; }
-:is(.sample-slab,.sample-block,.sample-brace,.sample-lintel,.sample-center) .lab-formation {
+:is(.sample-slab,.sample-block,.sample-brace,.sample-lintel,.sample-center,.sample-rim) .lab-formation {
   border: 1px solid #25272942; border-radius: 6%; padding: 4%; width: 82%;
   background: linear-gradient(90deg,transparent 49%,#25272924 49% 51%,transparent 51%),
     linear-gradient(transparent 49%,#25272924 49% 51%,transparent 51%);
 }
-.sample-center .lab-formation {
+:is(.sample-center,.sample-rim) .lab-formation {
   background-size: 67% 67%;
   background-position: left top;
 }
-.sample-center .lab-formation .figure { scale: 1.24; }
+:is(.sample-center,.sample-rim) .lab-formation .figure { scale: 1.24; }
+.sample-aid .lab-formation > span:last-child { outline: 1px dashed #25272960; outline-offset: -1px; border-radius: 12%; }
+.sample-aid .lab-formation > span:last-child > .figure { width: 68%; }
 .sample-flank .lab-formation { border-top: 2px solid; border-right: 2px solid; padding: 4%; width: 80%; }
 :is(.sample-slide,.sample-ram,.sample-drift,.sample-cut,.sample-wisp,.sample-pivot,.sample-skip,.sample-crossing,.sample-pillar) .lab-formation > span:first-child > .figure,
 .sample-pillar .lab-formation > span:nth-child(3) > .figure,

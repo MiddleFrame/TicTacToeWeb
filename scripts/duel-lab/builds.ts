@@ -3,7 +3,7 @@ import type { Card, Deck, Trick } from "./cards.ts";
 type Group = { name: string; cards: readonly Trick[] };
 export type Tier = 1 | 2;
 export type Build = readonly [readonly Trick[], readonly Trick[]];
-export const SLOTS = 3;
+export const SLOTS = 5;
 
 export const ROUNDS: Record<Deck, readonly [Group, Group]> = {
   fire: [
@@ -27,8 +27,8 @@ export const ROUNDS: Record<Deck, readonly [Group, Group]> = {
     { name: "Квадраты", cards: ["slab", "block", "lintel", "brace"] },
   ],
   basic: [
-    { name: "Постановка", cards: ["corner", "flank", "step", "cut", "center"] },
-    { name: "Ответ", cards: ["swap", "leap", "follow", "exchange", "pivot"] },
+    { name: "Постановка", cards: ["corner", "flank", "step", "cut", "center", "rim"] },
+    { name: "Ответ", cards: ["swap", "leap", "follow", "exchange", "pivot", "aid"] },
   ],
   echo: [
     { name: "Повтор", cards: ["trace", "ring", "chord", "note"] },
@@ -46,9 +46,23 @@ export function groupOf(deck: Deck, card: Card) {
   return pool(deck, 1).includes(card) ? 1 : pool(deck, 2).includes(card) ? 2 : null;
 }
 
+const starters: Record<Deck, Build> = {
+  fire: [["spark", "brand", "bonfire", "corner", "step"], ["ember", "flash", "burnout", "leap", "follow"]],
+  ice: [["frost", "thaw", "sleet", "center", "flank"], ["slide", "fall", "drift", "aid", "exchange"]],
+  storm: [["arc", "bolt", "surge", "step", "corner"], ["chain", "bridge", "leap", "socket", "aid"]],
+  air: [["crossing", "sail", "span", "flank", "rim"], ["wind", "push", "pull", "follow", "leap"]],
+  stone: [["anchor", "wall", "truss", "corner", "center"], ["slab", "block", "lintel", "leap", "aid"]],
+  basic: [["corner", "flank", "step", "center", "rim"], ["swap", "leap", "follow", "exchange", "aid"]],
+  echo: [["trace", "ring", "chord", "cut", "center"], ["mirror", "twins", "copy", "exchange", "follow"]],
+};
+
 export function starter(deck: Deck): Build {
-  const [a, b] = ROUNDS[deck];
-  return [a.cards.slice(0, SLOTS), deck === "storm" ? ["chain", "bridge", "leap"] : b.cards.slice(0, SLOTS)];
+  const [first, second] = starters[deck];
+  return [[...first], [...second]];
+}
+
+export function sameBuild(a: Build, b: Build) {
+  return a.every((row, i) => row.length === b[i]?.length && row.every((card, j) => card === b[i][j]));
 }
 
 export function validateBuild(deck: Deck, build: Build) {

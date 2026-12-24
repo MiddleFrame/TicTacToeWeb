@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { deckList } from "./cards.ts";
-import { starter, validateBuild } from "./builds.ts";
+import { sameBuild, validateBuild } from "./builds.ts";
 
 function checkSeat(seat, count) {
   const { outcomes, wins, losses, draws, timeouts, rounds, paths } = seat;
@@ -150,9 +150,9 @@ export function report(rows, decks = deckList) {
     if (seen.has(key) || !decks.includes(a) || !decks.includes(b)) throw new Error("Duplicate or unknown deck");
     seen.add(key);
     if (row.unlock === "split") {
-      for (const [deck, build = starter(deck)] of [[a, row.buildX], [b, row.buildO]]) {
+      for (const [deck, build] of [[a, row.buildX], [b, row.buildO]]) {
         validateBuild(deck, build);
-        if (builds[deck] && JSON.stringify(builds[deck]) !== JSON.stringify(build)) {
+        if (builds[deck] && !sameBuild(builds[deck], build)) {
           throw new Error("Use identical builds for the same deck throughout the report");
         }
         builds[deck] = build;

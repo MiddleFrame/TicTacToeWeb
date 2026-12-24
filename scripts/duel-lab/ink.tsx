@@ -47,6 +47,8 @@ const layouts = {
   flank: ["", ".X", ".."],
   cut: ["", "X.", ".X"],
   center: ["", "...", ".X.", "..."],
+  rim: ["", ".X.", "...", "..."],
+  aid: ["", "XX"],
   follow: ["", "XO"],
   exchange: ["", ".O", "X."],
   pivot: ["", "X.O"],

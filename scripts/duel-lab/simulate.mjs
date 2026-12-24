@@ -1,6 +1,7 @@
 import { duel, finishTurn, play } from "./battle.ts";
 import { seededDecision } from "./bot.ts";
 import { allowance } from "./cards.ts";
+import { starter as defaultBuild } from "./builds.ts";
 import { survey } from "./survey.mjs";
 
 function simulateRound(config, previous, details) {
@@ -128,5 +129,9 @@ export function pairedSeries(config, startSeed, count, detailed) {
     }
     seats.push(sum);
   }
-  return { ...config, startSeed, count, seats };
+  const builds = config.unlock === "split" ? {
+    buildX: config.buildX ?? defaultBuild(config.a),
+    buildO: config.buildO ?? defaultBuild(config.b),
+  } : {};
+  return { ...config, ...builds, startSeed, count, seats };
 }

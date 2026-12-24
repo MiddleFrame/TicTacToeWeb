@@ -64,10 +64,11 @@ export function DeckEditor({ deck, chill, initial, save }: Props) {
       <div>{([1, 2] as const).map((n) => <button key={n} aria-pressed={n === tier}
         onClick={() => switchPage(draft, n)}>{n === 1 ? "I" : "II"} · {ROUNDS[deck][n - 1].name}</button>)}</div>
     </div>
+    <small>В начале хода игра сдаёт 3 случайные карты.</small>
     <div key={index + "-" + tier} className="lab-page">
       <div className="lab-label">В колоде · {picked.length} / {SLOTS}</div>
       {row(picked, true)}
-      <div className="lab-label">На замену</div>
+      <div className="lab-label">Взять на замену</div>
       {row(other, false)}
     </div>
     <div className="lab-card-text" aria-live="polite">

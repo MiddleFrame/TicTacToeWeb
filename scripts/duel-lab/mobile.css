@@ -21,7 +21,7 @@
 .lab-manual p + p { margin-top: 12px; }
 .lab-choices { text-align: center; display: grid; gap: 6px; font-size: 14px; }
 .lab-choices > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(28%,1fr)); gap: 4px; }
-.lab-choices[aria-label="Карт за ход по раундам"] > div { grid-template-columns: repeat(2, 1fr); }
+.lab-choices[aria-label$="за ход по раундам"] > div { grid-template-columns: repeat(2, 1fr); }
 .lab-growth-lesson { grid-column: 1 / -1; }
 .lab-choices button {
   background: var(--paper);

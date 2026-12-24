@@ -3,7 +3,7 @@ import test from "node:test";
 import { duel, finishTurn, outcomes, play } from "../../scripts/duel-lab/battle.ts";
 import { seededDecision } from "../../scripts/duel-lab/bot.ts";
 import { groupOf, pool, replaceCard, ROUNDS, starter, validateBuild } from "../../scripts/duel-lab/builds.ts";
-import { allowance, CARDS, current, dealt, deckList, hand, remaining } from "../../scripts/duel-lab/cards.ts";
+import { allowance, CARDS, current, dealt, deckList, hand, lockedCard, remaining } from "../../scripts/duel-lab/cards.ts";
 import { matchSetup, presetsFor, withPresets } from "../../scripts/duel-lab/presets.ts";
 import { firstCombo, nextClue, puzzles, solved, startPuzzle } from "../../scripts/duel-lab/puzzles.ts";
 import { report } from "../../scripts/duel-lab/ratings.mjs";
@@ -11,8 +11,9 @@ import { pairedSeries } from "../../scripts/duel-lab/simulate.mjs";
 import { compareOpenings, survey } from "../../scripts/duel-lab/survey.mjs";
 import { legalMoves } from "../../scripts/duel-lab/targets.ts";
 
-function trios(cards) {
-  return cards.flatMap((a, i) => cards.flatMap((b, j) => j > i ? cards.slice(j + 1).map((c) => [a, b, c]) : []));
+function choices(cards, count = 5) {
+  if (!count) return [[]];
+  return cards.flatMap((card, i) => choices(cards.slice(i + 1), count - 1).map((rest) => [card, ...rest]));
 }
 
 function playCard(table, card, at, to) {
@@ -28,19 +29,45 @@ function position(deck, first, rows, second) {
   for (const card of [second, first]) {
     if (!card) continue;
     const i = groupOf(deck, card) - 1;
-    buildX[i] = [card, ...buildX[i].filter((c) => c !== card)].slice(0, 3);
+    buildX[i] = [card, ...buildX[i].filter((c) => c !== card)].slice(0, 5);
   }
   const t = duel({ x: deck, o: "basic", unlock: "split", buildX, size: rows.length });
   t.game.board = [...rows.join("")].map((s) => s === "X" ? 1 : s === "O" ? 2 : null);
   return t;
 }
 
-test("both tiers require three different cards from the chosen element or the base collection", () => {
+test("every turn deals three different selected cards, keeps a basic move and refreshes the hand only between turns", () => {
+  for (const size of [3, 4, 5]) {
+    const setup = { x: "fire", o: "ice", size, unlock: "split", deal: { seed: "repeat" } };
+    let t = duel(setup);
+    const previous = {};
+    for (let n = 0; n < 8; n++) {
+      const side = t.game.turn;
+      const cards = hand(t);
+      assert.equal(cards.length, 3);
+      assert.equal(new Set(cards).size, 3);
+      assert.ok(cards.every((card) => card !== "place" && current(t).pile.includes(card)));
+      assert.notDeepEqual([...cards].sort(), previous[side]);
+      previous[side] = [...cards].sort();
+      const mark = legalMoves(t, "place")[0];
+      const next = play(t, mark);
+      assert.notEqual(next, t);
+      assert.deepEqual(hand(next), cards);
+      assert.deepEqual(legalMoves(next, "place"), []);
+      assert.equal(remaining(next), size === 5 ? 1 : 0);
+      assert.deepEqual(finishTurn(next), finishTurn(play(t, mark)));
+      t = finishTurn(next);
+    }
+    assert.deepEqual(hand(duel(setup)), hand(duel({ ...setup, deal: { seed: "repeat" } })));
+  }
+});
+
+test("both tiers require five different cards from the chosen element or the base collection", () => {
   const catalog = new Set();
   for (const x of deckList) {
     for (const tier of [1, 2]) {
       const row = ROUNDS[x][tier - 1].cards;
-      assert.ok(row.length > 3);
+      assert.ok(pool(x, tier).length > 5);
       for (const card of row) {
         assert.ok(CARDS[card]?.text && !catalog.has(card));
         catalog.add(card);
@@ -50,10 +77,10 @@ test("both tiers require three different cards from the chosen element or the ba
   }
   const [a, b] = starter("fire");
   const invalid = [
-    null, [], [a], [a, b, a], [a.slice(1), [...b, "swap"]], [[...a, "step"], b.slice(1)],
-    [[a[0], a[0], a[2]], b], [a, [b[0], b[1], b[0]]], [[a[0], a[1], b[0]], b],
-    [a, [b[0], "thaw", b[2]]], [a, [b[0], "block", b[2]]], [[a[0], "place", a[2]], b],
-    [[a[0], "breeze", a[2]], b], [a, Array(3)],
+    null, [], [a], [a, b, a], [a.slice(1), [...b, "swap"]], [[...a, "rim"], b.slice(1)],
+    [[a[1], ...a.slice(1)], b], [a, [b[1], ...b.slice(1)]], [[b[0], ...a.slice(1)], b],
+    [a, ["thaw", ...b.slice(1)]], [a, ["block", ...b.slice(1)]], [["place", ...a.slice(1)], b],
+    [["breeze", ...a.slice(1)], b], [a, Array(5)], [a.slice(0, 3), b.slice(0, 3)],
   ];
   for (const build of invalid) {
     assert.throws(() => validateBuild("fire", build));
@@ -61,27 +88,30 @@ test("both tiers require three different cards from the chosen element or the ba
   }
 });
 
-test("every possible build supplies only the chosen cards in each round", () => {
+test("every five-card selection in either tier can be played with only its chosen cards", () => {
   let total = 0;
   for (const x of deckList) {
-    const first = trios(pool(x, 1));
-    const second = trios(pool(x, 2));
-    for (const a of first) for (const b of second) {
+    const first = choices(pool(x, 1));
+    const second = choices(pool(x, 2)).reverse();
+    assert.equal(first.length, second.length);
+    for (const [i, a] of first.entries()) {
+      const b = second[i];
       const buildX = [a, b];
-      total++;
+      total += 2;
       for (const size of [3, 4, 5]) {
-        const t = duel({ x, o: "ice", size, unlock: "split", offsetX: total % 72, buildX });
+        const t = duel({ x, o: "ice", size, unlock: "split", offsetX: i, buildX });
         const expected = size === 3 ? a : size === 4 ? b : [...a, ...b];
         const mine = current(t);
         assert.deepEqual([...mine.pile].sort(), [...expected].sort());
         assert.equal(allowance(t), size === 5 ? 2 : 1);
         assert.equal(mine.find, null);
-        assert.equal(hand(t).length, 2);
-        if (size === 5) assert.equal(hand(t).filter((c) => a.includes(c)).length, 1);
+        assert.equal(hand(t).length, 3);
+        assert.ok(hand(t).every((c) => expected.includes(c)));
+        if (size === 5) assert.ok(buildX.every((row) => hand(t).some((c) => row.includes(c))));
       }
     }
   }
-  assert.ok(total > 42000);
+  assert.equal(total, 3036);
 });
 
 test("the player and bot can keep separate variants of the same element across tier and deck changes", () => {
@@ -99,12 +129,12 @@ test("the player and bot can keep separate variants of the same element across t
   assert.deepEqual(presetsFor(saved, "o").choices, before);
   assert.deepEqual(presetsFor(saved, "x").choices[0], before[0]);
   const setup = matchSetup(saved);
-  assert.deepEqual(setup.buildX, [["wall", "pillar", "corner"], ["slab", "brace", "block"]]);
+  assert.deepEqual(setup.buildX, [["wall", "pillar", "corner", "anchor", "rim"], ["slab", "brace", "block", "pivot", "exchange"]]);
   assert.deepEqual(setup.buildO, starter("stone"));
   assert.equal(matchSetup({ ...saved, unlock: 2 }).buildX, undefined);
   const t = duel({ ...setup, size: 5 });
-  assert.deepEqual(hand(t), ["wall", "slab"]);
-  assert.deepEqual(dealt(t.kits[2]), ["anchor", "slab"]);
+  assert.deepEqual(hand(t), ["wall", "pillar", "slab"]);
+  assert.deepEqual(dealt(t.kits[2]), ["anchor", "wall", "slab"]);
   assert.equal(play(t, { card: "anchor", at: 0 }), t);
   assert.equal(play(t, { card: "step", at: 0, to: 1 }), t);
 });
@@ -115,20 +145,20 @@ test("each suggested build offers a playable second-tier opening in most deals w
     for (const i of [0, 1]) assert.notDeepEqual([...choices[0][i]].sort(), [...choices[1][i]].sort());
     for (const buildX of choices) {
       let ready = 0;
-      for (let n = 0; n < 6; n++) {
-        const table = duel({ x, o: x, buildX, unlock: "split", size: 4, offsetX: n * 6 });
+      for (let n = 0; n < 10; n++) {
+        const table = duel({ x, o: x, buildX, unlock: "split", size: 4, offsetX: n });
         const moves = outcomes(table);
         if (moves.some(({ move }) => move.card !== "place")) ready++;
         assert.ok(moves.every(({ next }) => next.game.scores[1] === 0));
       }
-      assert.ok(ready > 3, x + " has a special move in " + ready + " out of 6 openings");
+      assert.ok(ready > 5, x + " has a special move in " + ready + " out of 10 openings");
     }
   }
 });
 
 test("one second-tier swap changes how stone answers an intercepted square in the same round", () => {
   function intercepted(buildX) {
-    const start = duel({ x: "stone", o: "echo", size: 4, unlock: "split", buildX });
+    const start = duel({ x: "stone", o: "echo", size: 4, unlock: "split", offsetX: 2, buildX });
     const answer = finishTurn(playCard(start, "slab", 2, 7));
     return finishTurn(playCard(answer, "place", 6));
   }
@@ -152,25 +182,120 @@ test("one second-tier swap changes how stone answers an intercepted square in th
   assert.equal(swap.game.board[2], 2);
 });
 
-test("the decider deals all nine pairs without replacement, on either seat, even when skipping the second action", () => {
-  for (const first of [1, 2]) for (let offsetX = 0; offsetX < 72; offsetX++) {
-    let t = duel({ x: "ice", o: "ice", size: 5, first, unlock: "split", offsetX, offsetO: offsetX });
-    const [a, b] = starter("ice");
+test("all possible ordered hands can open for either side, with both tiers represented in the decider", () => {
+  const [a, b] = starter("ice");
+  for (const size of [3, 4, 5]) for (const first of [1, 2]) {
+    const patterns = size === 5 ? 100 : 10;
     const seen = new Set();
-    for (let pair = 0; pair < 9; pair++) {
-      const draw = hand(t);
+    const ordered = new Set();
+    for (let offset = 0; offset < patterns * 6; offset++) {
+      const t = duel({ x: "ice", o: "ice", size, first, unlock: "split", offsetX: offset, offsetO: offset });
+      const cards = hand(t);
       assert.equal(t.game.turn, first);
-      assert.equal(draw.filter((c) => a.includes(c)).length, 1);
-      assert.equal(draw.filter((c) => b.includes(c)).length, 1);
-      seen.add(draw.sort().join("/"));
-      for (let i = 0; i < 2; i++) {
-        assert.deepEqual(hand(t).sort(), draw);
-        const mark = legalMoves(t, "place")[0];
-        t = finishTurn(play(t, mark));
-      }
+      assert.deepEqual(cards, dealt(t.kits[3 - first]));
+      assert.equal(new Set(cards).size, 3);
+      if (size !== 4) assert.ok(cards.some((c) => a.includes(c)));
+      if (size !== 3) assert.ok(cards.some((c) => b.includes(c)));
+      ordered.add(cards.join("/"));
+      seen.add(cards.sort().join("/"));
     }
-    assert.equal(seen.size, 9);
+    assert.equal(ordered.size, patterns * 6);
+    assert.equal(seen.size, patterns);
   }
+});
+
+test("matching hands can diverge next turn, while a seeded mirror follows identical personal turns", () => {
+  const byFirstHand = new Map();
+  for (let seed = 0; seed < 180; seed++) {
+    const setup = { x: "basic", o: "basic", unlock: "split", deal: { seed } };
+    let t = duel(setup);
+    const start = hand(t).join("/");
+    const first = playCard(t, "place", 0);
+    t = finishTurn(first);
+    assert.deepEqual(hand(t), hand(duel(setup)));
+    const second = finishTurn(playCard(t, "place", 1));
+    const next = hand(second);
+    assert.deepEqual(next, dealt(second.kits[2]));
+    assert.deepEqual(dealt(finishTurn(first).kits[1]), next);
+    if (!byFirstHand.has(start)) byFirstHand.set(start, new Set());
+    byFirstHand.get(start).add(next.sort().join("/"));
+  }
+  assert.ok(byFirstHand.size > 40);
+  assert.ok([...byFirstHand.values()].some((sets) => sets.size >= 3));
+});
+
+test("only identical builds share their default deals, including implicit and explicit starters", () => {
+  const options = { x: "stone", o: "stone", strategy: "defend", unlock: "split" };
+  const presets = presetsFor(options, "o");
+  const distinct = matchSetup(withPresets(options, "o", { ...presets, index: 1 }));
+  const slots = (t, side) => dealt(t.kits[side]).map((card) => t.kits[side].pile.indexOf(card));
+  for (const size of [3, 4, 5]) {
+    let different = 0;
+    for (let seed = 0; seed < 24; seed++) {
+      const both = duel({ ...options, size, buildO: starter("stone"), deal: { seed } });
+      assert.deepEqual(dealt(both.kits[1]), dealt(both.kits[2]));
+      const custom = duel({ ...distinct, size, deal: { seed } });
+      const separate = duel({ ...distinct, size, deal: { seed, independent: true } });
+      assert.deepEqual(dealt(custom.kits[1]), dealt(separate.kits[1]));
+      assert.deepEqual(dealt(custom.kits[2]), dealt(separate.kits[2]));
+      if (slots(custom, 1).join() !== slots(custom, 2).join()) different++;
+      const linked = duel({ ...distinct, size, deal: { seed, independent: false } });
+      assert.deepEqual(slots(linked, 1), slots(linked, 2));
+    }
+    assert.ok(different > 18);
+  }
+});
+
+test("independent deal streams follow their builds when the seats switch", () => {
+  const x = "fire";
+  const o = "stone";
+  const samples = new Set();
+  for (let seed = 0; seed < 1000; seed++) {
+    const t = duel({ x, o, size: 5, unlock: "split", deal: { seed } });
+    samples.add(hand(t).sort().join("/"));
+    if (seed >= 8) continue;
+    const swapped = duel({ x: o, o: x, size: 5, first: 2, unlock: "split", deal: { seed, reverse: true } });
+    let original = t;
+    let reversed = swapped;
+    for (let at = 0; at < 8; at++) {
+      assert.deepEqual(hand(original), hand(reversed));
+      assert.equal(current(original).deck, current(reversed).deck);
+      assert.notEqual(current(original).draw.seed, original.kits[3 - original.game.turn].draw.seed);
+      original = finishTurn(playCard(original, "place", at));
+      reversed = finishTurn(playCard(reversed, "place", at));
+    }
+  }
+  assert.equal(samples.size, 100);
+});
+
+test("playing two cards of one level consumes both actions without refilling or allowing a third", () => {
+  const t = duel({ x: "stone", o: "ice", size: 5, unlock: "split" });
+  assert.deepEqual(hand(t), ["anchor", "wall", "slab"]);
+  const first = playCard(t, "anchor", 0);
+  assert.deepEqual(hand(first), ["wall", "slab"]);
+  assert.equal(play(first, { card: "anchor", at: 4 }), first);
+  const next = playCard(first, "wall", 1);
+  assert.deepEqual(hand(next), ["slab"]);
+  assert.equal(remaining(next), 0);
+  assert.deepEqual(legalMoves(next), []);
+  const waiting = finishTurn(first);
+  assert.equal(waiting.game.turn, 2);
+  assert.deepEqual(hand(waiting), dealt(t.kits[2]));
+  assert.deepEqual(waiting.kits[1].draw, finishTurn(next).kits[1].draw);
+});
+
+test("ordinary placement remains possible with three unusable or chilled cards", () => {
+  const t = duel({ x: "ice", o: "stone", unlock: "split" });
+  const reply = finishTurn(playCard(t, "frost", 0));
+  const blocked = hand(reply)[0];
+  assert.equal(lockedCard(reply, 2), blocked);
+  assert.deepEqual(legalMoves(reply, blocked), []);
+  const warm = { ...reply, chill: "off" };
+  assert.ok(legalMoves(warm, blocked).length > 0);
+  assert.ok(legalMoves(reply).every((m) => m.card === "place"));
+  const next = finishTurn(playCard(reply, "place", 4));
+  assert.equal(lockedCard(next, 2), null);
+  assert.equal(dealt(next.kits[2]).length, 3);
 });
 
 test("a growing board never changes tiers or grants an early card, and only the decider allows two", () => {
@@ -202,7 +327,8 @@ test("seven decider lessons work with real builds and reward the order of the tw
     const { deck, solution, health } = puzzles[i];
     decks.add(deck);
     assert.deepEqual(current(table).pile.slice().sort(), starter(deck).flat().sort());
-    assert.deepEqual(hand(table).sort(), solution.map((m) => m.card).sort());
+    assert.equal(hand(table).length, 3);
+    assert.ok(solution.every((m) => hand(table).includes(m.card)));
     assert.equal(table.round, 3);
     const before = play(table, nextClue(i, table));
     const after = play(before, nextClue(i, before));
@@ -377,6 +503,8 @@ test("base cards in an elemental build grant the same damage and never acquire e
     ["flank", [".XX", "X..", "..."], 3, 0],
     ["cut", [".XX", ".X.", "..."], 4, 0],
     ["center", [".X.", "...", ".X."], 4],
+    ["rim", ["X.X", "...", "..."], 1],
+    ["aid", [".XX.", "....", "....", "...."], 0],
     ["follow", [".XX.", "O...", "....", "...."], 0],
     ["exchange", ["OXX.", ".X..", "....", "...."], 5, 0],
   ]) {
@@ -388,10 +516,17 @@ test("base cards in an elemental build grant the same damage and never acquire e
   }
 });
 
+test("edge placement excludes corners and support requires a friendly neighbour by a side", () => {
+  const edge = position("basic", "rim", ["...", "...", "..."]);
+  assert.deepEqual(legalMoves(edge, "rim").map((m) => m.at), [1, 3, 5, 7]);
+  const aid = position("basic", "aid", ["X...", ".O..", "....", "...."]);
+  assert.deepEqual(legalMoves(aid, "aid").map((m) => m.at), [1, 4]);
+});
+
 test("the defensive bot finishes a closed opening instead of jumping forever in a tied position", () => {
   for (const [seed, growth] of [[9, "fixed"], [9, "se"]]) {
     const setup = { x: "storm", o: "ice", first: 2, unlock: "split", match: true, growth,
-      buildO: [["thaw", "hail", "step"], ["slide", "ram", "swap"]], deal: { seed } };
+      buildO: [["thaw", "hail", "step", "frost", "corner"], ["slide", "ram", "swap", "fall", "leap"]], deal: { seed } };
     let t = duel(setup);
     while (t.game.phase === "playing" && t.turnNumber <= 160) {
       const choice = seededDecision(t, "defend", seed, t.game.turn === 1);
@@ -427,8 +562,8 @@ test("round II alone can begin with one sign each, on mirrored seats or an empty
 });
 
 test("a real 1–1 match advances the customized roster, clears effects and gives the loser the opening move", () => {
-  const buildX = [["pillar", "truss", "corner"], ["swap", "block", "brace"]];
-  const buildO = [["step", "brand", "spark"], ["ember", "leap", "flash"]];
+  const buildX = [["pillar", "truss", "corner", "cut", "flank"], ["swap", "block", "brace", "follow", "pivot"]];
+  const buildO = [["step", "brand", "spark", "center", "wisp"], ["ember", "leap", "flash", "swap", "exchange"]];
   const setup = { x: "stone", o: "fire", buildX, buildO, unlock: "split", match: true, deal: { seed: "progress" } };
   let t = duel(setup);
   for (const [round, first] of [[1, 1], [2, 2], [3, 1]]) {
@@ -481,6 +616,9 @@ test("mirror statistics follow the opening player and reject unequal fixed hands
   const options = { a: "air", b: "air", match: true, unlock: "split", independent: false,
     strategy: "direct", against: "direct" };
   const reverse = pairedSeries({ ...options, first: 2 }, 0, 3);
+  assert.deepEqual(reverse.buildX, starter("air"));
+  assert.deepEqual(reverse.buildO, starter("air"));
+  assert.throws(() => report([{ ...reverse, buildX: undefined, buildO: undefined }], ["air"]), /two card groups/);
   const [aAsX, aAsO] = reverse.seats;
   const { initiative } = report([reverse], ["air"]);
   assert.notEqual(aAsX.wins, aAsO.wins);
@@ -500,7 +638,7 @@ test("mirror statistics follow the opening player and reject unequal fixed hands
 });
 
 test("a beam can put out fire and retain its new support in the very same collection", () => {
-  let t = duel({ x: "stone", o: "fire", unlock: "split", offsetO: 1 });
+  let t = duel({ x: "stone", o: "fire", unlock: "split", offsetX: 2, offsetO: 2 });
   for (const [card, at] of [["place", 0], ["place", 4], ["place", 1], ["brand", 1]]) {
     t = finishTurn(playCard(t, card, at));
   }

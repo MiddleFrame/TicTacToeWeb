@@ -1,6 +1,6 @@
 import { duel, outcomes } from "./battle.ts";
 import { allowance, CARDS, current, DECKS, deckList, hand, lockedCard, other, secondStarts, turnLimit } from "./cards.ts";
-import { groupOf, pool, ROUNDS, starter } from "./builds.ts";
+import { groupOf, pool, ROUNDS, SLOTS, starter } from "./builds.ts";
 import { legalMoves } from "./targets.ts";
 
 function effect({ game, kits, burning }) {
@@ -21,7 +21,9 @@ export function compareOpenings() {
       const row = pool(x, 2);
       for (const a of row) for (const b of row) for (const c of row) {
         if (a === b || a === c || b === c) continue;
-        const buildX = [starter(x)[0], [a, b, c]];
+        const cards = [a, b, c];
+        const reserve = row.filter((card) => !cards.includes(card)).slice(0, SLOTS - cards.length);
+        const buildX = [starter(x)[0], [...cards, ...reserve]];
         const table = duel({ x, o: x, buildX, size: 4, unlock: "split", secondStart });
         const options = outcomes(table);
         counts.hands++;
