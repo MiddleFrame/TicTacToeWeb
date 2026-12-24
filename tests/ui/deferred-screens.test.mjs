@@ -20,6 +20,7 @@ function fixture(fail = false) {
   const { GameNavigation } = loadFrontendModule("app/components/game/GameNavigation.tsx", {
     react: React, "react/jsx-runtime": jsxRuntime,
     "./DeferredScreen": { DeferredScreen },
+    "./duel/DuelScreen": deferred("DuelScreen"),
     "./PassScreen": deferred("PassScreen"),
     "./DeckScreen": deferred("DeckScreen"),
     "./SettingsScreen": deferred("SettingsScreen"),
@@ -38,13 +39,13 @@ async function render(f, screen) {
   return new Response(stream).text();
 }
 
-test("initial menu imports none of the four deferred screens", async () => {
+test("initial menu imports none of the deferred screens", async () => {
   const f = fixture();
   assert.match(await render(f, "menu"), /menu/);
   assert.deepEqual(f.loaded, []);
 });
 
-for (const [screen, name] of [["passes", "PassScreen"], ["collection", "DeckScreen"], ["settings", "SettingsScreen"], ["store", "StoreScreen"]]) {
+for (const [screen, name] of [["duel", "DuelScreen"], ["passes", "PassScreen"], ["collection", "DeckScreen"], ["settings", "SettingsScreen"], ["store", "StoreScreen"]]) {
   test(`${screen} loads on demand and reuses its loaded component`, async () => {
     const f = fixture();
     assert.match(await render(f, screen), new RegExp(name));

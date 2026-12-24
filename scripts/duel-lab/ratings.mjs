@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { deckList } from "./cards.ts";
-import { sameBuild, validateBuild } from "./builds.ts";
+import { deckList } from "../../app/game/duel/cards.ts";
+import { sameBuild, validateBuild } from "../../app/game/duel/builds.ts";
 
 function checkSeat(seat, count) {
   const { outcomes, wins, losses, draws, timeouts, rounds, paths } = seat;

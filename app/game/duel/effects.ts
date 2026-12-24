@@ -1,4 +1,4 @@
-import { findScoringCells, placeFigure, type GameState } from "../../app/game/engine.ts";
+import { findScoringCells, placeFigure, type GameState } from "../engine.ts";
 import { current, other, type Kit, type Move, type Table } from "./cards.ts";
 import { besideEnemies, group, lane, square } from "./patterns.ts";
 

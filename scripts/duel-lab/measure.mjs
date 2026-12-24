@@ -1,7 +1,7 @@
 import { canPlayCard, createGame, findScoringCells } from "../../app/game/engine.ts";
-import { deckList, secondStarts } from "./cards.ts";
+import { deckList, secondStarts } from "../../app/game/duel/cards.ts";
 import { compareOpenings } from "./survey.mjs";
-import { layouts } from "./expansion.ts";
+import { layouts } from "../../app/game/duel/expansion.ts";
 import { pairedSeries } from "./simulate.mjs";
 
 function opening() {

@@ -1,5 +1,5 @@
-.figure-x { --silhouette: url("../../public/game/figures/cross.png"); }
-.figure-o { --silhouette: url("../../public/game/figures/zero.png"); }
+.figure-x { --silhouette: url("../../../../public/game/figures/cross.png"); }
+.figure-o { --silhouette: url("../../../../public/game/figures/zero.png"); }
 .ink-fire { --paint: linear-gradient(155deg,#211712 16%,#321b12 34%,#9f4d2b 59%,#b86a3c 72%,#52261b); }
 .ink-ice { --paint: linear-gradient(135deg,#668699 18%,#acc5d0 50%,#618396 79%); }
 .ink-stone { --paint: repeating-linear-gradient(160deg,#171717 0 11%,#504d49 12%,#3f3c3a 15%,#151413 20%); }
@@ -166,16 +166,16 @@
 }
 :is(.sample-copy,.sample-axis) .lab-formation::before { rotate: 45deg; height: 90%; top: 5%; }
 :is(.sample-slab,.sample-block,.sample-brace,.sample-lintel,.sample-center,.sample-rim) .lab-formation {
-  border: 1px solid #25272942; border-radius: 6%; padding: 4%; width: 82%;
-  background: linear-gradient(90deg,transparent 49%,#25272924 49% 51%,transparent 51%),
-    linear-gradient(transparent 49%,#25272924 49% 51%,transparent 51%);
+  border: 1px solid var(--grid-border, #25272942); border-radius: 6%; padding: 4%; width: 82%;
+  background: linear-gradient(90deg,transparent 49%,var(--grid-line, #25272924) 49% 51%,transparent 51%),
+    linear-gradient(transparent 49%,var(--grid-line, #25272924) 49% 51%,transparent 51%);
 }
 :is(.sample-center,.sample-rim) .lab-formation {
   background-size: 67% 67%;
   background-position: left top;
 }
 :is(.sample-center,.sample-rim) .lab-formation .figure { scale: 1.24; }
-.sample-aid .lab-formation > span:last-child { outline: 1px dashed #25272960; outline-offset: -1px; border-radius: 12%; }
+.sample-aid .lab-formation > span:last-child { outline: 1px dashed var(--grid-border, #25272960); outline-offset: -1px; border-radius: 12%; }
 .sample-aid .lab-formation > span:last-child > .figure { width: 68%; }
 .sample-flank .lab-formation { border-top: 2px solid; border-right: 2px solid; padding: 4%; width: 80%; }
 :is(.sample-slide,.sample-ram,.sample-drift,.sample-cut,.sample-wisp,.sample-pivot,.sample-skip,.sample-crossing,.sample-pillar) .lab-formation > span:first-child > .figure,

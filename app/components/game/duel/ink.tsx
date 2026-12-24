@@ -1,6 +1,7 @@
-import type { Player } from "../../app/game/engine";
-import { Figure } from "../../app/components/game/Primitives";
-import { CARDS, type Card } from "./cards";
+import type { Player } from "../../../game/engine";
+import { Figure } from "../Primitives";
+import { useDuelUI } from "./presentation";
+import type { Card } from "../../../game/duel/cards";
 
 type Ink = "fire" | "stone" | "storm" | "air" | "ice" | "echo" | "";
 
@@ -97,8 +98,9 @@ export function Sample({ card, hot = false }: { card: Card; hot?: boolean }) {
 }
 
 export function Face({ card, hot = false }: { card: Card; hot?: boolean }) {
+  const { name } = useDuelUI();
   return <>
     <span className="unity-card-art"><Sample card={card} hot={hot} /></span>
-    <strong>{CARDS[card].name}</strong>
+    <strong>{name(card)}</strong>
   </>;
 }

@@ -43,7 +43,7 @@ type ResultModalProps = {
   onMenu: () => void;
 };
 
-function ResultAnimation({ tone, winner }: { tone: ResultTone; winner: Player | null }) {
+export function ResultAnimation({ tone, winner }: { tone: ResultTone; winner: Player | null }) {
   return (
     <div className={`result-animation result-${tone} ${winner ? `winner-${winner}` : "draw"}`} aria-hidden="true">
       <div className="result-rays">{Array.from({ length: 10 }, (_, index) => <span key={index} />)}</div>
@@ -57,7 +57,7 @@ function ResultAnimation({ tone, winner }: { tone: ResultTone; winner: Player | 
   );
 }
 
-function RoundProgress({ game }: { game: GameState }) {
+export function RoundProgress({ game }: { game: GameState }) {
   const { t } = useLocalization();
   return (
     <div className="result-progress" aria-label={`${t("scoreByRounds")}: ${game.roundWins[1]} : ${game.roundWins[2]}`}>

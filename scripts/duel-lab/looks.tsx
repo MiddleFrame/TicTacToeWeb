@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { PREMIUM_MILESTONES } from "../../app/game/element-progression";
 import { progressionCopy } from "../../app/game/progression-copy";
-import { deckList, DECKS, type Deck } from "./cards";
-import { Sample } from "./ink";
+import { deckList, DECKS, type Deck } from "../../app/game/duel/cards";
+import { Sample } from "../../app/components/game/duel/ink";
 
 const skins: Record<Deck, string> = {
   fire: "Медь", ice: "Сияние", air: "Нефрит", stone: "Золото", storm: "Аметист", basic: "Графит", echo: "Перламутр",

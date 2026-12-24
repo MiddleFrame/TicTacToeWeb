@@ -1,5 +1,5 @@
 .lab-game .unity-pause-button {
-  background: url("../../public/game/menu/pause.png") center / 36px no-repeat;
+  background: url("../../../../public/game/menu/pause.png") center / 36px no-repeat;
   filter: brightness(0);
 }
 .lab-game button:focus-visible, .lab-sheet button:focus-visible {
@@ -70,20 +70,18 @@
 .lab-game .cell.lab-live { background-color: #f7f4e9; }
 .lab-slide { overflow: visible; z-index: 2; }
 .lab-slide:not(.clearing) > .figure { animation: lab-travel .34s var(--land); }
+.lab-game .unity-health > strong { position: relative; }
 .lab-damage {
   position: absolute;
-  z-index: 64;
-  left: 50%;
+  left: calc(100% + 10px);
   top: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--paper);
-  padding: 4px 10px;
-  font-weight: 700;
-  font-size: 24px;
-  animation: lab-impact .9s both;
+  translate: 0 -50%;
+  color: var(--ink);
+  font-size: 19px;
+  font-style: normal;
+  animation: lab-impact .48s var(--impact) both;
   pointer-events: none;
 }
-.lab-losing { animation: lab-loss var(--impact) .76s linear both; }
 .lab-game .unity-turn-banner { z-index: 31; }
 .lab-round { display: flex; align-items: baseline; gap: .75em; font-size: 15px; }
 .lab-round span, .lab-action { color: var(--muted); font-size: 13px; }
@@ -94,19 +92,45 @@
 }
 .lab-stopped .unity-card-art { filter: grayscale(1); opacity: .6; }
 .lab-reading small { margin-top: 10px; font-size: 11px; color: var(--muted); }
-.lab-game .unity-hand-card { grid-template-rows: 1fr auto; padding: 9px 5px 15px; }
-.lab-game .unity-hand-card strong, .lab-carried strong { font-size: 13px; line-height: 1; }
-.lab-game .unity-hand-card.unavailable { color: var(--muted); border-color: #777; }
+.lab-slot .unity-hand-card { grid-template-rows: 1fr auto; padding: 9px 5px 15px; }
+.lab-slot .unity-hand-card strong, .lab-carried strong { font-size: 13px; line-height: 1; }
+.lab-slot .unity-hand-card.unavailable { color: var(--muted); border-color: #777; }
+.opponent-turn .lab-slot .unity-hand-card, .lab-slot.opponent-turn .unity-hand-card {
+  transform: translateY(calc(var(--fan-depth) * 2px)) rotate(calc((var(--fan-index) - var(--fan-center)) * 4deg)) scale(.9);
+  opacity: .84;
+}
+.lab-game .unity-hand-card.lab-spent {
+  background: repeating-linear-gradient(-40deg, #f8f8f8, #f8f8f8 5px, #e1e1e1 5px, #e1e1e1 6px);
+  border-style: dashed;
+  box-shadow: none;
+  transform: translateY(4px) rotate(calc((var(--fan-index) - var(--fan-center)) * 4deg)) scale(.87);
+}
+.lab-game .lab-spent strong { text-decoration: line-through; }
 .lab-game .unity-hand-card.lab-picked { transform: scale(.98); box-shadow: 0 0 0 2px var(--mana); }
 .lab-game .unity-hand-card.lab-lifted { transform: translateY(28px) scale(.86); filter: grayscale(1); }
 .lab-game .unity-hand-card-slot { transition: left .26s var(--land); }
+.lab-slot[data-motion-flight] { --hand-card-width: 100%; --hand-card-height: 100%; }
 @media (prefers-reduced-motion: no-preference) {
-  .lab-game:not([data-motion-enter],[data-motion-ghost]) .lab-draw .unity-hand-card-slot {
+  .lab-game:not([data-motion-ghost]) .lab-draw .unity-hand-card-slot:nth-child(n) {
     --arrival-x: calc(44px - 16px * var(--fan-index));
     --arrival-y: calc(115% + var(--safe-area-bottom));
     --tilt: calc(9deg - 8deg * var(--fan-index));
-    animation: lift-sticker 315ms var(--land) calc(var(--fan-index) * 55ms) backwards;
+    animation: lift-sticker 315ms var(--land) calc(var(--deal-wait, 0ms) + var(--fan-index) * 55ms) backwards;
   }
+  .lab-draw[data-first-hand] { --deal-wait: 250ms; }
+  .lab-game:not([data-motion-ghost]) .lab-draw:not([data-discard]) .lab-slot[data-motion-dealt] { animation: none; }
+  .lab-game:not([data-motion-ghost]) .lab-draw[data-discard] .unity-hand-card-slot:nth-child(n) {
+    --arrival-x: calc(-45px - 10px * var(--fan-index));
+    --tilt: calc(-12deg + 4deg * var(--fan-index));
+    animation: pull-sticker 195ms var(--lift) calc(26ms * (2 - var(--fan-index))) both;
+  }
+  .lab-game:not([data-motion-ghost])[data-resting] *, .lab-game[data-resting] *::after {
+    animation-play-state: paused !important;
+  }
+  .lab-game[data-motion-enter] .lab-caption { animation: ink-line 250ms var(--draw) 175ms backwards; }
+  .lab-game[data-motion-enter] .lab-prompt { animation: ink-line 300ms var(--draw) 340ms backwards; }
+  .lab-game[data-motion-enter] .lab-round { animation: tab-in 260ms var(--land) 235ms backwards; }
+  .lab-game[data-motion-enter] .lab-action { animation: tab-in 245ms var(--land) 365ms backwards; }
 }
 .lab-carried, .lab-reading {
   z-index: 85;
@@ -136,7 +160,6 @@
 .lab-reading strong { font-size: 21px; }
 .lab-reading p { font-size: 14px; margin: 8px 0 0; line-height: 1.26; text-wrap: balance; }
 @keyframes lab-read { from { transform: translateY(10%) scale(.72) rotate(-4deg); } }
-@keyframes lab-loss { from { width: var(--before); } }
 @keyframes lab-impact {
   from, 18% { scale: .01; }
   41% { scale: 1.14; }

@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
-import type { Player } from "../../app/game/engine";
-import { Figure } from "../../app/components/game/Primitives";
-import { other, type Card, type Move, type Table } from "./cards";
+import type { Player } from "../../../game/engine";
+import { buildFlights, hitMs, staggerMs } from "../damage-flight";
+import { Figure } from "../Primitives";
+import { other, type Card, type Move, type Table } from "../../../game/duel/cards";
+import { useDuelUI } from "./presentation";
 import { Sign } from "./ink";
-import { anchored, lane } from "./patterns";
+import { anchored, lane } from "../../../game/duel/patterns";
 import { address } from "./use-round";
 
 type BoardProps = {
@@ -14,6 +16,7 @@ type BoardProps = {
   card: Card | null;
   move?: Move;
   collecting: boolean;
+  hits: number;
   growing: boolean;
   disabled: boolean;
   onCell: (at: number) => void;
@@ -21,22 +24,24 @@ type BoardProps = {
   text: string;
 };
 
-function Health({ table, side, collecting }: { table: Table; side: Player; collecting: boolean }) {
+function Health({ table, side, collecting, hits }: Pick<BoardProps, "table" | "collecting" | "hits"> & { side: Player }) {
+  const { en } = useDuelUI();
   const { turn, scores, scoreToWin, lastGain } = table.game;
   const attacker = other(side);
   const damaged = collecting && attacker === turn;
-  const hp = Math.max(0, scoreToWin - scores[attacker]);
-  const before = Math.max(0, scoreToWin - scores[attacker] + lastGain);
+  const pending = damaged && hits < table.lastCells.length ? lastGain - hits : 0;
+  const hp = Math.max(0, scoreToWin - scores[attacker] + pending);
   const maximum = table.startingHealth[side];
-  const value = <strong aria-live="polite">{hp}/{maximum}</strong>;
+  const value = <strong aria-live="polite">
+    {hp}/{maximum}
+    {damaged && <em aria-hidden="true" className="lab-damage"
+      style={{ "--impact": hitMs - 250 + "ms" } as CSSProperties}>−{lastGain}</em>}
+  </strong>;
   return <section className={"unity-health " + (side === 1 ? "player" : "enemy") + (turn === side ? " active" : "")}
-    aria-label={side === 1 ? "Ваше здоровье" : "Здоровье бота"}>
-    {side === 2 ? <div className="unity-health-meta"><span>Ход</span><Figure player={turn} small /></div> : value}
+    aria-label={side === 1 ? en ? "Your health" : "Ваше здоровье" : en ? "Bot health" : "Здоровье бота"}>
+    {side === 2 ? <div className="unity-health-meta"><span>{en ? "Turn" : "Ход"}</span><Figure player={turn} small /></div> : value}
     <div className="unity-health-track" data-bar={side}>
-      <span className={damaged ? "lab-losing" : ""} style={{
-        width: hp / maximum * 100 + "%", "--before": before / maximum * 100 + "%",
-        "--impact": Math.max(70, table.lastCells.length * 75) + "ms",
-      } as CSSProperties} />
+      <span style={{ width: hp / maximum * 100 + "%" }} />
     </div>
     {side === 2 && value}
   </section>;
@@ -46,13 +51,13 @@ function trails(table: Table, at: number) {
   return ([1, 2] as const).filter((side) => table.kits[side].echo?.at === at);
 }
 
-function label(table: Table, at: number) {
+function label(table: Table, at: number, en: boolean) {
   const { size, board, frozen } = table.game;
   const ice = frozen[at];
-  const mark = board[at] === 1 ? "X" : board[at] === 2 ? "O" : "Свободно";
-  const name = ice ? "Лёд " + (ice.owner === 1 ? "X" : "O") + " · " + ice.turns : mark;
-  const repeats = trails(table, at).map((side) => "Эхо " + (side === 1 ? "X" : "O") + " × " + table.kits[side].echo?.left);
-  return [address(at, size), name, ...repeats, anchored(table, at) && "Опора", table.burning.includes(at) && "Горит"].filter(Boolean).join(" · ");
+  const mark = board[at] === 1 ? "X" : board[at] === 2 ? "O" : en ? "Empty" : "Свободно";
+  const name = ice ? (en ? "Ice " : "Лёд ") + (ice.owner === 1 ? "X" : "O") + " · " + ice.turns : mark;
+  const repeats = trails(table, at).map((side) => (en ? "Echo " : "Эхо ") + (side === 1 ? "X" : "O") + " × " + table.kits[side].echo?.left);
+  return [address(at, size), name, ...repeats, anchored(table, at) && (en ? "Anchor" : "Опора"), table.burning.includes(at) && (en ? "Burning" : "Горит")].filter(Boolean).join(" · ");
 }
 
 function sources(move: Move | undefined, size: number) {
@@ -71,17 +76,13 @@ function sources(move: Move | undefined, size: number) {
   return from;
 }
 
-function position(node: HTMLElement, target: HTMLElement, prefix: string) {
+function position(node: HTMLElement, target: HTMLElement) {
   const a = node.getBoundingClientRect();
   const b = target.getBoundingClientRect();
   const dx = b.left + b.width / 2 - a.left - a.width / 2;
   const dy = b.top + b.height / 2 - a.top - a.height / 2;
-  node.style.setProperty("--" + prefix + "-dx", dx + "px");
-  node.style.setProperty("--" + prefix + "-dy", dy + "px");
-  if (prefix === "flight") {
-    node.style.setProperty("--flight-fade-dx", dx * .94 + "px");
-    node.style.setProperty("--flight-fade-dy", dy * .94 + "px");
-  }
+  node.style.setProperty("--from-dx", dx + "px");
+  node.style.setProperty("--from-dy", dy + "px");
 }
 
 function useTrajectory({ table, move, collecting }: BoardProps) {
@@ -89,13 +90,20 @@ function useTrajectory({ table, move, collecting }: BoardProps) {
   useLayoutEffect(() => {
     const board = field.current;
     if (!board) return;
-    const target = board.closest(".unity-game-stage")?.querySelector<HTMLElement>('[data-bar="' + other(table.game.turn) + '"]');
+    const target = board.closest(".unity-game-stage")?.querySelector<HTMLDivElement>('[data-bar="' + other(table.game.turn) + '"]');
     const cells = board.querySelectorAll<HTMLButtonElement>("[data-cell-index]");
     if (collecting && target) {
-      for (const index of table.lastCells) position(cells[index], target, "flight");
+      const { turn, scores } = table.game;
+      for (const flight of buildFlights(table.lastCells, turn, scores[turn], cells, target)) {
+        const { style } = cells[flight.index];
+        style.setProperty("--flight-dx", flight.dx + "px");
+        style.setProperty("--flight-dy", flight.dy + "px");
+        style.setProperty("--flight-fade-dx", flight.fadeDx + "px");
+        style.setProperty("--flight-fade-dy", flight.fadeDy + "px");
+      }
     }
     const shifts = sources(move, table.game.size);
-    for (const [end, start] of shifts) position(cells[end], cells[start], "from");
+    for (const [end, start] of shifts) position(cells[end], cells[start]);
   }, [table, move, collecting]);
   return field;
 }
@@ -110,19 +118,20 @@ function shadow(card: Card | null, occupied: boolean) {
 }
 
 export function Board(props: BoardProps) {
+  const { en } = useDuelUI();
   const { table, targets, source, move, hover, collecting, card } = props;
-  const { size, board, frozen, turn, lastGain } = table.game;
+  const { size, board, frozen, turn } = table.game;
   const field = useTrajectory(props);
   const travel = sources(move, size);
   const hot = table.kits[1].hot && card === "place";
   const group = card && ["chain", "arc", "socket", "bolt", "bridge", "short"].includes(card);
   return <>
-    <Health table={table} side={2} collecting={collecting} />
+    <Health table={table} side={2} collecting={collecting} hits={props.hits} />
     <div className="unity-board-wrap">
       <div className="lab-caption">{props.heading}</div>
       <div className={"board unity-board" + (props.growing ? " lab-expand" : "")} ref={field}
         style={{ "--board-size": size, "--prior-scale": size / (size - 1), "--new-edge": 100 / size + "%" } as CSSProperties}
-        aria-label={"Поле " + size + " × " + size} role="group">
+        aria-label={(en ? "Board " : "Поле ") + size + " × " + size} role="group">
         {board.map((cell, at) => {
           const ice = frozen[at];
           const target = targets.includes(at);
@@ -136,7 +145,7 @@ export function Board(props: BoardProps) {
             target && (hot || card === "brand" || card === "flash") && (cell || ice) && "lab-burnable", target && group && "lab-live",
             ice && "lab-ice", pinned && "lab-anchor", burnt && "lab-heat", hit >= 0 && "clearing", sliding && "lab-slide"];
           return <button key={at} className={classes.filter(Boolean).join(" ")} disabled={props.disabled}
-            aria-label={label(table, at)} data-cell-index={at} onClick={() => props.onCell(at)}>
+            aria-label={label(table, at, en)} data-cell-index={at} onClick={() => props.onCell(at)}>
             {cell && <Sign key={cell + "-" + ink} side={cell} ink={ink} />}
             {ice && <><span className="lab-frost"><Sign side={ice.owner} ink="ice" /></span>
               <span className="freeze-turns">{ice.turns}</span></>}
@@ -145,13 +154,12 @@ export function Board(props: BoardProps) {
             </span>)}
             {hover === at && target && shadow(card, !!cell)}
             {hit >= 0 && <Figure player={turn} className="field-figure-flying"
-              style={{ "--flight-delay": hit * 75 + "ms", position: "absolute" } as CSSProperties} />}
+              style={{ "--flight-delay": hit * staggerMs + "ms", position: "absolute" } as CSSProperties} />}
           </button>;
         })}
-        {collecting && <span className="lab-damage">−{lastGain}</span>}
       </div>
       <div className="lab-prompt" aria-live="polite">{props.text}</div>
     </div>
-    <Health table={table} side={1} collecting={collecting} />
+    <Health table={table} side={1} collecting={collecting} hits={props.hits} />
   </>;
 }

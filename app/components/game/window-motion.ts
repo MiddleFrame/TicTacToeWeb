@@ -17,6 +17,9 @@ const refs = new Map<string, (node: HTMLElement | null) => void | (() => void)>(
 const sharedRoutes: Record<string, readonly string[]> = {
   "world-loading:menu": ["plus-logo"],
   "world-loading:rogue-menu": ["rogue-x", "rogue-o"],
+  "menu:duel": ["duel-title"],
+  "duel:menu": ["duel-title"],
+  "result:battle": ["duel-card-0", "duel-card-1", "duel-card-2"],
   "menu:collection": ["deck-art"],
   "collection:menu": ["deck-art"],
   "menu:passes": ["paths"],
@@ -112,6 +115,8 @@ function handoff(node: HTMLElement, name: string, outgoing: WindowExit[]) {
       const anchor = exit.anchors.get(key);
       if (!anchor || !keys.includes(key)) continue;
       const from = anchor.box;
+      const dealt = key.startsWith("duel-card-");
+      if (dealt) target.dataset.motionDealt = "";
       const to = target.getBoundingClientRect();
       if (!to.width || !to.height || !from.width || !from.height) continue;
       exit.layer.querySelector(`[data-motion-remnant="${key}"]`)?.remove();
@@ -125,13 +130,18 @@ function handoff(node: HTMLElement, name: string, outgoing: WindowExit[]) {
       flight.inert = true;
       flight.setAttribute("aria-hidden", "true");
       flight.dataset.motionFlight = key;
+      if (dealt) {
+        flight.querySelector("[hidden]")?.remove();
+        if (target.closest(".opponent-turn")) flight.classList.add("opponent-turn");
+      }
       Object.assign(flight.style, { position: "fixed", left: to.x + "px", top: to.y + "px",
         width: to.width + "px", height: to.height + "px", margin: "0", padding: getComputedStyle(target).padding,
         transformOrigin: "0 0", pointerEvents: "none", zIndex: "1003" });
       stage.append(flight);
       flights.set(target, flight);
       const duration = 390;
-      const delay = anchor.moving ? 0 : key === "deck-art" ? (name === "menu" ? 600 : 340) : key === "rogue-o" ? 65 : 0;
+      const delay = anchor.moving ? 0 : key === "deck-art" ? (name === "menu" ? 600 : 340)
+        : dealt ? Number(target.style.getPropertyValue("--fan-index")) * 45 : key === "rogue-o" ? 65 : 0;
       const travel = flight.animate([
         { filter: anchor.filter, transform: `translate(${from.x - to.x}px,${from.y - to.y}px) scale(${from.width / to.width},${from.height / to.height})` },
         { filter: getComputedStyle(target).filter, transform: "none" },

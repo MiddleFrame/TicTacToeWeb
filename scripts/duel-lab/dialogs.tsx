@@ -1,46 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { BackIcon, Figure } from "../../app/components/game/Primitives";
-import { motionWindow } from "../../app/components/game/window-motion";
-import { presetsFor, withPresets, type Options, type Seat } from "./presets";
-import { DeckEditor } from "./deck-editor";
-import { CARDS, DECKS, dealt, deckList, secondStarts, type Deck, type Table } from "./cards";
-import { Sample } from "./ink";
+import { useState } from "react";
+import type { LobbyProps } from "../../app/components/game/duel/Duel";
+import { Sheet, DeckChoice } from "../../app/components/game/duel/dialogs";
+import { presetsFor, withPresets, type Seat } from "../../app/game/duel/presets";
+import { DeckEditor } from "../../app/components/game/duel/deck-editor";
+import { CARDS, DECKS, secondStarts } from "../../app/game/duel/cards";
+import { Sample } from "../../app/components/game/duel/ink";
 import { Looks } from "./looks";
-import { firstCombo, lessonRange, puzzles } from "./puzzles";
-
-export type Page = "pause" | "options" | "lessons" | "rules" | "variants" | "looks";
-
-export function damageText(table: Table, total = false) {
-  const cells = table.lastCells.length;
-  const card = table.bonusSource;
-  const gain = table.game.lastGain;
-  const extra = gain - cells - Number(card !== null);
-  if (total) {
-    const parts = [cells, extra, Number(card !== null)].filter(Boolean);
-    return gain + " урона" + (parts.length > 1 ? " (" + parts.join(" + ") + ")" : "");
-  }
-  return cells + (extra ? " + " + extra + " за сбор" : " урона") + (card ? " + 1 за «" + CARDS[card].name + "»" : "");
-}
-
-function Sheet({ title, children, back, wide = false, result = false }: {
-  title: string; children: ReactNode; back?: () => void; wide?: boolean; result?: boolean;
-}) {
-  useEffect(() => {
-    if (!back) return;
-    function escape(e: KeyboardEvent) {
-      if (e.key === "Escape") back?.();
-    }
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [back]);
-
-  return <div {...motionWindow(result ? "result" : "pause")} className="modal-backdrop lab-cover">
-    <section className={"pause-modal lab-sheet" + (wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={title}>
-      <h2>{back && <button className="lab-back" onClick={back} aria-label="Назад"><BackIcon /></button>}{title}</h2>
-      {children}
-    </section>
-  </div>;
-}
+import { firstCombo, lessonRange, puzzles } from "../../app/game/duel/puzzles";
 
 function Choices<T extends string | number>({ title, values, names, current, onPick }: {
   title: string; values: T[]; names: string[]; current: T; onPick: (value: T) => void;
@@ -51,44 +17,6 @@ function Choices<T extends string | number>({ title, values, names, current, onP
       onClick={() => onPick(key)}>{names[i]}</button>)}</div>
   </div>;
 }
-
-function DeckChoice({ seat, options, select, edit }: {
-  seat: Seat; options: Options; select: (deck: Deck) => void; edit: () => void;
-}) {
-  const side = seat === "x" ? "Вы" : "Бот";
-  const value = options[seat];
-  const split = options.unlock === "split";
-  const { choices, index } = presetsFor(options, seat);
-  const sample = split ? choices[index][0][0] : DECKS[value].cards[0];
-  const change = (step: number) => select(deckList[(deckList.indexOf(value) + deckList.length + step) % deckList.length]);
-  return <div className="lab-picker">
-    <b>{side}</b>
-    <div>
-      <button aria-label={side + " · Предыдущая колода"} onClick={() => change(-1)}>‹</button>
-      <button key={value} className="lab-pack" onClick={() => change(1)} aria-label={side + " · " + DECKS[value].name}>
-        <Sample card={sample} />{DECKS[value].name}
-      </button>
-      <button aria-label={side + " · Следующая колода"} onClick={() => change(1)}>›</button>
-    </div>
-    {split && <button className="lab-deck-edit secondary-button" aria-label={side + " · Собрать колоду"}
-      onClick={edit}>Сборка {index + 1}</button>}
-  </div>;
-}
-
-type LobbyProps = {
-  deck: Deck;
-  preview: Deck[];
-  apply: (next: Deck[]) => void;
-  initial: Page;
-  lesson: boolean;
-  index: number;
-  options: Options;
-  start: (next: Options) => void;
-  choose: (index: number) => void;
-  swapMode: () => void;
-  restart: () => void;
-  close: () => void;
-};
 
 export function Lobby(props: LobbyProps) {
   const [page, show] = useState(props.initial);
@@ -102,7 +30,12 @@ export function Lobby(props: LobbyProps) {
 
   if (editing) return <Sheet key={editing} title={DECKS[draft[editing]].name} wide back={() => edit(null)}>
     <DeckEditor deck={draft[editing]} chill={draft.chill} initial={presetsFor(draft, editing)}
-      save={(next) => { set(withPresets(draft, editing, next)); edit(null); }} />
+      save={(next) => {
+        const updated = withPresets(draft, editing, next);
+        set(updated);
+        props.saveDraft({ ...props.options, presets: updated.presets });
+        edit(null);
+      }} />
   </Sheet>;
 
   if (page === "looks") return <Sheet key={page} title="Облики" wide back={back}>
@@ -197,54 +130,5 @@ export function Lobby(props: LobbyProps) {
     </button>}
     <button className="secondary-button" onClick={() => show("looks")}>Облики</button>
     <button className="secondary-button" onClick={() => show("rules")}>Как играть</button>
-  </Sheet>;
-}
-
-function NextHand({ next }: { next: Table }) {
-  const opening = next.secondStart === "empty" ? "Начнёте с пустого поля." : "В центре уже будет по одной фигуре.";
-  return <>
-    <p>{next.round === 2 ? "Дальше только II уровень. " + opening
-      : "В руке будут карты обоих уровней. Порядок выбираете вы."}</p>
-    <div className="lab-upcoming" role="group" aria-label="Ваша первая рука">
-      {dealt(next.kits[1]).map((card) => <span key={card}><Sample card={card} />{CARDS[card].name}</span>)}
-    </div>
-    <small>Ваша первая рука · {next.game.turn === 1 ? "Ходите вы" : "Ходит бот"}</small>
-  </>;
-}
-
-export function Finish({ table, next, index, success, advance, rematch, swapMode, retry, choose }: {
-  table: Table; next?: Table; index?: number; success: boolean; advance: () => void; rematch?: () => void; swapMode: () => void;
-  retry: () => void; choose: () => void;
-}) {
-  const puzzle = index === undefined ? null : puzzles[index];
-  const { lastGain, gameWinner, phase, roundWinner, roundWins, singleRound } = table.game;
-  const more = phase === "round-over";
-  const last = index !== undefined && index + 1 === lessonRange(index).end;
-  const winner = more ? roundWinner : gameWinner;
-  const title = puzzle ? success ? "Получилось!" : "Ещё попытка" : !winner ? "Ничья" : winner === 1
-    ? more ? "Раунд за вами!" : "Победа!" : more ? "Раунд за ботом" : "Бот победил";
-  return <Sheet title={title} result>
-    {winner && <Figure player={winner} />}
-    {!singleRound && <strong>Счёт матча {roundWins[1]} — {roundWins[2]}</strong>}
-    {lastGain > 0 && <strong>{puzzle && success && lastGain < puzzle.health
-      ? puzzle.health + " урона за ход" : damageText(table, true)}</strong>}
-    {puzzle ? <p>{success ? puzzle.lesson : puzzle.tip}</p> : !lastGain && <p>Поле заполнено. Исход определило оставшееся здоровье.</p>}
-    {puzzle ? <>
-      <button className="primary-button" onClick={success ? advance : retry}>
-        {success ? last ? "К дуэли" : "Дальше" : "Повторить"}
-      </button>
-      {(!success || !last) && <button className="secondary-button" onClick={swapMode}>Дуэль с ботом</button>}
-      <button className="lab-quiet" onClick={choose}>Выбрать приём</button>
-    </> : more ? <>
-      {next?.unlock === "split" && <NextHand next={next} />}
-      <button className="primary-button" onClick={advance}>Раунд {table.round + 1}</button>
-      <button className="lab-quiet" onClick={choose}>Новая дуэль</button>
-    </> : <>
-      <button className="primary-button" onClick={rematch}>Реванш</button>
-      <small>Те же раздачи, первым начинает другой игрок</small>
-      <button className="secondary-button" onClick={advance}>Сыграть ещё</button>
-      <button className="secondary-button" onClick={choose}>Новая дуэль</button>
-      <button className="lab-quiet" onClick={swapMode}>К приёмам</button>
-    </>}
   </Sheet>;
 }

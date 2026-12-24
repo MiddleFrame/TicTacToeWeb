@@ -1,39 +1,8 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { settleClear, type GameState, type Player } from "../../../game/engine";
+import { buildFlights, flightMs, hitMs, staggerMs } from "../damage-flight";
 import type { DamageFlight, GameMode } from "../types";
 import type { PlaySound } from "./useGameAudio";
-
-const hitMs = 800;
-const flightMs = 850;
-
-function buildFlights(
-  clearingCells: number[],
-  turn: Player,
-  score: number,
-  cells: Record<number, HTMLButtonElement | null>,
-  target: HTMLDivElement | null,
-): DamageFlight[] {
-  const targetRect = target?.getBoundingClientRect();
-  if (!targetRect) return [];
-  return clearingCells.flatMap((index, order) => {
-    const sourceRect = cells[index]?.getBoundingClientRect();
-    if (!sourceRect) return [];
-    const x = sourceRect.left + sourceRect.width / 2;
-    const y = sourceRect.top + sourceRect.height / 2;
-    const dx = targetRect.left + targetRect.width / 2 - x;
-    const dy = targetRect.top + targetRect.height / 2 - y;
-    return [{
-      id: `${turn}-${index}-${score}`,
-      index,
-      player: turn,
-      dx,
-      dy,
-      fadeDx: dx * 0.94,
-      fadeDy: dy * 0.94,
-      delay: order * 75,
-    }];
-  });
-}
 
 export function useDamageSequence(
   active: boolean,
@@ -68,7 +37,7 @@ export function useDamageSequence(
       setFlights([]);
       if (canSettle) setGame((current) => settleClear(current));
       setPreviewDamage((current) => ({ ...current, [targetPlayer]: 0 }));
-    }, flightMs + Math.max(0, nextFlights.length - 1) * 75);
+    }, flightMs + Math.max(0, nextFlights.length - 1) * staggerMs);
     return () => {
       window.clearTimeout(settle);
       impacts.forEach((timeout) => window.clearTimeout(timeout));

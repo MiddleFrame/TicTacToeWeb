@@ -1,7 +1,7 @@
-import { duel, outcomes } from "./battle.ts";
-import { allowance, CARDS, current, DECKS, deckList, hand, lockedCard, other, secondStarts, turnLimit } from "./cards.ts";
-import { groupOf, pool, ROUNDS, SLOTS, starter } from "./builds.ts";
-import { legalMoves } from "./targets.ts";
+import { duel, outcomes } from "../../app/game/duel/battle.ts";
+import { allowance, CARDS, current, DECKS, deckList, hand, lockedCard, other, secondStarts, turnLimit } from "../../app/game/duel/cards.ts";
+import { groupOf, pool, ROUNDS, SLOTS, starter } from "../../app/game/duel/builds.ts";
+import { legalMoves } from "../../app/game/duel/targets.ts";
 
 function effect({ game, kits, burning }) {
   const { hot, anchor, echo } = kits[game.turn];

@@ -1,7 +1,7 @@
-import { duel, finishTurn, play } from "./battle.ts";
-import { seededDecision } from "./bot.ts";
-import { allowance } from "./cards.ts";
-import { starter as defaultBuild } from "./builds.ts";
+import { duel, finishTurn, play } from "../../app/game/duel/battle.ts";
+import { seededDecision } from "../../app/game/duel/bot.ts";
+import { allowance } from "../../app/game/duel/cards.ts";
+import { starter as defaultBuild } from "../../app/game/duel/builds.ts";
 import { survey } from "./survey.mjs";
 
 function simulateRound(config, previous, details) {

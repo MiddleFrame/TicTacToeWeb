@@ -1,4 +1,4 @@
-import { operationRandom } from "../../app/game/card-purchase.ts";
+import { operationRandom } from "../card-purchase.ts";
 import { SLOTS } from "./builds.ts";
 import type { Trick } from "./cards.ts";
 

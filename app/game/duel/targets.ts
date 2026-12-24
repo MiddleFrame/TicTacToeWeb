@@ -1,4 +1,4 @@
-import { orthogonalNeighbours } from "../../app/game/board-rules.ts";
+import { orthogonalNeighbours } from "../board-rules.ts";
 import { availableCards, current, other, type Card, type Move, type Table } from "./cards.ts";
 import {
   across, anchored, besideAlly, besideEnemies, edgeCount, group, jumps, landing, lane, neighbours, rays, squares, vacant,

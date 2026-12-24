@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import { findClosestCardTarget, resolveCardDrop } from "../../app/game/card-interaction";
-import type { Card } from "./cards";
+import { findClosestCardTarget, resolveCardDrop } from "../../../game/card-interaction";
+import type { Card } from "../../../game/duel/cards";
 
 type Point = { x: number; y: number };
 type Grip = Point & { card: Card; pointer: number; moved: boolean; reading: boolean };
@@ -57,12 +57,19 @@ export function useHand({ enabled, canDrop, select, drop }: Options) {
   }, [clear]);
 
   useEffect(() => {
+    if (!enabled) return;
+    document.addEventListener("visibilitychange", cancel);
     window.addEventListener("blur", cancel);
+    window.addEventListener("pagehide", cancel);
+    window.addEventListener("tttp-app-pause", cancel);
     return () => {
+      document.removeEventListener("visibilitychange", cancel);
       window.removeEventListener("blur", cancel);
+      window.removeEventListener("pagehide", cancel);
+      window.removeEventListener("tttp-app-pause", cancel);
       clear();
     };
-  }, [cancel, clear]);
+  }, [cancel, clear, enabled]);
 
   function begin(e: PointerEvent<HTMLButtonElement>, card: Card) {
     if (!enabled || !e.isPrimary || e.button !== 0 || grip.current) return;

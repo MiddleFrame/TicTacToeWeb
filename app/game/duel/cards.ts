@@ -1,5 +1,5 @@
 import { starter, validateBuild, type Build } from "./builds.ts";
-import type { GameState, Player } from "../../app/game/engine.ts";
+import type { GameState, Player } from "../engine.ts";
 import type { Growth } from "./expansion.ts";
 import { draw, shuffle, type Draw } from "./draw.ts";
 

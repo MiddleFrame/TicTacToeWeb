@@ -1,4 +1,5 @@
 import { lazy, useState } from "react";
+import type { Options } from "../../game/duel/presets";
 import type { CardKind } from "../../game/cards";
 import type { PhotonSnapshot } from "../../game/photon";
 import { DeferredScreen } from "./DeferredScreen";
@@ -9,6 +10,7 @@ import type { GameMode, GameScreen } from "./types";
 import type { useGameAudio } from "./hooks/useGameAudio";
 import type { usePlayerCollection } from "./hooks/usePlayerCollection";
 
+const DuelScreen = lazy(() => import("./duel/DuelScreen").then((module) => ({ default: module.DuelScreen })));
 const PassScreen = lazy(() => import("./PassScreen").then((module) => ({ default: module.PassScreen })));
 const DeckScreen = lazy(() => import("./DeckScreen").then((module) => ({ default: module.DeckScreen })));
 const SettingsScreen = lazy(() => import("./SettingsScreen").then((module) => ({ default: module.SettingsScreen })));
@@ -20,6 +22,7 @@ type Audio = ReturnType<typeof useGameAudio>;
 
 export type GameNavigationProps = {
   worldControls: WorldControlsProps;
+  duel: { active: boolean; options?: Options; onChange: (options: Options) => void };
   audio: Pick<
     Audio,
     "playRevealDock" | "playSfx" | "setAmbientSuspended" | "startCardRevealAudio"
@@ -61,6 +64,12 @@ export function GameNavigation(props: GameNavigationProps) {
     rulesOpen,
     screen,
   } = props;
+
+  if (screen === "duel") {
+    return <DeferredScreen key={screen} onBack={onMenu}>
+      <DuelScreen {...props.duel} onBack={() => onNavigate("menu")} playSfx={audio.playSfx} />
+    </DeferredScreen>;
+  }
 
   if (screen === "passes") return <DeferredScreen key={screen} onBack={onMenu}><PassScreen progression={collection.progression} initialId={passId} onBack={() => onNavigate("menu")} /></DeferredScreen>;
 
@@ -155,6 +164,10 @@ export function GameNavigation(props: GameNavigationProps) {
       coins={collection.coins}
       photonAvailable={photonAvailable}
       rulesOpen={rulesOpen}
+      onDuel={() => {
+        audio.playSfx("click", 0.38);
+        onNavigate("duel");
+      }}
       onStart={onStart}
       onStartOnline={onStartOnline}
       onDeck={() => {

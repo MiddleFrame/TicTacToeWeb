@@ -45,7 +45,7 @@ import { useLocalization } from "../game/localization";
 import type { CardKind } from "../game/cards";
 import { isPhotonConfigured, PHOTON_GAME_CONFIG } from "../game/photon-config";
 
-type Navigation = Omit<GameNavigationProps, "audio" | "collection" | "worldControls">;
+type Navigation = Omit<GameNavigationProps, "audio" | "collection" | "worldControls" | "duel">;
 type RuntimeProps = {
   roguelite?: boolean;
   onRogueliteStart?: (runId: string) => boolean;

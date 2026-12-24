@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { findScoringCells } from "../../app/game/board-rules.ts";
 import { operationRandom } from "../../app/game/card-purchase.ts";
-import { duel, finishTurn, play } from "../../scripts/duel-lab/battle.ts";
-import { decide, seededDecision } from "../../scripts/duel-lab/bot.ts";
-import { allowance, CARDS, current, deckList, hand, lockedCard, remaining } from "../../scripts/duel-lab/cards.ts";
-import { nextClue, puzzles, replyDemo, solved, startPuzzle } from "../../scripts/duel-lab/puzzles.ts";
+import { duel, finishTurn, play } from "../../app/game/duel/battle.ts";
+import { decide, seededDecision } from "../../app/game/duel/bot.ts";
+import { allowance, CARDS, current, deckList, hand, lockedCard, remaining } from "../../app/game/duel/cards.ts";
+import { nextClue, puzzles, replyDemo, solved, startPuzzle } from "../../app/game/duel/puzzles.ts";
 import { pairedSeries } from "../../scripts/duel-lab/simulate.mjs";
 import { survey } from "../../scripts/duel-lab/survey.mjs";
-import { legalMoves } from "../../scripts/duel-lab/targets.ts";
-import { requestBotChoice } from "../../scripts/duel-lab/use-round.ts";
+import { legalMoves } from "../../app/game/duel/targets.ts";
+import { requestBotChoice } from "../../app/components/game/duel/use-round.ts";
 
 function turn(table, card, at, to) {
   const snapshot = structuredClone(table);

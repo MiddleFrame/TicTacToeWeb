@@ -1,8 +1,8 @@
-import { operationRandom } from "../../app/game/card-purchase.ts";
+import { operationRandom } from "../card-purchase.ts";
 import {
   createSingleRoundGame, endTurn, ROUND_SCORE_TARGETS, settleClear, settleThaw,
   type GameState, type Player,
-} from "../../app/game/engine.ts";
+} from "../engine.ts";
 import {
   current, kit, other, type Budget, type Card, type Deck, type Kit, type Move, type Table, type Unlock, type SecondStart,
 } from "./cards.ts";

@@ -4,6 +4,7 @@ export type { GameMode } from "../../game/game-mode";
 
 export type GameScreen =
   | "menu"
+  | "duel"
   | "collection"
   | "settings"
   | "store"

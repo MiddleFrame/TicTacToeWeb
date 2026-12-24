@@ -4,7 +4,7 @@ import { operationRandom } from "../../app/game/card-purchase.ts";
 import {
   createSingleRoundGame, endTurn, playCard, ROUND_SCORE_TARGETS, settleClear, settleThaw,
 } from "../../app/game/engine.ts";
-import { enlarge, layouts } from "./expansion.ts";
+import { enlarge, layouts } from "../../app/game/duel/expansion.ts";
 
 const starter = createConfiguredDeck(1, STARTER_SELECTED_KINDS).map((card) => card.kind);
 if (starter.some((card) => !["place", "place-draw", "random-effect", "freeze-3", "place-5"].includes(card))) {

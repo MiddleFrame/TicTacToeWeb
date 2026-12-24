@@ -1,0 +1,251 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import * as interaction from "../../app/game/card-interaction.ts";
+import * as battle from "../../app/game/duel/battle.ts";
+import * as bot from "../../app/game/duel/bot.ts";
+import { dealt, remaining } from "../../app/game/duel/cards.ts";
+import { firstCombo, puzzles, startPuzzle } from "../../app/game/duel/puzzles.ts";
+import * as targets from "../../app/game/duel/targets.ts";
+import * as timing from "../../app/components/game/damage-flight.ts";
+import { createAnimationClock, createHookRuntime, loadFrontendModule } from "../helpers/frontend-runtime.mjs";
+
+function game(table, { lesson = false, reduced = false } = {}) {
+  const hooks = createHookRuntime();
+  const clock = createAnimationClock();
+  const audio = [];
+  const playSfx = (sound) => audio.push(sound);
+  const { window } = clock.globals;
+  window.matchMedia = () => ({ matches: reduced });
+  const { useRound } = loadFrontendModule("app/components/game/duel/use-round.ts", {
+    react: hooks.react, "../damage-flight.ts": timing, "../../../game/duel/battle.ts": battle,
+    "../../../game/duel/targets.ts": targets, "../../../game/duel/bot.ts": bot,
+  }, { ...clock.globals, setTimeout: window.setTimeout, clearTimeout: window.clearTimeout });
+
+  function render(active = true) {
+    const round = hooks.render(() => useRound(() => table, active, "defend", !lesson, "3", playSfx));
+    hooks.commit();
+    return round;
+  }
+  async function step() {
+    await clock.tickTimer();
+    return render();
+  }
+
+  return { hooks, clock, render, step, audio };
+}
+
+function choice(table, card) {
+  const selected = targets.legalMoves(table, card)[0];
+  assert.ok(selected);
+  return selected;
+}
+
+test("complete a human turn, pause and exit during bot search without any queued move changing the hand", async () => {
+  const start = battle.duel({ x: "stone", o: "echo", unlock: "split", deal: { seed: "3" } });
+  const g = game(start);
+  const row = (round) => dealt(round.table.kits[1]);
+  const first = g.render();
+  first.send({ move: choice(start, "corner") });
+  const passing = g.render();
+  assert.ok(passing.passing);
+  assert.deepEqual(row(passing), row(first));
+  assert.equal(g.clock.timers.size, 1);
+  const reply = await g.step();
+  assert.ok(reply.waiting);
+  assert.notDeepEqual(row(reply), row(first));
+  assert.equal(row(reply).length, 3);
+  const thinking = await g.step();
+  const late = [...g.clock.timers.values()][0].callback;
+  const paused = g.render(false);
+  assert.equal(g.clock.timers.size, 0);
+  assert.equal(paused.table, thinking.table);
+  late();
+  assert.equal(g.render(false).table, paused.table);
+  g.render();
+  await g.step();
+  const cancelled = [...g.clock.timers.values()][0].callback;
+  g.hooks.unmount();
+  cancelled();
+  assert.equal(g.clock.timers.size, 0);
+  assert.equal(g.hooks.writesAfterUnmount(), 0);
+});
+
+test("ending round III after just one action uses a single discard, and undo restores the same partial hand", async () => {
+  const t = battle.duel({ x: "echo", o: "ice", unlock: "split", size: 5, deal: { seed: "two" } });
+  const g = game(t);
+  const first = g.render();
+  first.send({ move: choice(t, "center") });
+  const partial = g.render();
+  assert.equal(remaining(partial.table), 1);
+  assert.equal(partial.passing, false);
+  assert.equal(g.clock.timers.size, 0);
+  partial.send({ end: true });
+  partial.send({ end: true });
+  const passing = g.render();
+  assert.ok(passing.passing);
+  assert.equal(g.clock.timers.size, 1);
+  assert.equal(passing.table, partial.table);
+  const waiting = await g.step();
+  assert.equal(waiting.table.turnNumber, 2);
+  assert.equal(dealt(waiting.table.kits[1]).length, 3);
+  assert.notDeepEqual(dealt(waiting.table.kits[1]).sort(), dealt(t.kits[1]).sort());
+  waiting.undo();
+  assert.equal(g.render().table, partial.table);
+  assert.equal(g.clock.timers.size, 0);
+  g.hooks.unmount();
+});
+
+for (const reduced of [false, true]) {
+  test("undoing an early pass during and after discard returns to the same hand and restores the delay, reduced motion " + reduced, async () => {
+    const t = battle.duel({ x: "echo", o: "ice", unlock: "split", size: 5, deal: { seed: "two" } });
+    const g = game(t, { reduced });
+    g.render().send({ move: choice(t, "center") });
+    const partial = g.render();
+    partial.send({ end: true });
+    const passing = g.render();
+    const [initial] = g.clock.timers.values();
+    assert.ok(initial.duration > 0);
+    await g.clock.tickFrame(32);
+    passing.undo();
+    assert.equal(g.render().table, partial.table, "undo while cards are leaving");
+    initial.callback();
+    assert.equal(g.render().passing, false);
+    assert.equal(g.clock.timers.size, 0);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      g.render().send({ end: true });
+      assert.equal(g.render().passing, true);
+      assert.equal(g.clock.timers.size, 1);
+      const [again] = g.clock.timers.values();
+      assert.equal(again.duration, initial.duration, "each new discard gets the full animation");
+      const reply = await g.step();
+      assert.equal(reply.waiting, true);
+      reply.undo();
+      assert.equal(g.render().table, partial.table, "undo during bot response");
+      assert.equal(g.clock.timers.size, 0);
+    }
+    g.hooks.unmount();
+  });
+}
+
+test("two actions spend cards in one hand, then exactly one new triple is dealt", async () => {
+  const t = battle.duel({ x: "echo", o: "ice", unlock: "split", size: 5, deal: { seed: "two" } });
+  const g = game(t);
+  g.render().send({ move: choice(t, "center") });
+  const second = g.render();
+  const next = choice(second.table, "place");
+  second.send({ move: next });
+  second.send({ move: next });
+  const end = g.render();
+  assert.deepEqual(end.table.played, ["center", "place"]);
+  assert.deepEqual(dealt(end.table.kits[1]), dealt(t.kits[1]));
+  assert.equal(end.passing, true);
+  const botTurn = await g.step();
+  assert.equal(botTurn.table.turnNumber, 2);
+  assert.notDeepEqual(dealt(botTurn.table.kits[1]).sort(), dealt(t.kits[1]).sort());
+  assert.equal(dealt(botTurn.table.kits[1]).length, 3);
+  g.hooks.unmount();
+  assert.equal(g.clock.timers.size, 0);
+});
+
+for (const reduced of [false, true]) {
+  test("scoring in Echo pauses at the hit, resumes without duplicate damage, then leaves two actions spent, reduced motion " + reduced, async () => {
+    const index = puzzles.findIndex(({ trick }, i) => i >= firstCombo && trick === "twins");
+    const start = startPuzzle(index);
+    const [trace, twins] = puzzles[index].solution;
+    const g = game(start, { lesson: true, reduced });
+    g.render().send({ move: trace });
+    const first = g.render();
+    assert.equal(first.hits, 0);
+    assert.equal(first.collecting, true);
+    assert.equal(first.table.game.lastGain, 3);
+    const partial = await g.step();
+    assert.equal(partial.hits, reduced ? 3 : 1);
+    const old = [...g.clock.timers.values()][0].callback;
+    g.render(false);
+    assert.equal(g.clock.timers.size, 0);
+    old();
+    assert.equal(g.render(false).hits, partial.hits);
+    assert.equal(g.render(false).collecting, true);
+    assert.deepEqual(g.audio, ["erase", "impact"]);
+    let after = g.render();
+    while (after.collecting) after = await g.step();
+    assert.equal(after.hits, 3);
+    assert.deepEqual(g.audio, reduced ? ["erase", "impact"] : ["erase", "impact", "impact", "impact"]);
+    assert.equal(g.clock.timers.size, 0);
+    after.send({ move: twins });
+    const result = g.render();
+    assert.equal(result.hits, 0);
+    assert.equal(result.table.game.gameWinner, 1);
+    assert.equal(result.table.game.lastGain, 8);
+    assert.deepEqual(dealt(result.table.kits[1]), dealt(start.kits[1]));
+    assert.equal(result.collecting, true);
+    g.hooks.unmount();
+    assert.equal(g.clock.timers.size, 0);
+  });
+}
+
+test("duel input uses the release position, cancels drags and closes card details on app pause", async () => {
+  const hooks = createHookRuntime();
+  const clock = createAnimationClock();
+  const events = new EventTarget();
+  const view = new EventTarget();
+  const selects = [];
+  const drops = [];
+  const cells = [2, 4].map((cellIndex) => ({ dataset: { cellIndex: String(cellIndex) } }));
+  view.elementFromPoint = (x) => ({
+    closest: (selector) => selector === ".unity-board" ? view
+      : selector === "[data-cell-index]" ? cells[Number(x > 40)] : null,
+  });
+  const { useHand } = loadFrontendModule("app/components/game/duel/use-hand.ts", {
+    react: hooks.react, "../../../game/card-interaction": interaction,
+  }, { ...clock.globals, document: view, window: Object.assign(events, clock.globals.window) });
+  function render(enabled = true) {
+    const input = hooks.render(() => useHand({
+      enabled, canDrop: () => true, select: (card) => selects.push(card),
+      drop: (card, index) => drops.push([card, index]),
+    }));
+    hooks.commit();
+    return input;
+  }
+  const pointer = (clientX) => ({
+    isPrimary: true, button: 0, pointerId: 7, clientX, clientY: 10,
+    currentTarget: { setPointerCapture() {} },
+  });
+  const card = render().bind("corner");
+  card.onPointerDown(pointer(0));
+  for (let x = 10; x < 36; x++) card.onPointerMove(pointer(x));
+  assert.equal(clock.frames.size, 1);
+  const oldFrame = [...clock.frames.values()][0];
+  card.onPointerUp(pointer(60));
+  card.onClick({ detail: 1 });
+  assert.deepEqual(drops, [["corner", 4]]);
+  assert.equal(clock.frames.size, 0);
+  assert.equal(clock.timers.size, 0);
+  oldFrame();
+  assert.equal(render().drag, null);
+  assert.deepEqual(selects, []);
+
+  card.onPointerDown(pointer(0));
+  await clock.tickTimer();
+  assert.equal(render().inspect, "corner");
+  events.dispatchEvent(new Event("tttp-app-pause"));
+  assert.equal(render(false).inspect, null);
+  const next = render().bind("center");
+  next.onPointerDown(pointer(0));
+  next.onPointerMove(pointer(23));
+  await clock.tickFrame();
+  assert.equal(render().drag.hoverIndex, 2);
+  next.onPointerMove(pointer(48));
+  view.dispatchEvent(new Event("visibilitychange"));
+  next.onPointerUp(pointer(48));
+  assert.equal(clock.frames.size, 0);
+  assert.equal(render().drag, null);
+  assert.equal(drops.length, 1);
+  next.onPointerDown(pointer(0));
+  const read = [...clock.timers.values()][0].callback;
+  hooks.unmount();
+  read();
+  events.dispatchEvent(new Event("blur"));
+  assert.equal(clock.timers.size, 0);
+  assert.equal(hooks.writesAfterUnmount(), 0);
+});

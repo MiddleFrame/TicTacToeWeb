@@ -1,4 +1,4 @@
-import type { GameState } from "../../app/game/engine.ts";
+import type { GameState } from "../engine.ts";
 import type { Kit, Table } from "./cards.ts";
 
 export const layouts = ["fixed", "se", "nw", "ne", "sw", "alternate"] as const;

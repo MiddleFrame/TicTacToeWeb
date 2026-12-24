@@ -14,6 +14,7 @@ type MenuScreenProps = {
   coins: number;
   photonAvailable: boolean;
   rulesOpen: boolean;
+  onDuel: () => void;
   onStart: (mode: GameMode) => void;
   onStartOnline: () => void;
   onDeck: () => void;
@@ -29,7 +30,8 @@ export function MenuScreen(props: MenuScreenProps) {
     <>
     <MenuFrame coins={props.coins} worldControls={props.worldControls} brand={<PlusLogo />}>
         <div className="unity-menu-actions">
-          <button className="unity-menu-button unity-menu-button-main" onClick={() => props.onStart("bot")}>{t("bot")}</button>
+          <button className="unity-menu-button unity-menu-button-main" onClick={props.onDuel}><span className="duel-wordmark" data-motion-anchor="duel-title">{t("duel")}</span></button>
+          <button className="unity-menu-button" onClick={() => props.onStart("bot")}>{t("bot")}</button>
           <button className="unity-menu-button" disabled={!props.photonAvailable} onClick={props.onStartOnline}>{t("multiplayer")}</button>
           <button className="unity-menu-button" onClick={() => props.onStart("local")}>{t("local")}</button>
           <button className="unity-menu-button" onClick={props.onOpenRules}>{t("guide")}</button>

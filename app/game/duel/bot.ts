@@ -1,5 +1,5 @@
-import { operationRandom } from "../../app/game/card-purchase.ts";
-import type { GameState, Player } from "../../app/game/engine.ts";
+import { operationRandom } from "../card-purchase.ts";
+import type { GameState, Player } from "../engine.ts";
 import { finishTurn, outcomes } from "./battle.ts";
 import { other, type Move, type Table } from "./cards.ts";
 

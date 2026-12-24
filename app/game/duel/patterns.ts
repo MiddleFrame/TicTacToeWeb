@@ -1,4 +1,4 @@
-import { orthogonalNeighbours } from "../../app/game/board-rules.ts";
+import { orthogonalNeighbours } from "../board-rules.ts";
 import { other, type Card, type Table } from "./cards.ts";
 
 export function anchored(table: Table, at: number) {

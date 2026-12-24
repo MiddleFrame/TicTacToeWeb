@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { duel, finishTurn, outcomes, play } from "../../scripts/duel-lab/battle.ts";
-import { seededDecision } from "../../scripts/duel-lab/bot.ts";
-import { groupOf, pool, replaceCard, ROUNDS, starter, validateBuild } from "../../scripts/duel-lab/builds.ts";
-import { allowance, CARDS, current, dealt, deckList, hand, lockedCard, remaining } from "../../scripts/duel-lab/cards.ts";
-import { matchSetup, presetsFor, withPresets } from "../../scripts/duel-lab/presets.ts";
-import { firstCombo, nextClue, puzzles, solved, startPuzzle } from "../../scripts/duel-lab/puzzles.ts";
+import { duel, finishTurn, outcomes, play } from "../../app/game/duel/battle.ts";
+import { seededDecision } from "../../app/game/duel/bot.ts";
+import { groupOf, pool, replaceCard, ROUNDS, starter, validateBuild } from "../../app/game/duel/builds.ts";
+import { allowance, CARDS, current, dealt, deckList, hand, lockedCard, remaining } from "../../app/game/duel/cards.ts";
+import { matchSetup, presetsFor, withPresets } from "../../app/game/duel/presets.ts";
+import { firstCombo, nextClue, puzzles, solved, startPuzzle } from "../../app/game/duel/puzzles.ts";
 import { report } from "../../scripts/duel-lab/ratings.mjs";
 import { pairedSeries } from "../../scripts/duel-lab/simulate.mjs";
 import { compareOpenings, survey } from "../../scripts/duel-lab/survey.mjs";
-import { legalMoves } from "../../scripts/duel-lab/targets.ts";
+import { legalMoves } from "../../app/game/duel/targets.ts";
 
 function choices(cards, count = 5) {
   if (!count) return [[]];
