@@ -149,3 +149,48 @@
   .sample-swap .figure { --angle: -180deg; animation: inherit; }
   .sample-thaw .lab-frost { animation: thaw-mark 4s ease-in-out infinite alternate; }
 }
+
+.lab-formation { display: grid; width: 90%; grid-auto-rows: 1fr; gap: 1%; }
+.lab-formation.cols-1 { width: 64%; aspect-ratio: 1; }
+.lab-formation.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.lab-formation.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.lab-formation.cols-2.rows-1 { aspect-ratio: 2; }
+.lab-formation.cols-3.rows-1 { aspect-ratio: 3; }
+.lab-formation.rows-2, .lab-formation.rows-3 { aspect-ratio: 1; }
+.lab-formation > span { display: grid; place-items: center; position: relative; }
+.lab-formation > span > .figure { width: 90%; }
+.lab-formation > span > .lab-frost { inset: 0; }
+.lab-formation .lab-frost .figure { width: 64%; }
+:is(.sample-span,.sample-mirror,.sample-axis,.sample-copy) .lab-formation::before {
+  content: ""; position: absolute; background: var(--ink); width: 2%; height: 72%; top: 14%; left: 49%; opacity: .21;
+}
+:is(.sample-copy,.sample-axis) .lab-formation::before { rotate: 45deg; height: 90%; top: 5%; }
+:is(.sample-slab,.sample-block,.sample-brace,.sample-lintel,.sample-center) .lab-formation {
+  border: 1px solid #25272942; border-radius: 6%; padding: 4%; width: 82%;
+  background: linear-gradient(90deg,transparent 49%,#25272924 49% 51%,transparent 51%),
+    linear-gradient(transparent 49%,#25272924 49% 51%,transparent 51%);
+}
+.sample-center .lab-formation {
+  background-size: 67% 67%;
+  background-position: left top;
+}
+.sample-center .lab-formation .figure { scale: 1.24; }
+.sample-flank .lab-formation { border-top: 2px solid; border-right: 2px solid; padding: 4%; width: 80%; }
+:is(.sample-slide,.sample-ram,.sample-drift,.sample-cut,.sample-wisp,.sample-pivot,.sample-skip,.sample-crossing,.sample-pillar) .lab-formation > span:first-child > .figure,
+.sample-pillar .lab-formation > span:nth-child(3) > .figure,
+.sample-skip .lab-formation > span:nth-child(7) > .figure,
+.sample-wisp .lab-formation > span:nth-child(3) > .figure { opacity: .34; }
+.lab-tier {
+  position: absolute; top: 5px; left: 6px; font-size: 11px; font-weight: 700; color: var(--muted);
+  font-family: Georgia,serif; pointer-events: none;
+}
+.lab-tier + .unity-card-art .lab-sample { scale: .86; }
+@media (prefers-reduced-motion: no-preference) {
+  .sample-fall .lab-formation > span:nth-child(2) { animation: lab-snow 2.8s ease-in-out infinite alternate; }
+  .sample-crossing .lab-formation > span:last-child { animation: lab-cross 3s var(--land) infinite alternate; }
+  .sample-slide .lab-formation > span:last-child, .sample-drift .lab-formation > span:last-child {
+    animation: shift-mark 3s ease-in-out infinite alternate;
+  }
+}
+@keyframes lab-snow { 0%,32% { translate: 0 -15%; } 75%,100% { translate: 0 96%; } }
+@keyframes lab-cross { 0%,25% { translate: -175% -180%; } 70%,100% { translate: 0 0; } }

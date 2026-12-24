@@ -20,11 +20,12 @@ type Puzzle = {
   one?: boolean;
   ice?: number;
   keep?: number;
+  offset?: number;
   solution: Move[];
   lesson: string;
 };
 
-export const puzzles: Puzzle[] = [
+const lessons: Puzzle[] = [
   {
     deck: "basic", title: "Поле растёт", goal: "Продолжите диагональ на новом поле.",
     rows: ["OXO", "XXO", "OO."], health: 3, trick: "corner", expand: true,
@@ -107,15 +108,83 @@ export const puzzles: Puzzle[] = [
   },
 ];
 
+export const firstCombo = lessons.length;
+export const puzzles: Puzzle[] = [...lessons,
+  {
+    deck: "fire", title: "Вспышка в центре", goal: "Пять X по диагонали", trick: "flash", offset: 7,
+    rows: ["X...O", ".X...", "..O..", "...X.", "O...X"], health: 7,
+    guide: "Заберите центральный O, пока соперник не успел его спасти.",
+    tip: "Сыграйте «Клеймо» на центральный O. Затем ударьте «Вспышкой» по той же клетке.",
+    solution: [{ card: "brand", at: 12 }, { card: "flash", at: 12 }],
+    lesson: "Обычно у соперника есть ход на спасение фигуры. «Вспышка» обращает горящий O сразу.",
+  },
+  {
+    deck: "stone", title: "Уцелевший угол", goal: "Квадрат с опорой", trick: "block", offset: 6,
+    rows: ["...O.", ".X...", "....O", "..O..", "....."], health: 5, keep: 0,
+    guide: "Соберите квадрат и оставьте свой X в левом верхнем углу.",
+    tip: "Поставьте «Опору» в A1. Для «Блока» выберите её и X по диагонали справа внизу.",
+    solution: [{ card: "anchor", at: 0 }, { card: "block", at: 0, to: 6 }],
+    lesson: "«Блок» достроил и собрал квадрат. Обычная фигура принесла бы столько же урона, но опора осталась на поле.",
+  },
+  {
+    deck: "air", title: "Поворот ветра", goal: "Сдвиг в диагональ", trick: "wind", offset: 1,
+    rows: [".....", "X....", "XO...", "..XO.", "...O."], health: 6,
+    guide: "Достройте диагональ к нижнему краю. Завершите её сдвигом ряда.",
+    tip: "«Парусом» отправьте нижний O наверх. Затем «Вихрем» сдвиньте средний ряд вправо.",
+    solution: [{ card: "sail", at: 23, to: 3 }, { card: "wind", at: 10, to: 11 }],
+    lesson: "Чужая фигура уступила место на краю. Сдвиг средней линии собрал четыре X и добавил один урон.",
+  },
+  {
+    deck: "ice", title: "С горы", goal: "Линия за 8", trick: "fall", offset: 7,
+    rows: [".O...", "....O", "X..XX", "..O..", "..X.."], health: 8, ice: 11,
+    guide: "Соберите пять X в среднем ряду. Нужен ещё и бонус за карту.",
+    tip: "Растопите свой лёд «Перепадом». Затем опустите «Лавину» в центр.",
+    solution: [{ card: "thaw", at: 11 }, { card: "fall", at: 12 }],
+    lesson: "O удержал падающий X на нужной высоте. Без оттепели раньше времени собралась бы короткая линия справа.",
+  },
+  {
+    deck: "storm", title: "Через соперника", goal: "Пять знаков в цепи", trick: "bridge", offset: 7,
+    rows: [".X...", "X..X.", "O.OO.", "....X", "..O.."], health: 7,
+    guide: "Уберите один O, а второй используйте, чтобы собрать пять X.",
+    tip: "«Пробоем» прыгните из E4 в C2. «Проводом» выберите O в центре и поставьте X справа от него.",
+    solution: [{ card: "bolt", at: 19, to: 7 }, { card: "bridge", at: 12, to: 13 }],
+    lesson: "Пробой освободил клетку. Ток пошёл через центральный O и собрал пять ваших знаков. Сам O остался на месте.",
+  },
+  {
+    deck: "basic", title: "В один ряд", goal: "Размен за 6", trick: "swap", offset: 2,
+    rows: [".....", ".....", ".X.OO", "XOX.X", "....."], health: 6,
+    guide: "Четыре X уже на поле. Соберите их за два перемещения.",
+    tip: "«Шагом» сдвиньте крайний правый X влево. Затем поменяйте верхний X с O под ним.",
+    solution: [{ card: "step", at: 19, to: 18 }, { card: "swap", at: 11, to: 16 }],
+    lesson: "Второй уровень закрыл разрыв в ряду. Обе карты можно добавить в колоду любой стихии.",
+  },
+  {
+    deck: "echo", title: "Дважды за ход", goal: "Три линии за ход", trick: "twins", offset: 6,
+    rows: ["X....", ".O.XX", ".XX..", "....O", ".O..."], health: 11,
+    guide: "Соберите три линии за ход. Один X должен попасть в два сбора.",
+    tip: "«Следом» закройте средний ряд слева. Затем окружите верхний O «Дуэтом» слева и справа.",
+    solution: [{ card: "trace", at: 10 }, { card: "twins", at: 6, to: 5 }],
+    lesson: "Сначала три урона. «Дуэт» вернул исчезнувший X, и ещё две линии собрались вместе на восемь. Итого одиннадцать.",
+  },
+];
+
+export function lessonRange(index: number) {
+  return index < firstCombo ? { start: 0, end: firstCombo } : { start: firstCombo, end: puzzles.length };
+}
+
 export function startPuzzle(index: number): Table {
-  const { deck, rows, health, trick, ice, expand, echo, one } = puzzles[index];
-  const table = duel({
-    x: deck, o: "basic", size: rows.length === 4 ? 4 : 3, growth: expand ? "se" : "fixed",
-    budget: one ? "single" : "double", unlock: 1, find: false,
-  });
+  const { deck, rows, health, trick, ice, expand, echo, one, offset } = puzzles[index];
+  const table = offset !== undefined
+    ? duel({ x: deck, o: ice === undefined ? "basic" : "ice", size: 5, unlock: "split", offsetX: offset })
+    : duel({
+      x: deck, o: "basic", size: rows.length === 4 ? 4 : 3, growth: expand ? "se" : "fixed",
+      budget: one ? "single" : "double", unlock: 1, find: false,
+    });
   const first = table.kits[1];
-  const alternate = trick === "swap" ? "corner" : trick === "chain" ? "arc" : "reply";
-  first.pile = [trick, alternate, ...first.pile.filter((card) => card !== trick && card !== alternate)];
+  if (offset === undefined) {
+    const alternate = trick === "swap" ? "corner" : trick === "chain" ? "arc" : "reply";
+    first.pile = [trick, alternate, ...first.pile.filter((card) => card !== trick && card !== alternate)];
+  }
   if (echo !== undefined) first.echo = { at: echo, left: 1 };
   table.game.board = [...rows.join("")].map((cell) => cell === "X" ? 1 : cell === "O" ? 2 : null);
   table.game.scores[1] = table.game.scoreToWin - health;
@@ -125,7 +194,9 @@ export function startPuzzle(index: number): Table {
 
 export function solved(index: number, table: Table) {
   const puzzle = puzzles[index];
-  return table.played.includes(puzzle.trick) && table.game.lastGain >= puzzle.health && (puzzle.keep === undefined ||
+  const goal = puzzle.offset !== undefined ? table.game.gameWinner === 1
+    : table.played.includes(puzzle.trick) && table.game.lastGain >= puzzle.health;
+  return goal && (puzzle.keep === undefined ||
     (table.lastCells.includes(puzzle.keep) && table.game.board[puzzle.keep] === 1));
 }
 

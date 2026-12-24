@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { BackIcon, Figure } from "../../app/components/game/Primitives";
 import { motionWindow } from "../../app/components/game/window-motion";
-import { allowance, availableCards, CARDS, dealt, DECKS, hand, lockedCard, remaining, turnLimit, type Card, type Deck, type Table } from "./cards";
+import { allowance, availableCards, CARDS, dealt, DECKS, description, hand, lockedCard, remaining, turnLimit, type Card, type Deck, type Table } from "./cards";
 import { Board } from "./board";
 import { damageText, Finish, type Page } from "./dialogs";
 import { Hand } from "./hand";
 import { legalMoves } from "./targets";
 import { useHand } from "./use-hand";
 import { useRound } from "./use-round";
-import { nextClue, puzzles, solved } from "./puzzles";
+import { lessonRange, nextClue, puzzles, solved } from "./puzzles";
+import { ROUNDS } from "./builds";
 import type { Strategy } from "./bot";
 
 const directions: Record<Card, string> = {
@@ -32,6 +33,47 @@ const directions: Record<Card, string> = {
   trace: "Поставьте X на краю поля.",
   ring: "Сдвиньте X на клетку по прямой.",
   chord: "Сдвиньте X на клетку по диагонали.",
+  brand: "Подожгите O без опоры. У соперника будет ход на спасение.",
+  ember: "Поставьте X рядом с O, чтобы усилить «Фигуру».",
+  flash: "Заберите горящий O или O рядом хотя бы с двумя X по сторонам.",
+  slide: "Выберите X или свой лёд. На старте останется льдина.",
+  fall: "Выберите, где остановится летящий сверху X.",
+  bolt: "Пробейте своим X чужой O или лёд по диагонали.",
+  bridge: "Выберите O рядом с X. Поставьте ещё один X рядом с этим O.",
+  crossing: "Перенесите X с края на противоположный край, даже на O.",
+  sail: "Отправьте O с края на противоположную сторону.",
+  slab: "Выберите противоположные углы пустого квадрата 2 × 2.",
+  block: "Выберите два X по диагонали квадрата 2 × 2.",
+  flank: "Перенесите X в свободный угол.",
+  mirror: "Отразите X по горизонтали или вертикали.",
+  twins: "Выберите O и займите две клетки по обе стороны от него.",
+  bonfire: "Поставьте X рядом хотя бы с двумя O по сторонам.",
+  wisp: "Сделайте шаг к O. Соседние O загорятся.",
+  burnout: "Переместите X на соседний O по прямой.",
+  sleet: "Займите льдом две соседние клетки одного края.",
+  hail: "Заморозьте угловой O и поставьте рядом X.",
+  drift: "Отправьте O до упора. Он замёрзнет на финише.",
+  ram: "Переместите X до первого O или льда и разбейте его.",
+  surge: "Перепрыгните своим X через другой X.",
+  skip: "Перепрыгните своим X через любой знак или лёд.",
+  socket: "Замкните цепь в клетке, касающейся по стороне двух X.",
+  short: "Выберите два соседних по стороне X.",
+  span: "Выберите оба края пустого ряда или столбца.",
+  draft: "Отправьте O из глубины поля на край по прямой.",
+  pull: "Притяните O к своему X через одну клетку по прямой.",
+  gale: "Выберите O и направление сдвига всего ряда.",
+  truss: "Выберите X для укрепления и поставьте ещё один рядом.",
+  pillar: "Сделайте шаг по диагонали. X станет опорой.",
+  lintel: "Выберите O между двумя X и замкните квадрат 2 × 2.",
+  brace: "Выберите X и пустой угол по диагонали квадрата 2 × 2.",
+  note: "Поставьте X рядом с O и оставьте след.",
+  copy: "Отразите O через центр. На другой стороне появится X.",
+  axis: "Отразите свой X через центр на свободную клетку.",
+  cut: "Передвиньте X на клетку по диагонали.",
+  center: "Поставьте X в любую клетку внутри поля, кроме края.",
+  follow: "Займите клетку у O по прямой.",
+  exchange: "Поменяйте X и O местами по диагонали.",
+  pivot: "Поменяйте X и O по прямой, если между ними нет преград.",
 };
 
 type PlayProps = {
@@ -44,17 +86,20 @@ type PlayProps = {
   index?: number;
   open: (page: Page) => void;
   swapMode: () => void;
-  advance: (table: Table) => void;
+  prepare?: (table: Table) => Table;
+  advance: (next?: Table) => void;
   rematch?: () => void;
 };
 
-export function Play({ start, visible, paused, strategy, seed, index, open, swapMode, advance, rematch, previewLooks }: PlayProps) {
+export function Play({ start, visible, paused, strategy, seed, index, open, swapMode, prepare, advance, rematch, previewLooks }: PlayProps) {
   const round = useRound(start, visible && !paused, strategy, index === undefined, seed);
   const { table, waiting, passing, collecting, growing, move } = round;
   const [picked, pick] = useState<Card | null>(null);
   const [source, setSource] = useState<number | null>(null);
   const [hint, showHint] = useState(false);
   const [notice, tell] = useState("");
+  const split = table.unlock === "split";
+  const range = lessonRange(index ?? 0);
   const puzzle = index === undefined ? null : puzzles[index];
   const success = index !== undefined && solved(index, table);
   const done = table.game.phase !== "playing" || (!!puzzle && legalMoves(table).length === 0);
@@ -72,6 +117,7 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   });
 
   if (!visible) return null;
+  const next = table.game.phase === "round-over" && !collecting && !paused ? prepare?.(table) : undefined;
   const dragging = input.drag?.card;
   const choosing = dragging ?? picked;
   const active = choosing ?? (!locked && mine.hot && available.includes("place") ? "place" : null);
@@ -88,15 +134,10 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
 
   function describe(card: Card) {
     const note = frozen === card ? "Карта во льду до конца вашего хода. " : "";
-    const text = note + CARDS[card].text;
-    if (card === "place" && mine.hot) return text + " С «Запалом» можно заменить чужой знак или лёд рядом с X по прямой.";
-    if (card === "trace" || card === "ring" || card === "chord") {
-      return text + " Если след уже есть, сначала сработает он. На свободную клетку вернётся X, на занятой повтор сохранится.";
-    }
+    const text = note + description(card, split, table.chill);
+    if (card === "place" && mine.hot) return text + " Теперь можно заменить чужой знак или лёд рядом с X по прямой.";
     if (card === "corner" && mine.find) return text + " В следующий ход получите случайную сложную карту.";
-    if (card !== "frost") return text;
-    if (table.chill === "card") return text + " Первая особая карта соперника замёрзнет на ход.";
-    return table.chill === "limit" ? text + " Соперник сыграет на одну карту меньше, минимум одну." : text;
+    return text;
   }
 
   function clear() {
@@ -151,11 +192,14 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
     if (notice) return notice;
     if (source !== null && picked === "spark") return "Поставьте X в соседний свободный угол.";
     if (source !== null && picked === "arc") return "Выберите клетку за O или льдом.";
+    if (source !== null && picked === "twins") return "Выберите клетку. Парная займётся автоматически.";
+    if (source !== null && picked === "brace") return "Укажите пустой угол. Два других займут X.";
     if (source !== null) return "Выберите вторую клетку.";
     if (stuck) return "Одним действием уже не успеть. Верните ход.";
     if (hint && puzzle && clue) return after && clue.at >= 0 ? "Сыграйте карту «" + CARDS[clue.card].name + "» на выделенной клетке." : puzzle.tip;
     if (active && !moves.length) return active === "fuse" && !mine.hot ? directions.fuse : "Сейчас для этой карты нет цели.";
-    if (active === "place" && mine.hot) return "С «Запалом» можно занять O или лёд рядом с X.";
+    if (active === "wall" && split && mine.anchor === null) return "Поставьте X рядом со своим. Новый X станет опорой.";
+    if (active === "place" && mine.hot) return "Можно занять O или лёд рядом с X.";
     if (active === "corner" && mine.find) return "Займите угол и получите сложную карту на следующий ход.";
     if (active) return directions[active];
     if (puzzle?.expand && after && clue) return "Сыграйте карту «" + CARDS[clue.card].name + "» в правом нижнем углу.";
@@ -163,9 +207,15 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
     if (after) return !left && free ? "Можно бесплатно сыграть «Бриз»." : "Можно сыграть ещё карту.";
     if (frozen) return "«" + CARDS[frozen].name + "» во льду до конца хода.";
     if (mine.loan) return "«" + CARDS[mine.loan].name + "» останется у вас до розыгрыша.";
-    if (mine.hot) return "Запал усилит следующую «Фигуру».";
+    if (mine.hot) return "Следующая «Фигура» может заменить O или лёд рядом с X.";
     if (mine.echo && !table.game.board[mine.echo.at] && !table.game.frozen[mine.echo.at]) return "Карта Эха вернёт X на свободный след.";
     if (allowance(table) < turnLimit(table)) return "Иней уменьшил лимит на одну карту.";
+    if (split && table.turnNumber <= 2) {
+      if (table.round === 3) return "Оба уровня в руке. Порядок карт выбираете вы.";
+      const group = ROUNDS[mine.deck][table.round - 1];
+      const name = mine.pile.some((card) => group.cards.includes(card)) ? group.name : DECKS.basic.name;
+      return name + " · Только карты " + (table.round === 1 ? "I" : "II") + " уровня.";
+    }
     if (table.turnNumber <= 2 && allowance(table) > 1) return "В этот ход можно сыграть до " + left + " карт.";
     if (table.turnNumber <= 2) {
       const alternative = available.some((card) => card !== "place" && legalMoves(table, card).length);
@@ -190,7 +240,7 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   }
 
   const title = puzzle ? <button className="lab-quiet" onClick={() => menu("lessons")}>
-    {puzzle.title} <small>{(index ?? 0) + 1} / {puzzles.length}</small>
+    {puzzle.title} <small>{(index ?? 0) - range.start + 1} / {range.end - range.start}</small>
   </button> : <span>{DECKS[bot.deck].name}{bot.hot ? " · Запал" : ""}</span>;
 
   return <>
@@ -206,7 +256,8 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
             {puzzle ? <strong>{DECKS[mine.deck].name}</strong> : <>
               <strong>Раунд {table.round}</strong>
               {!table.game.singleRound && <span>{table.game.roundWins[1]} — {table.game.roundWins[2]}</span>}
-              <span>{DECKS[mine.deck].name}</span>
+              {split ? <button className="lab-quiet" onClick={() => menu("options")}>{DECKS[mine.deck].name}</button>
+                : <span>{DECKS[mine.deck].name}</span>}
             </>}
           </div>
           {stuck ? <button className="unity-end-turn" onClick={undo}>Вернуть ход</button> : puzzle
@@ -216,14 +267,14 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
               : <span className="lab-action">{done || passing ? "" : waiting ? "Ход бота"
                 : left === 0 ? "" : left === 1 ? "Одна карта" : "До " + left + " карт"}</span>}
         </section>
-        <Hand cards={cards} hot={mine.hot} input={input} picked={active} describe={describe} frozen={frozen}
+        <Hand deck={split ? mine.deck : undefined} cards={cards} hot={mine.hot} input={input} picked={active} describe={describe} frozen={frozen}
           allowed={(card) => !locked && legalMoves(table, card).length > 0} locked={locked} />
         {!puzzle && <div className="unity-turn-banner" key={table.turnNumber}>
           <span>Ход</span><Figure player={table.game.turn} />
         </div>}
       </section>
     </main>
-    {done && !collecting && !paused && <Finish table={table} index={index} success={success} advance={() => advance(table)}
+    {done && !collecting && !paused && <Finish table={table} next={next} index={index} success={success} advance={() => advance(next)}
       rematch={rematch} swapMode={swapMode} retry={() => { clear(); round.reset(); }}
       choose={() => menu(puzzle ? "lessons" : "options")} />}
   </>;

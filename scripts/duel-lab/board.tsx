@@ -3,7 +3,7 @@ import type { Player } from "../../app/game/engine";
 import { Figure } from "../../app/components/game/Primitives";
 import { other, type Card, type Move, type Table } from "./cards";
 import { Sign } from "./ink";
-import { anchored, lane } from "./targets";
+import { anchored, lane } from "./patterns";
 import { address } from "./use-round";
 
 type BoardProps = {
@@ -57,14 +57,16 @@ function label(table: Table, at: number) {
 
 function sources(move: Move | undefined, size: number) {
   const from = new Map<number, number>();
-  if (move?.to === undefined || move.card === "spark") return from;
+  if (move?.to === undefined || [
+    "spark", "slab", "block", "brace", "lintel", "sleet", "hail", "twins", "bridge", "truss", "short", "span",
+  ].includes(move.card)) return from;
   const { card, at, to } = move;
-  if (card === "wind") {
+  if (card === "wind" || card === "gale") {
     const row = lane(size, at, to);
     row.forEach((start, i) => from.set(row[(i + 1) % size], start));
   } else {
     from.set(to, at);
-    if (card === "swap") from.set(at, to);
+    if (["swap", "crossing", "mirror", "pivot", "exchange"].includes(card)) from.set(at, to);
   }
   return from;
 }
@@ -99,8 +101,8 @@ function useTrajectory({ table, move, collecting }: BoardProps) {
 }
 
 function shadow(card: Card | null, occupied: boolean) {
-  if (card === "frost" || (card === "thaw" && occupied)) return <span className="lab-frost" />;
-  if (card && ["place", "reply", "corner", "thaw", "wall", "trace", "anchor"].includes(card)) {
+  if (card === "frost" || card === "sleet" || (card === "thaw" && occupied)) return <span className="lab-frost" />;
+  if (card && ["place", "reply", "corner", "thaw", "wall", "trace", "anchor", "bonfire", "center", "ember", "follow", "note", "fall", "slab", "span"].includes(card)) {
     if (card === "anchor" && occupied) return null;
     return <Figure player={1} className="placement-preview" />;
   }
@@ -113,7 +115,7 @@ export function Board(props: BoardProps) {
   const field = useTrajectory(props);
   const travel = sources(move, size);
   const hot = table.kits[1].hot && card === "place";
-  const group = card === "chain" || card === "arc";
+  const group = card && ["chain", "arc", "socket", "bolt", "bridge", "short"].includes(card);
   return <>
     <Health table={table} side={2} collecting={collecting} />
     <div className="unity-board-wrap">
@@ -131,7 +133,7 @@ export function Board(props: BoardProps) {
           const marks = trails(table, at);
           const ink = burnt ? "fire" : pinned ? "stone" : cell && marks.includes(cell) ? "echo" : "";
           const classes = ["cell", target && "targetable", source === at && "lab-source", hover === at && "drag-hover",
-            target && hot && (cell || ice) && "lab-burnable", target && group && "lab-live",
+            target && (hot || card === "brand" || card === "flash") && (cell || ice) && "lab-burnable", target && group && "lab-live",
             ice && "lab-ice", pinned && "lab-anchor", burnt && "lab-heat", hit >= 0 && "clearing", sliding && "lab-slide"];
           return <button key={at} className={classes.filter(Boolean).join(" ")} disabled={props.disabled}
             aria-label={label(table, at)} data-cell-index={at} onClick={() => props.onCell(at)}>

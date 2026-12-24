@@ -1,5 +1,6 @@
 import { canPlayCard, createGame, findScoringCells } from "../../app/game/engine.ts";
-import { deckList } from "./cards.ts";
+import { deckList, secondStarts } from "./cards.ts";
+import { compareOpenings } from "./survey.mjs";
 import { layouts } from "./expansion.ts";
 import { pairedSeries } from "./simulate.mjs";
 
@@ -31,7 +32,8 @@ function opening() {
 function series(a, b) {
   const config = {
     a, b, strategy, against, size, match: field === "match", order, budget, growth, bonus: !flags.includes("no-bonus"),
-    find: !flags.includes("no-find"), chill, unlock, penalty, fixed: flags.includes("fixed"),
+    find: unlock !== "split" && !flags.includes("no-find"), chill, unlock, penalty, fixed: flags.includes("fixed"),
+    ...(unlock === "split" && { secondStart }),
     independent: !flags.includes("fixed") && (a !== b || flags.includes("independent")),
   };
   console.log(JSON.stringify(pairedSeries(config, startSeed, count, flags.includes("survey"))));
@@ -54,9 +56,10 @@ const orders = ["same", "loser", "rotate"];
 const directions = layouts.filter((g) => g !== "fixed");
 const controls = [
   "fixed", "independent", "survey", "no-bonus", "no-find", "vs-direct", "vs-combo",
-  "minus1", "minus2", "late", "early", "limit", "off", "closed", ...orders,
+  "minus1", "minus2", "split", "late", "early", "limit", "off", "closed", ...orders, ...secondStarts,
 ];
-if (!["opening", "pairs", "mirror", ...deckList].includes(mode) ||
+if ((flags.some((flag) => secondStarts.includes(flag)) && !flags.includes("split")) ||
+    !["opening", "pairs", "mirror", ...deckList].includes(mode) ||
     (orders.some((option) => flags.includes(option)) && field !== "match") || ![3, 4, 5].includes(size) || !["combo", "direct", "defend"].includes(strategy) ||
     flags.some((flag) => ![...controls, ...directions, ...actions].includes(flag)) ||
     (flags.includes("independent") && (flags.includes("fixed") || mode !== "mirror")) ||
@@ -71,10 +74,11 @@ const against = single(["vs-direct", "vs-combo"], "vs-" + strategy).slice(3);
 const layout = single([...directions, "closed"], "se");
 const growth = layout === "closed" ? "fixed" : layout;
 const penalty = Number(single(["minus1", "minus2"], "minus0").at(-1));
-const rank = single(["early", "late"], "normal");
-const unlock = rank === "early" ? 1 : rank === "late" ? 3 : 2;
+const rank = single(["early", "late", "split"], "normal");
+const unlock = rank === "split" ? "split" : rank === "early" ? 1 : rank === "late" ? 3 : 2;
+const secondStart = single(secondStarts, "diagonal");
 if (mode === "opening") {
-  console.log(JSON.stringify(opening()));
+  console.log(JSON.stringify(unlock === "split" ? compareOpenings() : opening()));
 } else if (mode === "mirror") {
   for (const a of deckList) series(a, a);
 } else {

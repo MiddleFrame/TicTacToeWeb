@@ -33,7 +33,7 @@
 .lab-choices button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
 .lab-pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 14px; }
 .lab-picker > div { display: grid; grid-template-columns: 1fr minmax(0, 60%) 1fr; margin-top: 8px; }
-.lab-picker button:not(.lab-pack) { border: none; background: transparent; font-size: 32px; padding: 0; cursor: pointer; }
+.lab-picker > div > button:not(.lab-pack) { border: none; background: transparent; font-size: 32px; padding: 0; cursor: pointer; }
 .lab-lessons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 7px 0 11px; }
 .lab-pack {
   display: grid; align-content: center; justify-items: center; min-width: 0; gap: 3px;

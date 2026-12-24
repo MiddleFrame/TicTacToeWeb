@@ -31,7 +31,7 @@ const html = [
 ].join("");
 await mkdir(directory, { recursive: true });
 const output = new URL("index.html", directory);
-await writeFile(output, html);
-await writeFile(new URL("match.html", directory), html);
-await writeFile(new URL("reply.html", directory), html);
+for (const name of ["index", "match", "reply", "deck", "rounds", "combos"]) {
+  await writeFile(new URL(name + ".html", directory), html);
+}
 console.log(fileURLToPath(output), Buffer.byteLength(html), "bytes");

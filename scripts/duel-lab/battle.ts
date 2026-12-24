@@ -1,17 +1,21 @@
 import { operationRandom } from "../../app/game/card-purchase.ts";
 import {
-  createSingleRoundGame, endTurn, placeFigure, ROUND_SCORE_TARGETS, settleClear, settleThaw,
+  createSingleRoundGame, endTurn, ROUND_SCORE_TARGETS, settleClear, settleThaw,
   type GameState, type Player,
 } from "../../app/game/engine.ts";
 import {
-  current, kit, other, type Budget, type Card, type Deck, type Kit, type Move, type Table,
+  current, kit, other, type Budget, type Card, type Deck, type Kit, type Move, type Table, type Unlock, type SecondStart,
 } from "./cards.ts";
-import { group, isLegal, lane, legalMoves } from "./targets.ts";
+import { isLegal, legalMoves } from "./targets.ts";
+import { changeBoard, withKit } from "./effects.ts";
+import { SLOTS, type Build } from "./builds.ts";
 import { expandTable, type Growth } from "./expansion.ts";
 
 export type Setup = {
   x: Deck;
   o: Deck;
+  buildX?: Build;
+  buildO?: Build;
   first?: Player;
   growth?: Growth;
   penalty?: 0 | 1 | 2;
@@ -21,7 +25,8 @@ export type Setup = {
   offsetX?: number;
   offsetO?: number;
   deal?: { seed: string | number; reverse?: boolean; independent?: boolean };
-  unlock?: 1 | 2 | 3;
+  unlock?: Unlock;
+  secondStart?: SecondStart;
   chill?: Table["chill"];
   find?: boolean;
   match?: boolean;
@@ -31,7 +36,8 @@ export type Setup = {
 function offsets(setup: Setup, size: number) {
   if (!setup.deal) return [setup.offsetX, setup.offsetO] as const;
   const { seed, reverse, independent = setup.x !== setup.o } = setup.deal;
-  const draw = (side: Player) => Math.floor(operationRandom([seed, size, side, "deal"].join("/"))() * 240);
+  const permutations = setup.unlock === "split" ? 72 : 240;
+  const draw = (side: Player) => Math.floor(operationRandom([seed, size, side, "deal"].join("/"))() * permutations);
   const first = draw(1);
   const second = independent ? draw(2) : first;
   return reverse ? [second, first] : [first, second];
@@ -51,13 +57,20 @@ export function duel(setup: Setup, previous?: GameState): Table {
   const startingHealth = { 1: game.scoreToWin, 2: game.scoreToWin };
   startingHealth[first] -= setup.penalty ?? 0;
   game.scores[other(first)] = game.scoreToWin - startingHealth[first];
-  const rank = round >= (setup.unlock ?? 2) ? 2 : 1;
-  const find = round === 1 && rank === 1 && setup.find !== false;
+  const unlock = setup.unlock ?? 2;
+  const secondStart = unlock === "split" ? setup.secondStart ?? "diagonal" : "empty";
+  if (round === 2 && secondStart !== "empty") {
+    game.board[5] = first;
+    game.board[secondStart === "diagonal" ? 10 : 6] = other(first);
+  }
   const [offsetX, offsetO] = offsets(setup, size);
-  const kits = { 1: kit(setup.x, rank, offsetX, find), 2: kit(setup.o, rank, offsetO, find) };
+  const kits = {
+    1: kit(setup.x, { round, offset: offsetX, unlock, find: setup.find, build: setup.buildX }),
+    2: kit(setup.o, { round, offset: offsetO, unlock, find: setup.find, build: setup.buildO }),
+  };
   return {
     game: { ...game, turn: first, singleRound: !match, completedRounds: completed, roundWins: previous?.roundWins ?? game.roundWins },
-    kits,
+    kits, unlock, secondStart,
     budget: setup.budget ?? "stages",
     round,
     chill: setup.chill ?? "card",
@@ -74,10 +87,6 @@ export function duel(setup: Setup, previous?: GameState): Table {
   };
 }
 
-function withKit(table: Table, changes: Partial<Kit>): Table {
-  return { ...table, kits: { ...table.kits, [table.game.turn]: { ...current(table), ...changes } } };
-}
-
 export function extraDamage(count: number) {
   return Math.min(2, Math.max(0, count - 3));
 }
@@ -91,7 +100,9 @@ function resolve(before: GameState, table: Table, card?: Card): Table {
 
   const actor = game.turn;
   const anchor = current(table).anchor;
-  const bonusSource = card === "wind" || card === "chain" || card === "arc" || card === "corner" || card === "swap" ? card : null;
+  const bonusSource = card && [
+    "wind", "chain", "arc", "corner", "swap", "fall", "flank", "axis", "cut", "exchange", "center", "follow", "skip",
+  ].includes(card) ? card : null;
   const bonus = Number(bonusSource !== null) + (table.bonus ? extraDamage(cells.length) : 0);
   const scores = { ...game.scores, [actor]: game.scores[actor] + bonus };
   game = settleClear({ ...game, scores });
@@ -107,98 +118,12 @@ function resolve(before: GameState, table: Table, card?: Card): Table {
   return withKit({ ...next, game: { ...game, board } }, { anchor: null });
 }
 
-function movePiece(game: GameState, move: Move, to: number) {
-  const { card, at } = move;
-  const board = [...game.board];
-  if (card === "push") {
-    board[to] = board[at];
-    board[at] = null;
-    return placeFigure({ ...game, board }, at);
-  }
-  if (card === "wind") {
-    const row = lane(game.size, at, to);
-    row.forEach((cell, i) => { board[row[(i + 1) % row.length]] = game.board[cell]; });
-  } else {
-    board[at] = card === "swap" ? board[to] : null;
-  }
-  board[to] = null;
-  return placeFigure({ ...game, board }, to);
-}
-
-function echo(table: Table, move: Move): Table {
-  const { board, frozen, turn } = table.game;
-  const target = move.to ?? move.at;
-  const trail = current(table).echo;
-  const next = [...board];
-  const burning = table.burning.filter((i) => i !== move.at);
-  if (move.to !== undefined) next[move.at] = null;
-  const repeat = trail && trail.at !== target && !next[trail.at] && !frozen[trail.at] ? trail.at : null;
-  const left = (trail?.left ?? 0) - Number(repeat !== null);
-  const uses = move.card === "trace" ? 1 : move.card === "ring" ? 2 : 3;
-  const marker = !trail ? { at: target, left: uses } : left > 0 ? { ...trail, left } : null;
-  if (repeat !== null) next[repeat] = turn;
-  const game = placeFigure({ ...table.game, board: next }, target);
-  return withKit({ ...table, game, burning, repeated: repeat }, { echo: marker });
-}
-
-function changeBoard(table: Table, move: Move): Table {
-  const { card, at, to } = move;
-  const { game } = table;
-  if (card === "trace" || card === "ring" || card === "chord") return echo(table, move);
-  if (to !== undefined) {
-    if (card === "spark") return { ...table, game: placeFigure(game, to), burning: [...table.burning, at] };
-    if (card === "arc") {
-      const middle = (at + to) / 2;
-      const board = [...game.board];
-      board[at] = null;
-      board[middle] = null;
-      const frozen = { ...game.frozen };
-      delete frozen[middle];
-      const burning = table.burning.filter((i) => i !== at && i !== middle);
-      return { ...table, game: placeFigure({ ...game, board, frozen }, to), burning };
-    }
-    const moved = card === "wind" ? lane(game.size, at, to) : [at, to];
-    const burning = table.burning.filter((i) => !moved.includes(i));
-    return { ...table, burning, game: movePiece(game, move, to) };
-  }
-  if (card === "fuse") return table;
-  if (card === "anchor") {
-    const placed = game.board[at] ? game : placeFigure(game, at);
-    return withKit({ ...table, game: placed, burning: table.burning.filter((i) => i !== at) }, { anchor: at });
-  }
-  const owner = game.board[at];
-  if (card === "thaw" && owner) {
-    const board = [...game.board];
-    board[at] = null;
-    const frozen = { ...game.frozen, [at]: { owner, turns: owner === game.turn ? 1 : 2 } };
-    return { ...table, burning: table.burning.filter((i) => i !== at), game: { ...game, board, frozen } };
-  }
-  if (card === "frost") {
-    const frozen = { ...game.frozen, [at]: { owner: game.turn, turns: 1 } };
-    const rival = other(game.turn);
-    const kits = { ...table.kits, [rival]: { ...table.kits[rival], chilled: table.chill !== "off" } };
-    return { ...table, kits, game: { ...game, frozen } };
-  }
-  if (card === "chain") {
-    const cells = group(table, at);
-    const frozen = { ...game.frozen };
-    for (const cell of cells) delete frozen[cell];
-    const clearingCells = cells.filter((cell) => game.board[cell] === game.turn);
-    return { ...table, game: { ...game, phase: "clearing", clearingCells, frozen } };
-  }
-  const board = [...game.board];
-  board[at] = null;
-  const frozen = { ...game.frozen };
-  delete frozen[at];
-  const burning = table.burning.filter((i) => i !== at);
-  return { ...table, burning, game: placeFigure({ ...game, board, frozen }, at) };
-}
-
 function playLegal(table: Table, move: Move): Table {
   const played = [...table.played, move.card];
   const next = withKit({ ...table, played, repeated: null }, {
-    hot: move.card === "fuse",
-    anchor: move.card === "wall" ? move.at : current(table).anchor,
+    hot: move.card === "fuse" || move.card === "ember",
+    anchor: move.card === "wall" || move.card === "truss" ? move.at
+      : move.card === "pillar" ? move.to : current(table).anchor,
   });
   return resolve(table.game, changeBoard(next, move), move.card);
 }
@@ -213,6 +138,15 @@ export function outcomes(table: Table) {
 
 function rotate(table: Table): Kit {
   const active = current(table);
+  if (table.unlock === "split" && table.round === 3) {
+    const pile = [...active.pile.slice(2), ...active.pile.slice(0, 2)];
+    if (Math.ceil(table.turnNumber / 2) % SLOTS === 0) {
+      const first = pile[1];
+      for (let i = 1; i < pile.length - 2; i += 2) pile[i] = pile[i + 2];
+      pile[pile.length - 1] = first;
+    }
+    return { ...active, pile, chilled: false };
+  }
   const drawn = active.loan ? 1 : 2;
   const pile = active.pile.slice(drawn);
   const inHand = active.pile.slice(0, drawn);

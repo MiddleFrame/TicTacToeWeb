@@ -1,3 +1,4 @@
+import { starter, validateBuild, type Build } from "./builds.ts";
 import type { GameState, Player } from "../../app/game/engine.ts";
 import type { Growth } from "./expansion.ts";
 
@@ -22,10 +23,67 @@ export const CARDS = {
   trace: { name: "След", rank: 1, text: "Поставьте фигуру на краю поля. Оставляет один повтор." },
   ring: { name: "Звон", rank: 1, text: "Сдвиньте свою фигуру на клетку по прямой. Оставляет два повтора." },
   chord: { name: "Аккорд", rank: 2, text: "Сдвиньте свою фигуру на клетку по диагонали. Оставляет три повтора." },
+  brand: { name: "Клеймо", rank: 1, text: "Подожгите чужую фигуру. В конце хода соперника она станет вашей, если соперник не сдвинет, не соберёт, не укрепит или не заморозит её." },
+  ember: { name: "Очаг", rank: 2, text: "Поставьте фигуру рядом с чужой по прямой. Следующая «Фигура» сможет заменить чужой знак или лёд возле вашей фигуры. Другая карта погасит огонь." },
+  flash: { name: "Вспышка", rank: 2, text: "Сразу обратите в свою фигуру чужой знак, который горит или касается по стороне хотя бы двух ваших фигур." },
+  slide: { name: "Разбег", rank: 2, text: "Отправьте свою фигуру или лёд по прямой до упора. На финише появится ваша фигура. На старте останется ваш лёд до следующего хода." },
+  fall: { name: "Лавина", rank: 2, text: "Опустите фигуру сверху. Она остановится перед первым знаком, льдом или нижней границей. При сборе ещё один урон." },
+  bolt: { name: "Пробой", rank: 1, text: "От своей фигуры пробейте чужой знак или лёд по диагонали. Препятствие исчезнет, за ним появится ещё одна ваша фигура." },
+  bridge: { name: "Провод", rank: 2, text: "Выберите чужой знак по соседству с вашим. Поставьте свой на свободную клетку рядом с ним по прямой. Соберите свои знаки, связанные через него и лёд. Чужой останется, лёд растает." },
+  crossing: { name: "Перелёт", rank: 1, text: "Перенесите свою фигуру с края поля на противоположный край. Если там чужая фигура, поменяйтесь местами." },
+  sail: { name: "Парус", rank: 1, text: "Отправьте чужую фигуру с края поля на противоположный край по прямой. Займите её место." },
+  slab: { name: "Плита", rank: 2, text: "Займите два противоположных угла пустого квадрата 2 × 2. Соперник может помешать «Блоку», заняв оставшийся угол." },
+  block: { name: "Блок", rank: 2, text: "Выберите две свои фигуры по диагонали квадрата 2 × 2. Достройте и соберите весь квадрат вместе с линиями. Чужие фигуры и лёд мешают стройке." },
+  flank: { name: "Фланг", rank: 1, text: "Перенесите свою фигуру в любой свободный угол. При сборе этой картой ещё один урон." },
+  mirror: { name: "Зеркало", rank: 2, text: "Отразите свою фигуру по горизонтали или вертикали. Если там чужой знак, поменяйтесь местами. Свободный след вернёт фигуру." },
+  twins: { name: "Дуэт", rank: 2, text: "Выберите чужую фигуру и займите две свободные клетки по обе стороны от неё, даже по диагонали. Если есть свободный след, он тоже сработает." },
+  bonfire: { name: "Костёр", rank: 1, text: "Займите клетку, которая граничит хотя бы с двумя чужими знаками без опоры. Они загорятся и в конце хода соперника станут вашими, если он их не спасёт." },
+  wisp: { name: "Огонёк", rank: 1, text: "Шагните по прямой к чужому знаку. Подожгите все соседние по стороне чужие знаки без опоры. Через ход уцелевший огонь обратит их в ваши." },
+  burnout: { name: "Прожиг", rank: 2, text: "Переместите свою фигуру на соседний по стороне чужой знак без опоры. Он исчезнет." },
+  sleet: { name: "Наст", rank: 1, text: "Заморозьте две соседние пустые клетки на одной стороне поля. Через два ваших хода там появятся ваши фигуры." },
+  hail: { name: "Град", rank: 1, text: "Заморозьте чужую фигуру в углу на один ход и поставьте свою рядом с ней по прямой." },
+  drift: { name: "Снос", rank: 2, text: "Отправьте чужую фигуру по прямой до упора. На месте остановки она замёрзнет на ход." },
+  ram: { name: "Таран", rank: 2, text: "Скользите по прямой до первой чужой фигуры или льда, разбейте препятствие и займите его место. Свои фигуры и опоры преграждают путь." },
+  surge: { name: "Импульс", rank: 1, text: "Перепрыгните через свою фигуру по прямой или диагонали. Если за ней чужой знак без опоры, замените его." },
+  skip: { name: "Петля", rank: 1, text: "Перепрыгните через любую фигуру или лёд на свободную клетку по прямой или диагонали. За сбор ещё один урон." },
+  socket: { name: "Узел", rank: 2, text: "Добавьте фигуру в клетку рядом хотя бы с двумя своими по сторонам. Соберите всю связанную группу. Лёд проводит ток и исчезает без урона." },
+  short: { name: "Разрыв", rank: 2, text: "Соберите ровно две свои соседние по стороне фигуры. Это два урона без полной линии." },
+  span: { name: "Размах", rank: 1, text: "Займите оба края полностью пустого ряда или столбца." },
+  draft: { name: "Взлёт", rank: 1, text: "Перенесите чужую фигуру из внутренней части поля на свободный край по прямой. Займите её место." },
+  pull: { name: "Тяга", rank: 2, text: "Подтяните чужую фигуру к своей через одну свободную клетку по прямой. Поставьте свой знак на её старое место." },
+  gale: { name: "Шквал", rank: 2, text: "Выберите чужую фигуру. Сдвиньте весь её ряд или столбец на одну клетку по кругу. Лёд и опоры не пропускают сдвиг." },
+  truss: { name: "Балка", rank: 1, text: "Пристройте свою фигуру по прямой рядом с другой своей. Исходная фигура станет опорой и переживёт один сбор." },
+  pillar: { name: "Утёс", rank: 1, text: "Сдвиньте свою фигуру по диагонали на одну клетку и превратите её в опору. Она переживёт один сбор." },
+  lintel: { name: "Арка", rank: 2, text: "Если рядом с чужой фигурой два ваших знака образуют угол, замкните квадрат 2 × 2. Соберите свои три фигуры, чужая останется." },
+  brace: { name: "Уголок", rank: 2, text: "Выберите свою фигуру и пустой угол по диагонали квадрата 2 × 2. Два других пустых угла займут ваши фигуры." },
+  note: { name: "Нота", rank: 1, text: "Поставьте фигуру рядом с чужой по стороне. Оставляет один повтор." },
+  copy: { name: "Блик", rank: 2, text: "Выберите чужую фигуру и отразите её через центр поля. Появится ваш знак, даже поверх чужого. Лёд и опора защищены." },
+  axis: { name: "Ось", rank: 2, text: "Выберите свою фигуру. Добавьте её копию на свободную клетку напротив через центр поля. За сбор ещё один урон." },
+  cut: { name: "Косая", rank: 1, text: "Сдвиньте свою фигуру на одну клетку по диагонали. За сбор ещё один урон." },
+  center: { name: "Центр", rank: 1, text: "Займите свободную клетку вдали от края поля. За сбор ещё один урон." },
+  follow: { name: "Прижим", rank: 2, text: "Поставьте фигуру рядом с чужой по прямой. За сбор ещё один урон." },
+  exchange: { name: "Смена", rank: 2, text: "Поменяйте местами соседние по диагонали свою и чужую фигуры. За сбор ещё один урон." },
+  pivot: { name: "Разворот", rank: 2, text: "Поменяйте местами свою и чужую фигуры по прямой. Между ними не должно быть фигур или льда." },
 } as const;
 
 export type Card = keyof typeof CARDS;
 export type Trick = Exclude<Card, "place">;
+
+export function description(card: Card, split: boolean, chill: Table["chill"] = "card") {
+  const text = CARDS[card].text;
+  if (card === "frost") {
+    if (chill === "card") return text + " Первая особая карта соперника замёрзнет на ход.";
+    return chill === "limit" ? text + " Соперник сыграет на одну карту меньше, минимум одну." : text;
+  }
+  if (card === "trace" || card === "ring" || card === "chord" || card === "note") {
+    return text + " Карта Эха вернёт знак на свободный след. Занятый след сохраняется.";
+  }
+  if (card === "copy" || card === "axis") return text + " Свободный след вернёт фигуру.";
+  if (!split) return text;
+  if (card === "wall") return "Поставьте фигуру рядом с опорой. Без опоры подойдёт любой свой знак. Новая фигура станет опорой.";
+  if (card === "anchor") return "Укрепите свой знак или займите угол без своих соседей по стороне. Единственная опора гасит огонь, защищает от льда, сдвига и подмены. Переживёт один сбор.";
+  return text;
+}
 
 export const DECKS = {
   fire: { name: "Огонь", cards: ["spark", "fuse"] },
@@ -39,6 +97,9 @@ export const DECKS = {
 
 export type Deck = keyof typeof DECKS;
 export const deckList = Object.keys(DECKS) as Deck[];
+export const secondStarts = ["diagonal", "adjacent", "empty"] as const;
+export type SecondStart = typeof secondStarts[number];
+export type Unlock = 1 | 2 | 3 | "split";
 export type Budget = "stages" | "rising" | "single" | "double" | "answer" | "first-reply" | "triple";
 export type Move = { card: Card; at: number; to?: number };
 export type Kit = {
@@ -54,6 +115,8 @@ export type Kit = {
 
 export type Table = {
   game: GameState;
+  unlock: Unlock;
+  secondStart: SecondStart;
   budget: Budget;
   round: number;
   growth: Growth;
@@ -74,18 +137,34 @@ export function other(side: Player): Player {
   return side === 1 ? 2 : 1;
 }
 
-export function kit(deck: Deck, rank: number, offset = 0, find = true): Kit {
-  const special = DECKS[deck].cards.filter((card) => CARDS[card].rank <= rank);
-  const pile: Trick[] = [...special, "step", "reply"];
-  for (let i = 0, k = Math.floor(offset / 2); i < pile.length - 1; i++) {
-    const n = pile.length - i;
+function shuffle(cards: Trick[], k: number) {
+  for (let i = 0; i < cards.length - 1; i++) {
+    const n = cards.length - i;
     const j = i + k % n;
-    [pile[i], pile[j]] = [pile[j], pile[i]];
+    [cards[i], cards[j]] = [cards[j], cards[i]];
     k = Math.floor(k / n);
   }
+  return cards;
+}
+
+function roundPile(deck: Deck, round: number, offset: number, build = starter(deck)): Trick[] {
+  validateBuild(deck, build);
+  const a = shuffle([...build[0]], offset);
+  const b = shuffle([...build[1]], Math.floor(offset / 6));
+  if (round < 3) return round === 1 ? a : b;
+  return a.flatMap((card, i) => offset < 36 ? [card, b[i]] : [b[i], card]);
+}
+
+type Deal = { round: number; offset?: number; unlock: Unlock; find?: boolean; build?: Build };
+
+export function kit(deck: Deck, { round, offset = 0, unlock, find = true, build }: Deal): Kit {
+  const rank = unlock !== "split" && round >= unlock ? 2 : 1;
+  const pile = unlock === "split" ? roundPile(deck, round, offset, build)
+    : shuffle([...DECKS[deck].cards.filter((card) => CARDS[card].rank <= rank), "step", "reply"], Math.floor(offset / 2));
+  const gift = unlock !== "split" && find && deck === "basic" && round === 1 && rank === 1;
   return {
     deck, pile, hot: false, anchor: null, echo: null, chilled: false, loan: null,
-    find: find && deck === "basic" && rank === 1 ? offset % 2 ? "leap" : "swap" : null,
+    find: gift ? offset % 2 ? "leap" : "swap" : null,
   };
 }
 

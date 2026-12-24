@@ -1,5 +1,6 @@
-import { outcomes } from "./battle.ts";
-import { allowance, CARDS, current, DECKS, hand, lockedCard, other, turnLimit } from "./cards.ts";
+import { duel, outcomes } from "./battle.ts";
+import { allowance, CARDS, current, DECKS, deckList, hand, lockedCard, other, secondStarts, turnLimit } from "./cards.ts";
+import { groupOf, pool, ROUNDS, starter } from "./builds.ts";
 import { legalMoves } from "./targets.ts";
 
 function effect({ game, kits, burning }) {
@@ -7,11 +8,30 @@ function effect({ game, kits, burning }) {
   return JSON.stringify([game.board, game.frozen, game.scores, burning, hot, anchor, echo]);
 }
 
-function hasAlternative(table) {
-  const options = outcomes(table);
+function hasAlternative(table, options = outcomes(table)) {
   const ordinary = new Set(options.filter(({ move }) => move.card === "place").map(({ next }) => effect(next)));
   return options.some(({ move, next }) => move.card !== "place" &&
     (move.card === "breeze" || (move.card === "corner" && current(table).find) || !ordinary.has(effect(next))));
+}
+
+export function compareOpenings() {
+  return secondStarts.map((secondStart) => {
+    const counts = { secondStart, hands: 0, noTarget: 0, different: 0, damage: 0 };
+    for (const x of deckList) {
+      const row = pool(x, 2);
+      for (const a of row) for (const b of row) for (const c of row) {
+        if (a === b || a === c || b === c) continue;
+        const buildX = [starter(x)[0], [a, b, c]];
+        const table = duel({ x, o: x, buildX, size: 4, unlock: "split", secondStart });
+        const options = outcomes(table);
+        counts.hands++;
+        if (options.every(({ move }) => move.card === "place")) counts.noTarget++;
+        if (hasAlternative(table, options)) counts.different++;
+        if (options.some(({ next }) => next.game.lastGain)) counts.damage++;
+      }
+    }
+    return counts;
+  });
 }
 
 function logCard(counts, table, move, next) {
@@ -19,12 +39,18 @@ function logCard(counts, table, move, next) {
   const { turn, board, frozen } = table.game;
   const { deck, hot, anchor, loan } = current(table);
   const ownTurn = Math.ceil(table.turnNumber / 2);
-  if (DECKS[deck].cards.includes(card)) {
+  const split = table.unlock === "split";
+  const group = split ? groupOf(deck, card) : null;
+  if (split ? group && ROUNDS[deck][group - 1].cards.includes(card) : DECKS[deck].cards.includes(card)) {
     counts.used = 1;
     if (ownTurn <= 2) counts.byTwo = 1;
     if (ownTurn <= 3) counts.byThree = 1;
   }
-  if (CARDS[card].rank === 2) {
+  if (group && table.played.some((played) => groupOf(deck, played) === 3 - group)) {
+    counts.mixed++;
+    if (next.game.lastGain) counts.mixedHits++;
+  }
+  if (split ? group === 2 : CARDS[card].rank === 2) {
     counts.advanced++;
     counts.anyAdvanced = 1;
     if (loan === card) counts.borrowed++;
@@ -34,10 +60,11 @@ function logCard(counts, table, move, next) {
     if (next.lastCells.includes(next.repeated)) counts.echoHits++;
   }
   if (card === "place" && hot && (board[at] || frozen[at])) counts.captures++;
-  if (card === "thaw" && board[at] === other(turn)) counts.delays++;
-  if (table.burning.includes(at) && (card === "anchor" || card === "thaw")) counts.extinguished++;
+  if (["thaw", "hail", "drift"].includes(card) && board[at] === other(turn)) counts.delays++;
+  if (table.burning.includes(at) && ["anchor", "thaw", "truss", "pillar"].includes(card)) counts.extinguished++;
   if (card === "reply" && next.game.lastGain) counts.replyHits++;
-  if (anchor !== null && next.lastCells.includes(anchor) && next.game.board[anchor] === turn) counts.kept++;
+  const kept = next.lastCells.some((cell) => next.game.board[cell] === turn && (split || cell === anchor));
+  if (kept) counts.kept++;
 }
 
 function burningMarks(table, side) {
@@ -54,7 +81,8 @@ function counter() {
 }
 
 export function survey(unlock = 2) {
-  const sides = [null, counter(), counter()];
+  const side = () => unlock === "split" ? { ...counter(), mixed: 0, mixedHits: 0 } : counter();
+  const sides = [null, side(), side()];
   let striker;
   function log(table, choice, next) {
     const { turn } = table.game;
@@ -70,7 +98,7 @@ export function survey(unlock = 2) {
           if (legalMoves({ ...table, chill: "off" }, blocked).length) counts.legalBlocked++;
         }
         if (allowance(table) < turnLimit(table)) counts.limited++;
-        if (table.round < unlock && hand(table).some((c) => CARDS[c].rank === 2 && c !== current(table).loan)) {
+        if (unlock !== "split" && table.round < unlock && hand(table).some((c) => CARDS[c].rank === 2 && c !== current(table).loan)) {
           throw new Error("Early high-rank card");
         }
       }

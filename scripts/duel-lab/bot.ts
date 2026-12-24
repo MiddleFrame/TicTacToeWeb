@@ -45,10 +45,18 @@ function shape(game: GameState, actor: Player, danger: boolean) {
   return score;
 }
 
+function stalled(table: Table) {
+  return table.turnNumber - table.lastScoreTurn >= table.game.scoreToWin;
+}
+
 function value(table: Table, actor: Player, defend: boolean) {
   const { game, kits } = table;
   const enemy = other(actor);
-  if (game.phase !== "playing") return !game.roundWinner ? 0 : game.roundWinner === actor ? 10000 : -10000;
+  if (game.phase !== "playing") {
+    const winner = table.unlock === "split" ? game.gameWinner ?? game.roundWinner : game.roundWinner;
+    if (winner) return winner === actor ? 10000 : -10000;
+    return table.unlock === "split" && table.growth === "fixed" && stalled(table) ? 1000 : 0;
+  }
   const danger = kits[enemy].hot;
   let score = (game.scores[actor] - game.scores[enemy]) * 40 + shape(game, actor, danger);
   for (let i = 0; i < game.board.length; i++) {
@@ -96,8 +104,7 @@ export function seededSearch(table: Table, strategy: Strategy, seed: string | nu
 
 function* search(table: Table, strategy: Strategy, random: () => number): Generator<void, Choice> {
   const side = table.game.turn;
-  const stalled = table.turnNumber - table.lastScoreTurn >= table.game.scoreToWin;
-  const plan = strategy === "defend" && stalled ? "combo" : strategy;
+  const plan = strategy === "defend" && stalled(table) ? "combo" : strategy;
   let best: Choice = { end: true };
   let bestScore = table.played.length ? value(finishTurn(table), side, plan === "defend") : -Infinity;
   for (const { move, next } of outcomes(table)) {

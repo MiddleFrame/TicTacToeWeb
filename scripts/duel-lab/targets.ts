@@ -1,36 +1,11 @@
 import { orthogonalNeighbours } from "../../app/game/board-rules.ts";
 import { availableCards, current, other, type Card, type Move, type Table } from "./cards.ts";
+import {
+  across, anchored, besideAlly, besideEnemies, edgeCount, group, jumps, landing, lane, neighbours, rays, squares, vacant,
+} from "./patterns.ts";
 
-export function anchored(table: Table, at: number) {
-  return table.kits[1].anchor === at || table.kits[2].anchor === at;
-}
-
-export function group(table: Table, start: number) {
-  const { board, size, turn, frozen } = table.game;
-  const cells = new Set([start]);
-  for (const cell of cells) {
-    for (const next of orthogonalNeighbours(cell, size)) {
-      if (board[next] === turn || frozen[next]) cells.add(next);
-    }
-  }
-  return [...cells];
-}
-
-export function lane(size: number, at: number, to: number) {
-  const horizontal = Math.abs(to - at) === 1;
-  const first = horizontal ? at - at % size : at % size;
-  const row = Array.from({ length: size }, (_, i) => first + (horizontal ? i : i * size));
-  return to > at ? row : row.reverse();
-}
-
-export function besideAlly(game: Table["game"], at: number) {
-  return orthogonalNeighbours(at, game.size).some((i) => game.board[i] === game.turn);
-}
-
-function edgeCount(at: number, size: number) {
-  const edgeX = at % size === 0 || at % size === size - 1;
-  const edgeY = at < size || at >= size * (size - 1);
-  return Number(edgeX) + Number(edgeY);
+function touchesPair(game: Table["game"], at: number) {
+  return orthogonalNeighbours(at, game.size).filter((i) => game.board[i] === game.turn).length >= 2;
 }
 
 function singleTarget(table: Table, card: Card, at: number): boolean {
@@ -43,6 +18,12 @@ function singleTarget(table: Table, card: Card, at: number): boolean {
   const enemy = board[at] === other(turn) && !anchored(table, at);
   const empty = board[at] === null;
   switch (card) {
+    case "bonfire": return empty && besideEnemies(table, at).length >= 2;
+    case "socket": return empty && touchesPair(table.game, at);
+    case "center": return empty && edgeCount(at, size) === 0;
+    case "brand": return enemy && !table.burning.includes(at);
+    case "flash": return enemy && (table.burning.includes(at) || touchesPair(table.game, at));
+    case "fall": return empty && landing(table.game, at);
     case "place": return empty || (current(table).hot && enemy && besideAlly(table.game, at));
     case "thaw": return table.burning.includes(at) ? ally : enemy && besideAlly(table.game, at);
     case "frost": return empty && (table.growth !== "fixed" || board.some((cell, i) => i !== at && cell === null && !frozen[i]));
@@ -54,56 +35,94 @@ function singleTarget(table: Table, card: Card, at: number): boolean {
     }
     case "trace": return empty && edgeCount(at, size) > 0;
     case "corner": return empty && edgeCount(at, size) === 2;
-    case "wall": return empty && orthogonalNeighbours(at, size).some((i) => current(table).anchor === i);
+    case "wall": {
+      const pin = current(table).anchor;
+      return empty && (pin === null && table.unlock === "split" ? besideAlly(table.game, at) : orthogonalNeighbours(at, size).some((i) => pin === i));
+    }
+    case "note":
+    case "follow":
+    case "ember":
     case "reply": return empty && orthogonalNeighbours(at, size).some((i) => board[i] === other(turn));
     default: return false;
   }
 }
 
-function directions(table: Table, card: Card, at: number) {
+function edgeIce(table: Table, at: number) {
+  const { size, board } = table.game;
+  if (!vacant(table.game, at) || !edgeCount(at, size)) return [];
+  if (table.growth === "fixed" && board.filter((_, i) => vacant(table.game, i)).length <= 2) return [];
+  return orthogonalNeighbours(at, size).filter((to) => vacant(table.game, to) && edgeCount(to, size));
+}
+
+function near(table: Table, card: Card, at: number) {
   const { board, size, turn, frozen } = table.game;
-  const target = card === "push" || card === "spark" ? other(turn) : turn;
-  if (board[at] !== target || anchored(table, at)) return [];
-  if (card === "spark") {
-    if (table.burning.includes(at)) return [];
-    return orthogonalNeighbours(at, size).filter((to) => edgeCount(to, size) === 2 && !board[to] && !frozen[to]);
-  }
-  if (card === "arc") {
-    return board.flatMap((cell, to) => {
-      if (cell || frozen[to]) return [];
-      const dx = Math.abs(at % size - to % size);
-      const dy = Math.abs(Math.floor(at / size) - Math.floor(to / size));
-      if (!((dx === 0 && dy === 2) || (dy === 0 && dx === 2))) return [];
-      const middle = (at + to) / 2;
-      return !anchored(table, middle) && (board[middle] === other(turn) || frozen[middle]) ? [to] : [];
-    });
-  }
-  if (card === "chord" || card === "breeze") {
-    return board.flatMap((cell, i) => {
-      const row = Math.abs(Math.floor(i / size) - Math.floor(at / size));
-      const column = Math.abs(i % size - at % size);
-      const step = card === "chord" ? row === 1 && column === 1 : Math.max(row, column) === 1;
-      return step && !cell && !frozen[i] ? [i] : [];
-    });
-  }
-  if (card === "leap") return board.flatMap((cell, i) => cell === null && !frozen[i] ? [i] : []);
   const adjacent = orthogonalNeighbours(at, size);
   if (card === "push") {
     return adjacent.filter((i) => board[i] === turn)
       .map((i) => adjacent.includes(2 * at - i) ? 2 * at - i : at - (at - i) * (size - 1))
-      .filter((to) => board[to] === null && !frozen[to]);
+      .filter((to) => vacant(table.game, to));
   }
   return adjacent.filter((to) => {
-    if (card === "swap") return board[to] === other(turn) && !anchored(table, to);
-    if (card !== "wind") return board[to] === null && !frozen[to];
-    const row = lane(size, at, to);
-    return row.every((cell) => !frozen[cell] && !anchored(table, cell)) && row.some((i) => board[i] !== turn);
+    if (card === "short") return board[to] === turn;
+    if (card === "swap" || card === "burnout") return board[to] === other(turn) && !anchored(table, to);
+    if (card === "wind" || card === "gale") {
+      const row = lane(size, at, to);
+      return row.every((cell) => !frozen[cell] && !anchored(table, cell)) && row.some((i) => board[i] !== board[at]);
+    }
+    if (!vacant(table.game, to)) return false;
+    if (card === "spark") return edgeCount(to, size) === 2 && !table.burning.includes(at);
+    if (card === "hail") return edgeCount(at, size) === 2;
+    if (card === "pull") {
+      const behind = 2 * to - at;
+      return orthogonalNeighbours(to, size).includes(behind) && board[behind] === turn;
+    }
+    if (card === "wisp") return besideEnemies(table, to).length > 0;
+    return true;
   });
+}
+
+function reflection(table: Table, card: Card, at: number) {
+  const { board, size, turn, frozen } = table.game;
+  const horizontal = at - 2 * (at % size) + size - 1;
+  const targets = card === "mirror" ? [horizontal, board.length - 1 - horizontal] : [board.length - 1 - at];
+  return targets.filter((i) => i !== at && !frozen[i] && !anchored(table, i) &&
+    (card === "axis" ? !board[i] : board[i] !== turn));
+}
+
+function directions(table: Table, card: Card, at: number) {
+  const { board, size, turn, frozen } = table.game;
+  if (card === "bridge" || card === "twins") {
+    if (board[at] !== other(turn)) return [];
+    if (card === "bridge") return besideAlly(table.game, at) ? near(table, card, at) : [];
+    const free = neighbours(table, at, card);
+    return free.filter((to) => free.includes(2 * at - to));
+  }
+  if (["slab", "block", "lintel", "brace"].includes(card)) return squares(table.game, at, card);
+  if (card === "sleet") return edgeIce(table, at);
+  if (card === "span") return vacant(table.game, at) ? across(table, at, card) : [];
+  if (card === "slide" && frozen[at]?.owner === turn) return rays(table, at, card);
+  const hostile = ["push", "pull", "spark", "sail", "draft", "hail", "drift", "copy", "gale"].includes(card);
+  if (board[at] !== (hostile ? other(turn) : turn)) return [];
+  if (anchored(table, at) && card !== "truss" && card !== "copy") return [];
+  if (["arc", "bolt", "surge", "skip"].includes(card)) return jumps(table, at, card);
+  if (["slide", "drift", "ram", "pivot"].includes(card)) return rays(table, at, card);
+  if (["crossing", "sail", "draft"].includes(card)) return across(table, at, card);
+  if (["mirror", "axis", "copy"].includes(card)) return reflection(table, card, at);
+  if (["chord", "breeze", "cut", "pillar", "exchange"].includes(card)) return neighbours(table, at, card);
+  if (card === "leap" || card === "flank") {
+    return board.flatMap((cell, i) => cell === null && !frozen[i] && (card === "leap" || edgeCount(i, size) === 2) ? [i] : []);
+  }
+  return near(table, card, at);
 }
 
 function cardMoves(table: Table, card: Card): Move[] {
   if (card === "fuse") return current(table).hot || !table.game.board.includes(table.game.turn) ? [] : [{ card, at: -1 }];
-  const directed = ["step", "ring", "chord", "breeze", "leap", "push", "swap", "wind", "spark", "arc"].includes(card);
+  const directed = [
+    "step", "ring", "chord", "breeze", "leap", "push", "swap", "wind", "spark", "arc",
+    "wisp", "burnout", "sleet", "hail", "drift", "ram", "surge", "skip", "short", "span", "draft", "pull", "gale",
+    "truss", "pillar", "lintel", "brace", "copy", "axis", "cut", "exchange", "pivot",
+    "slide", "bolt", "crossing", "sail", "slab", "block", "flank", "mirror", "twins", "bridge",
+  ].includes(card);
   const moves: Move[] = [];
   for (let at = 0; at < table.game.board.length; at++) {
     if (directed) {

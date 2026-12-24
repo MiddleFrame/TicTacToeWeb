@@ -8,6 +8,8 @@ function simulateRound(config, previous, details) {
   const record = details && survey(config.unlock);
   let table = duel({
     ...config, x: reverse ? b : a, o: reverse ? a : b,
+    buildX: reverse ? config.buildO : config.buildX, buildO: reverse ? config.buildX : config.buildO,
+    offsetX: reverse ? config.offsetO : config.offsetX, offsetO: reverse ? config.offsetX : config.offsetO,
     deal: fixed ? undefined : { seed, reverse, independent },
   }, previous);
   const starter = table.game.turn;
