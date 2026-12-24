@@ -1,19 +1,22 @@
-import type { CardKind } from "./cards.ts";
-import { CARD_COLLECTION, collectionCards } from "./collections.ts";
+import { BATTLE_PACK, cardsInCollection, type Collectible } from "./duel/catalog.ts";
+import { collectionCards } from "./collections.ts";
 import { DUPLICATE_XP, LEGACY_DUPLICATE_XP, PROGRESSION_VERSION } from "./element-progression.ts";
 import type { ProgressionVersion } from "./progression-curve.ts";
 
-export type CardDrop = { kind: CardKind; duplicate: boolean; collectionId: string; xp: number; xpBefore?: number; xpAfter?: number };
+export type CardDrop = { kind: Collectible; duplicate: boolean; collectionId: string; xp: number; xpBefore?: number; xpAfter?: number };
 
-export function drawCollectionPack(collectionId: string, count: number, owned: readonly CardKind[], random = Math.random, version: ProgressionVersion = PROGRESSION_VERSION): CardDrop[] {
+export function drawCollectionPack(pack: string, count: number, owned: readonly Collectible[], random = Math.random, version: ProgressionVersion = PROGRESSION_VERSION): CardDrop[] {
   if (!STORE_PACK_SIZES.some((size) => size === count)) throw new Error("invalid-pack-size");
-  const pool = collectionCards(collectionId);
+  const tiered = pack.startsWith(BATTLE_PACK);
+  const collectionId = tiered ? pack.slice(BATTLE_PACK.length) : pack;
+  const pool = tiered ? cardsInCollection(collectionId) : collectionCards(collectionId);
+  if (!pool.length || (tiered && version !== PROGRESSION_VERSION)) throw new Error("unknown-collection");
   const known = new Set(owned);
   return Array.from({ length: count }, () => {
     const kind = pool[Math.max(0, Math.min(pool.length - 1, Math.floor(random() * pool.length)))];
     const duplicate = known.has(kind);
     known.add(kind);
-    return { kind, duplicate, collectionId: CARD_COLLECTION[kind], xp: Number(duplicate) * (version === 1 ? LEGACY_DUPLICATE_XP : DUPLICATE_XP) };
+    return { kind, duplicate, collectionId, xp: Number(duplicate) * (version === 1 ? LEGACY_DUPLICATE_XP : DUPLICATE_XP) };
   });
 }
 

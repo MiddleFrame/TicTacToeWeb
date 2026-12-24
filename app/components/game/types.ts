@@ -2,14 +2,16 @@ import type { Player } from "../../game/engine";
 
 export type { GameMode } from "../../game/game-mode";
 
+export type PlusMode = Exclude<import("../../game/game-mode").GameMode, "roguelike">;
+
 export type GameScreen =
   | "menu"
-  | "duel"
+  | "lineup"
+  | "guide"
   | "collection"
   | "settings"
   | "store"
   | "passes"
-  | "matchmaking"
   | "game";
 
 export type DragState = {

@@ -1,6 +1,7 @@
 import { applyProgressionAction } from "./progression-actions";
 import { eq } from "drizzle-orm";
 import { getDb, getRawDb } from "../../db";
+import { storedBattle } from "../game/duel/catalog";
 import { readElementProgress } from "./element-progress";
 import { purchaseCollectionPack } from "./collection-store";
 import { grantRewardedAd } from "./rewarded-rewards";
@@ -46,6 +47,7 @@ export async function getPlayerProgress(
 ): Promise<PlayerProgressSnapshot> {
   const db = getDb();
   await ensureProgressRows(userId, now);
+  const { state } = await readElementProgress(getRawDb(), userId);
   const [account, items] = await Promise.all([
     db.select({
       publicCode: profiles.publicCode,
@@ -66,10 +68,11 @@ export async function getPlayerProgress(
       .all(),
   ]);
   if (!account) throw new Error("Account progress is unavailable");
-  const unlockedKinds = normalizeUnlockedKinds(items.map((item) => item.itemId));
-  const { state } = await readElementProgress(getRawDb(), userId);
+  const itemIds = items.map((item) => item.itemId);
+  const unlockedKinds = normalizeUnlockedKinds(itemIds);
   return {
     ...state,
+    battle: storedBattle(itemIds, state.battle),
     accountId: userId,
     publicCode: account.publicCode,
     nickname: account.nickname,

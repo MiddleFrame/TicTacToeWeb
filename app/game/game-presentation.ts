@@ -1,17 +1,12 @@
 import { canTargetCardAtCell, type GameState, type Player } from "./engine.ts";
-import type { PhotonSnapshot } from "./photon.ts";
 import type { GameMode } from "./game-mode.ts";
 
 type StatusKey =
   | "circles"
   | "crosses"
-  | "line"
-  | "matchDraw"
   | "roundDraw"
   | "roundDefeat"
   | "roundVictory"
-  | "thawing"
-  | "wonMatch"
   | "wonRound";
 
 export type ResultTone = "victory" | "defeat" | "draw";
@@ -30,16 +25,6 @@ export function getGamePlayers(
   return { bottomPlayer: displayedPlayer, displayedPlayer, topPlayer };
 }
 
-export function isHumanGameTurn(
-  mode: GameMode,
-  game: GameState,
-  network: PhotonSnapshot,
-): boolean {
-  return mode === "local" ||
-    ((mode === "bot" || mode === "roguelike") && game.turn === 1) ||
-    (mode === "online" && network.phase === "ready" && network.side === game.turn);
-}
-
 export function remainingHealth(
   game: GameState,
   player: Player,
@@ -56,27 +41,6 @@ export function canTargetCard(
   enabled: boolean,
 ): boolean {
   return enabled && canTargetCardAtCell(game, cardId, index);
-}
-
-export function getGameStatus(
-  game: GameState,
-  translate: (key: StatusKey) => string,
-  translateAction: (value: string) => string,
-): string {
-  const sideName = (player: Player) => player === 1 ? translate("crosses") : translate("circles");
-  if (game.phase === "thawing") return translate("thawing");
-  if (game.phase === "clearing") return `${translate("line")}! +${game.lastGain}`;
-  if (game.phase === "round-over") {
-    return game.roundWinner
-      ? `${translate("wonRound")} ${sideName(game.roundWinner).toLowerCase()}`
-      : translate("roundDraw");
-  }
-  if (game.phase === "game-over") {
-    return game.gameWinner
-      ? `${sideName(game.gameWinner)} ${translate("wonMatch")}`
-      : translate("matchDraw");
-  }
-  return translateAction(game.lastAction);
 }
 
 export function getRoundResult(

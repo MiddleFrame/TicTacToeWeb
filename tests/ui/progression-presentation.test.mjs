@@ -10,6 +10,7 @@ import { progressionCopy } from "../../app/game/progression-copy.ts";
 
 function screen(language, react = React, globals = {}) {
   const shared = {
+    "./Primitives": { Figure: () => React.createElement("span") }, "./duel/ink.css": {},
     react, "react/jsx-runtime": jsxRuntime,
     "../../game/collections": collections,
     "../../game/element-progression": progression,

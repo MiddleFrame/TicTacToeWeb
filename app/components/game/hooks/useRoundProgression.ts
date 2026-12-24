@@ -1,44 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CardKind } from "../../../game/cards";
 import type { GameState, Player } from "../../../game/engine";
-import type { GameMode } from "../../../game/game-mode";
+import type { Loadout } from "../../../game/duel/catalog";
+import type { PlusMode } from "../types";
 import type { RoundOutcome, XpAward } from "../../../game/element-progression";
 
-type RecordRound = (id: string, kinds: CardKind[], outcome: RoundOutcome, mode: GameMode) => Promise<XpAward[]>;
-type PendingRound = { id: string; kinds: CardKind[]; outcome: RoundOutcome; mode: GameMode };
+export type RoundAccount = {
+  viewer: Player;
+  mode: PlusMode;
+  deck: Loadout;
+  record: (id: string, deck: Loadout, outcome: RoundOutcome, mode: PlusMode) => Promise<XpAward[]>;
+};
 export type RoundProgressResult = { awards: XpAward[]; pending: boolean; failed: boolean; retry: () => void };
 
-export function useRoundProgression(game: GameState, mode: GameMode, active: boolean, viewer: Player, forfeit: boolean, record: RecordRound): RoundProgressResult {
-  const [result, setResult] = useState({ awards: [] as XpAward[], pending: false, failed: false });
-  const pending = useRef<PendingRound | null>(null);
-  const lifecycle = useRef({ ended: false, active: false });
-  const sending = useRef(new Set<string>());
-  const submit = useCallback(async (round: PendingRound) => {
-    if (sending.current.has(round.id)) return;
-    sending.current.add(round.id);
+export function useRoundProgression(game: GameState, account?: RoundAccount): RoundProgressResult {
+  const [result, setResult] = useState({ awards: [] as XpAward[], pending: !!account, failed: false });
+  const operation = useRef<{ id: string; account: RoundAccount; outcome: RoundOutcome } | null>(null);
+  const mounted = useRef(false);
+  const submitted = useRef(false);
+  const submit = useCallback(async () => {
+    const round = operation.current;
+    if (!mounted.current || !round || submitted.current) return;
+    submitted.current = true;
     setResult({ awards: [], pending: true, failed: false });
     try {
-      const awards = await record(round.id, round.kinds, round.outcome, round.mode);
-      if (pending.current?.id === round.id) setResult({ awards, pending: false, failed: false });
+      const { deck, mode, record } = round.account;
+      const awards = await record(round.id, deck, round.outcome, mode);
+      if (mounted.current) setResult({ awards, pending: false, failed: false });
     } catch {
-      if (pending.current?.id === round.id) setResult({ awards: [], pending: false, failed: true });
-    } finally {
-      sending.current.delete(round.id);
+      submitted.current = false;
+      if (mounted.current) setResult({ awards: [], pending: false, failed: true });
     }
-  }, [record]);
+  }, []);
 
   useEffect(() => {
-    const ended = active && ["round-over", "game-over"].includes(game.phase);
-    const previous = lifecycle.current;
-    lifecycle.current = { ended, active };
-    if (!ended || previous.ended || !previous.active || forfeit) return;
-    const round: PendingRound = {
-      id: crypto.randomUUID(), kinds: [...game.deckKinds], mode,
-      outcome: game.roundWinner === null ? "draw" : game.roundWinner === viewer ? "win" : "loss",
-    };
-    pending.current = round;
-    window.setTimeout(() => void submit(round), 0);
-  }, [active, forfeit, game.deckKinds, game.phase, game.roundWinner, mode, submit, viewer]);
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
-  return { ...result, retry: () => pending.current && void submit(pending.current) };
+  useEffect(() => {
+    if (!account || operation.current || (game.phase !== "round-over" && game.phase !== "game-over")) return;
+    const outcome = game.roundWinner === null ? "draw" : game.roundWinner === account.viewer ? "win" : "loss";
+    operation.current = { id: crypto.randomUUID(), account, outcome };
+    void submit();
+  }, [game.phase, game.roundWinner, account, submit]);
+
+  return { ...result, retry: () => { if (result.failed) void submit(); } };
 }

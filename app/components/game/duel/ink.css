@@ -6,6 +6,12 @@
 .ink-storm { --paint: linear-gradient(165deg,#151312 0 36%,#7f5829 46%,#c09753 54%,#513d19 62%,#111 72%); }
 .ink-echo { --paint: linear-gradient(135deg,#251f30 17%,#675581 55%,#2d2736); }
 .ink-air { --paint: linear-gradient(115deg,#112e29 20%,#3f766d 49%,#76a89e 56%,#182c29 72%); }
+:root[data-theme="dark"] .ink-fire { --paint: linear-gradient(155deg, #fbf3eb 16%, #f8caba 38%, #ed925f 59%, #fdb383 80%); }
+:root[data-theme="dark"] .ink-stone { --paint: repeating-linear-gradient(160deg, #f1efea 0 11%, #9c978e 12%, #c4bfb8 15%, #f6f5f2 20%); }
+:root[data-theme="dark"] .ink-echo { --paint: linear-gradient(135deg, #e1d2f3 17%, #ae93cd 55%, #e8e0f6); }
+:root[data-theme="dark"] .ink-storm { --paint: linear-gradient(165deg, #fcf8f2 0 36%, #e4c990 46%, #e0ad5b 54%, #ecdaaa 62%, #fff8f1 72%); }
+:root[data-theme="dark"] .ink-air { --paint: linear-gradient(115deg, #c0e8e2 20%, #7dcab2 49%, #efe8c0 65%, #caeee0 72%); }
+:root[data-theme="dark"] .ink-ice { --paint: linear-gradient(135deg, #a5c9db 18%, #d7ecf6 50%, #8ab1c9 79%); }
 .figure:is(.ink-fire,.ink-ice,.ink-air,.ink-storm,.ink-stone,.ink-echo), [data-looks~="basic"] .figure:not([class*="ink-"]) {
   mask: var(--silhouette) center / contain no-repeat;
   filter: none;

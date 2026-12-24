@@ -4,11 +4,13 @@ import { flightMs, hitMs, staggerMs } from "../damage-flight.ts";
 import { finishTurn, play } from "../../../game/duel/battle.ts";
 import { legalMoves } from "../../../game/duel/targets.ts";
 import { seededSearch, type Strategy } from "../../../game/duel/bot.ts";
-import { type Move, type Table } from "../../../game/duel/cards.ts";
+import { getGamePlayers } from "../../../game/game-presentation.ts";
+import { accepts, type Command } from "../../../game/network-message.ts";
+import type { MatchSession } from "./presentation";
+import { other, type Move, type Table } from "../../../game/duel/cards.ts";
 
 type Frame = { table: Table; move?: Move };
 type Round = { frame: Frame; hits: number; previous: Frame[]; effect: "clear" | "grow" | "pass" | null };
-type Command = { move: Move } | { end: true };
 
 export function address(index: number, size: number) {
   return String.fromCharCode(65 + index % size) + (1 + Math.floor(index / size));
@@ -98,19 +100,23 @@ function playSequence(track: Timeline, finish: () => void, hit: (count: number) 
   };
 }
 
-export function useRound(start: () => Table, active: boolean, strategy: Strategy, autoEnd: boolean, seed = "0", playSfx?: PlaySound) {
+export function useRound(start: () => Table, active: boolean, strategy: Strategy, autoEnd: boolean, seed = "0", playSfx?: PlaySound, session?: MatchSession) {
   const progress = useRef<Timeline | null>(null);
   const [state, setState] = useState(() => initial(start));
   const { frame, effect: phase } = state;
   const { table } = frame;
-  const waiting = table.game.turn === 2 && table.game.phase === "playing";
+  const { peer, mode = "bot" } = session ?? {};
+  const practice = !session;
+  const { displayedPlayer: viewing } = getGamePlayers(mode, table.game.turn, session?.viewer ?? null);
+  const waiting = table.game.turn !== viewing && table.game.phase === "playing";
+  const botTurn = waiting && mode === "bot";
   const effect = state.effect === "pass" ? null : state.effect;
-  const passing = state.effect === "pass" || (autoEnd && table.game.phase === "playing" && !waiting && table.played.length > 0 && !legalMoves(table).length);
+  const passing = state.effect === "pass" || (autoEnd && table.game.phase === "playing" && !botTurn && table.played.length > 0 && !legalMoves(table).length);
 
   useEffect(() => {
     if (!effect && !passing) progress.current = null;
-    if (!active || (!waiting && !passing && !effect)) return;
-    if (!effect && waiting) {
+    if (!active || (!botTurn && !passing && !effect)) return;
+    if (!effect && botTurn) {
       return requestBotChoice(table, strategy, seed, (choice) => {
         setState((now) => now.frame === frame ? advance(now, choice) : now);
       });
@@ -119,30 +125,51 @@ export function useRound(start: () => Table, active: boolean, strategy: Strategy
       progress.current = { frame, effect: phase, elapsed: 0, impacts: 0 };
     }
     const finish = () => setState((now) => now.frame !== frame || now.effect !== phase ? now
-      : effect ? { ...now, effect: null } : advance(now, { end: true }, phase !== "pass"));
+      : effect ? { ...now, effect: null } : advance(now, { end: true }, !practice || phase !== "pass"));
     const hit = (hits: number) => setState((now) => now.frame === frame && now.effect === "clear" ? { ...now, hits } : now);
     return playSequence(progress.current, finish, hit, playSfx);
-  }, [active, waiting, passing, effect, table, frame, phase, strategy, seed, playSfx]);
+  }, [active, botTurn, passing, effect, table, frame, phase, strategy, seed, playSfx, practice]);
+
+  useEffect(() => {
+    const action = peer?.incoming;
+    if (!active || !peer || !action || effect || passing || table.game.phase !== "playing") return;
+    let current = true;
+    const timer = window.setTimeout(() => {
+      if (!current) return;
+      current = false;
+      if (waiting && accepts(peer.match, table, action, other(viewing))) {
+        setState((now) => now.frame !== frame || now.effect ? now : "end" in action.command
+          ? { ...now, effect: "pass" } : advance(now, action.command, true));
+      }
+      peer.consume(action);
+    }, 0);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [active, peer, effect, passing, table, frame, viewing, waiting]);
 
   function send(command: Command) {
-    if (!active || effect || waiting || passing) return;
+    if (!active || effect || waiting || passing || table.game.phase !== "playing") return;
+    if (mode === "online" && !peer?.send(table, command)) return;
     setState((now) => {
-      if (now.frame !== state.frame || now.effect || now.frame.table.game.turn !== 1) return now;
+      if (now.frame !== frame || now.effect) return now;
       if ("end" in command && table.played.length && table.unlock === "split") return { ...now, effect: "pass" };
-      return advance(now, command);
+      return advance(now, command, !practice);
     });
   }
 
   const undo = useCallback(() => {
+    if (!practice) return;
     setState((now) => {
       if (now.effect === "pass") return { ...now, effect: null };
       const frame = now.previous.at(-1);
       return frame ? { frame, hits: 0, previous: now.previous.slice(0, -1), effect: null } : now;
     });
-  }, []);
+  }, [practice]);
 
   return {
-    ...state.frame, hits: state.hits, send, undo, waiting, passing, collecting: effect === "clear", growing: effect === "grow",
+    ...state.frame, hits: state.hits, send, undo, waiting, viewing, passing, collecting: effect === "clear", growing: effect === "grow",
     canUndo: state.previous.length > 0, reset: () => setState(initial(start)),
   };
 }

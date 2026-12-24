@@ -5,12 +5,21 @@ export type CollectionDefinition = {
   name: { ru: string; en: string };
   neutral: boolean;
   color: string;
-  image: string;
+  image?: string;
 };
 
-export const COLLECTIONS: readonly CollectionDefinition[] = [
+export const CLASSIC_COLLECTIONS: readonly CollectionDefinition[] = [
   { id: "regular", name: { ru: "Основная коллекция", en: "Core collection" }, neutral: true, color: "#bc792c", image: "/game/cards/place-5-x.png" },
   { id: "ice", name: { ru: "Ледяная коллекция", en: "Ice collection" }, neutral: false, color: "#268cae", image: "/game/cards/freeze-3.png" },
+];
+
+export const COLLECTIONS: readonly CollectionDefinition[] = [
+  ...CLASSIC_COLLECTIONS,
+  { id: "fire", name: { ru: "Огонь", en: "Fire" }, neutral: false, color: "#c75832" },
+  { id: "storm", name: { ru: "Ток", en: "Current" }, neutral: false, color: "#8465b1" },
+  { id: "air", name: { ru: "Воздух", en: "Air" }, neutral: false, color: "#298374" },
+  { id: "stone", name: { ru: "Камень", en: "Stone" }, neutral: false, color: "#827567" },
+  { id: "echo", name: { ru: "Эхо", en: "Echo" }, neutral: false, color: "#596ab3" },
 ];
 
 export const CARD_COLLECTION: Readonly<Record<CardKind, string>> = {

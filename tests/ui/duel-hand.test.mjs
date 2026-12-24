@@ -29,6 +29,7 @@ function screen() {
     "../../../game/duel/targets": targets, "../../../game/duel/puzzles": puzzles, "./board": { Board: "article" }, "./hand": { Hand },
     "./use-duel-cues": { useDuelCues: ({ table }) => table.game.turn },
     "./dialogs": {}, "./use-hand": { useHand: () => ({ bind: () => ({}) }) },
+    "../hooks/useRoundProgression": { useRoundProgression: () => ({}) },
     "./use-round": { useRound: (start) => ({ table: start(), passing: false, growing: false, collecting: false, waiting: start().game.turn === 2 }) },
   });
   return (table) => {
@@ -70,27 +71,14 @@ test("in round three a spent card stays in its slot, cannot be played again and 
 });
 
 function editDuringPlay(props) {
-  const hooks = createHookRuntime();
-  const { DuelScreen } = loadFrontendModule("app/components/game/duel/DuelScreen.tsx", {
-    react: hooks.react, "react/jsx-runtime": jsxRuntime, "../../../game/localization": { useLocalization: () => ({ language: "ru" }) },
-    "../../../game/duel/presets": presets, "../../../game/duel/puzzles": puzzles,
-    "../window-motion": motion, "../Primitives": { BackIcon: "i" }, "./Duel": { Duel: "duel" },
-    "./deck-editor": { DeckEditor: "editor" }, "./dialogs": { DeckChoice: "picker", Sheet: "sheet" }, "./ink": {},
-    "./presentation": { DuelPresentation: { Provider: "section" }, useDuelUI: () => ({ deckName: String }) },
-    "./screen.css": {},
-  });
-  const { Lobby } = element(DuelScreen({}), (n) => n.type === "duel").props;
-  const render = () => hooks.render(Lobby, props);
-  element(render(), (n) => n.type === "picker" && n.props.seat === "x").props.edit();
-  const editor = element(render(), (n) => n.type === "editor");
-  const [first, second] = editor.props.initial.choices;
+  const initial = presets.presetsFor(props.options, "x");
+  const [first, second] = initial.choices;
   const changed = builds.replaceCard("stone", first, 1, "anchor", "pillar");
-  editor.props.save({ index: 0, choices: [changed, second] });
-  hooks.unmount();
+  props.saveDraft(presets.withPresets(props.options, "x", { index: 0, choices: [changed, second] }));
   return changed;
 }
 
-test("Plus starts from the chosen cards, holds the duel during a combo and reuses the shown hand next round", () => {
+test("the simulator holds the chosen cards during practice and reuses the shown hand next round", () => {
   const hooks = createHookRuntime();
   const { Duel, splitDefaults } = loadFrontendModule("app/components/game/duel/Duel.tsx", {
     react: hooks.react, "react/jsx-runtime": jsxRuntime, "../../../game/duel/battle": { duel },

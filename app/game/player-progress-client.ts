@@ -2,6 +2,7 @@
 
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { CardKind } from "./cards";
+import type { Collectible } from "./duel/catalog";
 import type { CardDrop } from "./card-purchase";
 import type { XpAward } from "./element-progression";
 import { PROGRESSION_VERSION } from "./progression-curve";
@@ -23,7 +24,7 @@ type GoogleAuthPlugin = {
 };
 
 type ProgressResponse = { progress: PlayerProgressSnapshot };
-type PurchaseResponse = ProgressResponse & { purchasedKinds: CardKind[]; drops: CardDrop[]; awards: XpAward[] };
+type PurchaseResponse = ProgressResponse & { purchasedKinds: Collectible[]; drops: CardDrop[]; awards: XpAward[] };
 type GoogleAccountStatus = {
   configured: boolean;
   email: string | null;

@@ -5,7 +5,7 @@ import { starter, type Build } from "./builds.ts";
 
 export type Seat = "x" | "o";
 export type Presets = { index: 0 | 1; choices: [Build, Build] };
-export type Options = Omit<Setup, "buildX" | "buildO"> & {
+export type Options = Setup & {
   strategy: Strategy;
   presets?: Partial<Record<Seat, Partial<Record<Deck, Presets>>>>;
 };
@@ -23,7 +23,10 @@ const alternatives: Record<Deck, Build> = {
 export function presetsFor(options: Options, side: Seat): Presets {
   const deck = options[side];
   const saved = options.presets?.[side]?.[deck];
-  if (saved) return saved;
+  return saved ?? defaultsFor(deck);
+}
+
+export function defaultsFor(deck: Deck): Presets {
   return { index: 0, choices: [starter(deck), alternatives[deck]] };
 }
 

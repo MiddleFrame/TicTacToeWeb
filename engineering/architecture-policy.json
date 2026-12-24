@@ -23,6 +23,7 @@
     "duel/bot.ts",
     "duel/builds.ts",
     "duel/cards.ts",
+    "duel/catalog.ts",
     "duel/draw.ts",
     "duel/effects.ts",
     "duel/expansion.ts",

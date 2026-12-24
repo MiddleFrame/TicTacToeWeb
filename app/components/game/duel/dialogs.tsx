@@ -1,5 +1,6 @@
-import { useEffect, type CSSProperties, type ReactNode } from "react";
-import { RESULT_PRESENTATION_MS } from "../../../game/round-transition";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { RESULT_PRESENTATION_MS, ONLINE_ROUND_ADVANCE_MS } from "../../../game/round-transition";
+import type { RoundProgressResult } from "../hooks/useRoundProgression";
 import { ResultAnimation, RoundProgress } from "../GameOverlays";
 import { BackIcon, Figure } from "../Primitives";
 import { motionWindow } from "../window-motion";
@@ -49,11 +50,11 @@ export function Sheet({ title, children, back, wide = false, result = false, onC
   </div>;
 }
 
-export function DeckChoice({ seat, options, select, edit, emblem }: {
-  seat: Seat; emblem?: boolean; options: Options; select: (deck: Deck) => void; edit: () => void;
+export function DeckChoice({ seat, options, select, edit, emblem, label }: {
+  seat: Seat; emblem?: boolean; options: Options; label?: string; select: (deck: Deck) => void; edit: () => void;
 }) {
   const { en, deckName, group } = useDuelUI();
-  const side = seat === "x" ? en ? "You" : "Вы" : en ? "Bot" : "Бот";
+  const side = label ?? (seat === "x" ? en ? "You" : "Вы" : en ? "Bot" : "Бот");
   const value = options[seat];
   const split = options.unlock === "split";
   const { choices, index } = presetsFor(options, seat);
@@ -75,61 +76,102 @@ export function DeckChoice({ seat, options, select, edit, emblem }: {
   </div>;
 }
 
+function closedTitle(reason: "opponent-left" | "error", en: boolean) {
+  return reason === "opponent-left" ? en ? "Opponent left" : "Соперник вышел" : en ? "Connection lost" : "Связь прервалась";
+}
+
+export function ConnectionNotice({ reason }: { reason: "opponent-left" | "error" }) {
+  const { en, onMenu } = useDuelUI();
+  return <Sheet title={closedTitle(reason, en)}>
+    <p>{en ? "Unfinished rounds award no XP." : "За незавершённый раунд опыт не начисляется."}</p>
+    <button className="primary-button" onClick={onMenu}>{en ? "Main menu" : "Главное меню"}</button>
+  </Sheet>;
+}
+
 function NextHand({ next }: { next: Table }) {
-  const { en, name } = useDuelUI();
+  const { en, name, session } = useDuelUI();
+  const local = session?.mode === "local";
+  const viewer = local ? next.game.turn : session?.viewer ?? 1;
+  const first = next.game.turn === 1 ? "X" : "O";
   const opening = next.secondStart === "empty"
     ? en ? "Start on an empty board." : "Начнёте с пустого поля."
     : en ? "One mark each in the center." : "В центре уже будет по одной фигуре.";
-  const title = en ? "Your opening hand" : "Ваша первая рука";
+  const title = local ? (en ? "First hand · " : "Первая рука · ") + first : en ? "Your opening hand" : "Ваша первая рука";
   return <>
     <p>{next.round === 2 ? (en ? "Tier II only. " : "Дальше только II уровень. ") + opening
       : en ? "Both tiers in hand. Two actions in any order." : "В руке оба уровня. Два действия в любом порядке."}</p>
     <div className="lab-upcoming" role="group" aria-label={title}>
-      {dealt(next.kits[1]).map((card, i) => <span key={card} data-motion-anchor={"duel-card-" + i}><Sample card={card} />{name(card)}</span>)}
+      {dealt(next.kits[viewer]).map((card, i) => <span key={card} data-motion-anchor={"duel-card-" + i}><Sample viewing={viewer} card={card} />{name(card)}</span>)}
     </div>
-    <small>{title} · {next.game.turn === 1 ? en ? "You go first" : "Ходите вы" : en ? "Bot goes first" : "Ходит бот"}</small>
+    <small>{title}{!local && " · "}{!local && (next.game.turn === viewer ? en ? "You go first" : "Ходите вы" : session?.peer ? en ? "They go first" : "Начнёт соперник" : en ? "Bot goes first" : "Ходит бот")}</small>
   </>;
 }
 
-export function Finish({ table, next, index, success, advance, rematch, swapMode, retry, choose }: {
-  table: Table; next?: Table; index?: number; success: boolean; advance: () => void; rematch?: () => void; swapMode: () => void;
+export function Finish({ table, progress, next, index, success, advance, rematch, swapMode, retry, choose }: {
+  progress?: RoundProgressResult; table: Table; next?: Table; index?: number; success: boolean; advance: () => void; rematch?: () => void; swapMode: () => void;
   retry: () => void; choose: () => void;
 }) {
-  const { en, lesson, onMenu, playSfx } = useDuelUI();
+  const { en, lesson, onMenu, playSfx, session } = useDuelUI();
+  const viewer = session?.viewer ?? 1;
+  const local = session?.mode === "local";
+  const online = session?.mode === "online";
   const puzzle = index === undefined ? null : lesson(index);
   const { lastGain, gameWinner, phase, roundWinner, roundWins, singleRound } = table.game;
   const more = phase === "round-over";
+  const closed = session?.peer?.closed;
+  const canAdvance = !progress?.pending && !progress?.failed;
+  const proceed = useRef(advance);
+  useEffect(() => { proceed.current = advance; }, [advance]);
+  useEffect(() => {
+    if (!online || !more || closed || !canAdvance) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (active) proceed.current();
+      active = false;
+    }, ONLINE_ROUND_ADVANCE_MS);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [online, more, closed, canAdvance]);
   const last = index !== undefined && index + 1 === lessonRange(index).end;
   const winner = more ? roundWinner : gameWinner;
   const title = puzzle
     ? success ? en ? "Well played!" : "Получилось!" : en ? "Try again" : "Ещё попытка"
     : !winner ? en ? "Draw" : "Ничья"
-    : winner === 1 ? more ? en ? "Round won!" : "Раунд за вами!" : en ? "Victory!" : "Победа!"
+    : local ? (winner === 1 ? "X" : "O") + (more ? en ? " wins the round" : " берёт раунд" : en ? " wins!" : " побеждает!")
+    : winner === viewer ? more ? en ? "Round won!" : "Раунд за вами!" : en ? "Victory!" : "Победа!"
+    : online ? more ? en ? "Round lost" : "Раунд за соперником" : en ? "Defeat" : "Поражение"
     : more ? en ? "Round lost" : "Раунд за ботом" : en ? "Bot wins" : "Бот победил";
-  const intro = puzzle ? null : <ResultAnimation tone={!winner ? "draw" : winner === 1 ? "victory" : "defeat"} winner={winner} />;
+  const intro = puzzle ? null : <ResultAnimation tone={!winner ? "draw" : local || winner === viewer ? "victory" : "defeat"} winner={winner} />;
   return <Sheet title={title} result intro={intro} onClick={() => playSfx?.("click", .38)}>
     {puzzle && winner && <Figure player={winner} />}
     {!singleRound && (onMenu ? <RoundProgress game={table.game} /> : <strong>Счёт матча {roundWins[1]} — {roundWins[2]}</strong>)}
+    {progress && session?.experience(progress, roundWinner === null)}
     {lastGain > 0 && <strong>{puzzle && success && lastGain < puzzle.health
       ? puzzle.health + (en ? " damage this turn" : " урона за ход") : damageText(table, en, true)}</strong>}
     {puzzle ? <p>{success ? puzzle.lesson : puzzle.tip}</p> : !lastGain && <p>{en
       ? "The board is full. Remaining health decides the outcome." : "Поле заполнено. Исход определило оставшееся здоровье."}</p>}
     {puzzle ? <>
       <button className="primary-button" onClick={success ? advance : retry}>
-        {success ? last ? en ? "Back to duel" : "К дуэли" : en ? "Next" : "Дальше" : en ? "Retry" : "Повторить"}
+        {success ? last ? en ? "Back" : "Назад" : en ? "Next" : "Дальше" : en ? "Retry" : "Повторить"}
       </button>
-      {(!success || !last) && <button className="secondary-button" onClick={swapMode}>{en ? "Back to duel" : "К дуэли"}</button>}
+      {(!success || !last) && <button className="secondary-button" onClick={swapMode}>{en ? "Back" : "Назад"}</button>}
       <button className="lab-quiet" onClick={choose}>{en ? "Choose combo" : "Выбрать приём"}</button>
-    </> : more ? <>
+    </> : more && closed ? <p>{closedTitle(closed, en)}</p> : more ? <>
       {next?.unlock === "split" && <NextHand next={next} />}
-      <button className="primary-button" onClick={advance}>{en ? "Round" : "Раунд"} {table.round + 1}</button>
-      <button className="lab-quiet" onClick={choose}>{en ? "New duel" : "Новая дуэль"}</button>
-    </> : <>
+      {progress?.failed ? <button className="secondary-button" onClick={advance}>{en ? "Continue without XP" : "Продолжить без опыта"}</button>
+        : online ? canAdvance && <small>{en ? "Next round starts automatically" : "Следующий раунд начнётся автоматически"}</small>
+        : <button className="primary-button" disabled={!canAdvance} onClick={advance}>{en ? "Round" : "Раунд"} {table.round + 1}</button>}
+      {!session && <button className="lab-quiet" onClick={choose}>{en ? "New match" : "Новый матч"}</button>}
+    </> : !online && <>
       <button className="primary-button" onClick={rematch}>{en ? "Rematch" : "Реванш"}</button>
       <small>{en ? "Same deals, other player goes first" : "Те же раздачи, первым начинает другой игрок"}</small>
       <button className="secondary-button" onClick={advance}>{en ? "Play again" : "Сыграть ещё"}</button>
-      <button className="secondary-button" onClick={choose}>{en ? "New duel" : "Новая дуэль"}</button>
-      <button className="lab-quiet" onClick={swapMode}>{en ? "Combos" : "Связки"}</button>
+      {!session && <>
+        <button className="secondary-button" onClick={choose}>{en ? "New match" : "Новый матч"}</button>
+        <button className="lab-quiet" onClick={swapMode}>{en ? "Combos" : "Связки"}</button>
+      </>}
     </>}
     {onMenu && <button className="lab-quiet" onClick={onMenu}>{en ? "Main menu" : "Главное меню"}</button>}
   </Sheet>;

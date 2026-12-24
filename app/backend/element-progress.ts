@@ -3,12 +3,14 @@ import { STARTER_SELECTED_KINDS, type CardKind } from "../game/cards.ts";
 import { initialPasses, normalizePasses, type ElementPasses } from "../game/element-progression.ts";
 import { initialDeckLibrary, type DeckLibrary } from "../game/saved-decks.ts";
 import { normalizeUnlockedKinds, parseStoredKinds } from "../game/player-progress.ts";
+import { storedBattle, type BattleCollection } from "../game/duel/catalog.ts";
 
-export type ProgressionState = { passes: ElementPasses; deckLibrary: DeckLibrary };
+export type ProgressionState = { passes: ElementPasses; deckLibrary: DeckLibrary; battle?: Pick<BattleCollection, "version" | "lineup"> };
 export type ProgressionContext = {
   state: ProgressionState;
   coins: number;
   unlockedKinds: CardKind[];
+  battle: BattleCollection;
   statements: D1PreparedStatement[];
   db: D1Database;
   userId: string;
@@ -41,7 +43,9 @@ async function operationContext(db: D1Database, userId: string, operationId: str
     db.prepare("SELECT item_id FROM inventory WHERE user_id = ?").bind(userId).all<{ item_id: string }>(),
   ]);
   if (!wallet) throw new Error("progress-unavailable");
-  return { db, userId, operationId, state, coins: wallet.coins, now: Date.now(), statements: [], unlockedKinds: normalizeUnlockedKinds(items.results.map((item) => item.item_id)) };
+  const inventory = items.results.map((item) => item.item_id);
+  return { db, userId, operationId, state, coins: wallet.coins, now: Date.now(), statements: [],
+    unlockedKinds: normalizeUnlockedKinds(inventory), battle: storedBattle(inventory, state.battle) };
 }
 
 export async function mutateElementProgress<T>(db: D1Database, userId: string, operationId: string, apply: (context: ProgressionContext) => T): Promise<T> {

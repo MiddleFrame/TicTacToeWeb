@@ -1,7 +1,8 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { validRoundCards } from "../game/round-progression.ts";
+import { applyBuild } from "../game/duel/catalog.ts";
+import { roundCards } from "../game/round-progression.ts";
 import { collectionById } from "../game/collections.ts";
-import { awardExperience, canClaim, claimableRewards, claimKey, PROGRESSION_VERSION, rewardsFor, ROUND_XP, roundExperience, type RewardTrack, type RoundOutcome } from "../game/element-progression.ts";
+import { awardExperience, canClaim, claimableRewards, claimKey, PROGRESSION_VERSION, rewardsFor, roundExperience, type RewardTrack } from "../game/element-progression.ts";
 import { progressionVersion } from "../game/progression-curve.ts";
 import { validateLibrary } from "../game/saved-decks.ts";
 import { changeCoins, mutateElementProgress, type ProgressionContext } from "./element-progress.ts";
@@ -51,10 +52,14 @@ const saveDecks: ActionHandler = (context, input) => {
   return { saved: active.id };
 };
 
+const saveBuild: ActionHandler = (context, input) => {
+  const lineup = applyBuild(context.battle, input);
+  context.state.battle = { version: 1, lineup };
+  return { saved: true };
+};
+
 const recordRound: ActionHandler = (context, input) => {
-  const outcome = input.outcome as RoundOutcome;
-  if (!Object.hasOwn(ROUND_XP, outcome)) throw new Error("invalid-round-outcome");
-  const cards = validRoundCards(input.mode, input.kinds, context.unlockedKinds);
+  const { cards, outcome } = roundCards(input, context.unlockedKinds, context.battle);
   return { awards: awardExperience(context.state.passes, roundExperience(cards, outcome), progressionVersion(input.progressionVersion)) };
 };
 
@@ -63,6 +68,7 @@ const actions: Record<string, ActionHandler> = {
   "claim-all": claimAll,
   "activate-test-premium": activatePremium,
   "save-decks": saveDecks,
+  "save-build": saveBuild,
   "record-round": recordRound,
 };
 

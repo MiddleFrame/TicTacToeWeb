@@ -3,6 +3,7 @@ import {
   STARTER_SELECTED_KINDS,
   type CardKind,
 } from "./cards.ts";
+import type { BattleCollection } from "./duel/catalog.ts";
 import { compatibleDeck } from "./collections.ts";
 import type { ElementPasses } from "./element-progression.ts";
 import type { DeckLibrary } from "./saved-decks.ts";
@@ -24,6 +25,7 @@ export type PlayerProgressSnapshot = {
   legacyImported: boolean;
   passes: ElementPasses;
   deckLibrary: DeckLibrary;
+  battle?: BattleCollection;
 };
 
 export type LocalProgressSnapshot = {

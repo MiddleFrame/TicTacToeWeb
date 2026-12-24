@@ -9,8 +9,6 @@ import { MenuFrame, RogueMarks } from "./MenuFrame";
 import { Image } from "./Image";
 import { SoundIcon } from "./Primitives";
 
-const noCollectionProgress = async () => [];
-
 export function RogueliteWorld({ worldControls }: WorldSceneProps) {
   const { active, audio } = useGameSession();
   const progress = useRogueliteProgress();
@@ -22,8 +20,8 @@ export function RogueliteWorld({ worldControls }: WorldSceneProps) {
     {!progress.progress && <button className="secondary-button" onClick={progress.restore}>{ru ? "Повторить" : "Retry"}</button>}
   </p>;
 
-  return <GameRuntime roguelite active={active} audio={audio} selectedKinds={[]}
-    recordRound={noCollectionProgress} onRogueliteStart={progress.start} onRogueliteResult={progress.resolve}
+  return <GameRuntime active={active} audio={audio}
+    onRogueliteStart={progress.start} onRogueliteResult={progress.resolve}
     renderExperience={() => <>{saveNotice}<p className="roguelite-round-note">{ru ? "Результат этапа сохраняется при продолжении или выходе в меню." : "Stage results are saved when you continue or return to the menu."}</p></>}
     renderNavigation={({ onStart }) => <MenuFrame worldControls={<WorldControls {...worldControls} />}
       brand={<div className="roguelite-logo" aria-label="Tic Tac Toe Roguelite">

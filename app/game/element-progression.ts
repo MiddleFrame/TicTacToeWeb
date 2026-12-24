@@ -1,5 +1,5 @@
 import { CARD_COLLECTION, COLLECTIONS } from "./collections.ts";
-import type { CardKind } from "./cards.ts";
+import { cardCollection, isBattleCard, type Collectible } from "./duel/catalog.ts";
 import { LEGACY_XP_PER_LEVEL, PASS_LEVELS, PROGRESSION_VERSION, levelThreshold, migrateLegacyXp, progressionVersion, type ProgressionVersion } from "./progression-curve.ts";
 
 export { PASS_LEVELS, PROGRESSION_VERSION, levelCost, levelProgress, levelThreshold, passLevel } from "./progression-curve.ts";
@@ -112,9 +112,9 @@ export function awardExperience(passes: ElementPasses, amounts: Record<string, n
   });
 }
 
-export function roundExperience(cards: readonly CardKind[], outcome: RoundOutcome): Record<string, number> {
+export function roundExperience(cards: readonly Collectible[], outcome: RoundOutcome): Record<string, number> {
   return cards.reduce<Record<string, number>>((totals, kind) => {
-    const id = CARD_COLLECTION[kind];
+    const id = isBattleCard(kind) ? cardCollection(kind) : CARD_COLLECTION[kind];
     totals[id] = (totals[id] ?? 0) + ROUND_XP[outcome];
     return totals;
   }, {});

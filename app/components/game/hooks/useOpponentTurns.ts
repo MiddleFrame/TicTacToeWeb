@@ -1,14 +1,12 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
-import { chooseBotCard, chooseBotCardTarget, chooseBotTarget, chooseRandomTarget } from "../../../game/bot-player";
-import { endTurn, placeFigure, playCard, type GameState } from "../../../game/engine";
+import { chooseBotTarget, chooseRandomTarget } from "../../../game/bot-player";
+import { endTurn, placeFigure, type GameState } from "../../../game/engine";
 import { getRoguelikeStage, type RoguelikeRun } from "../../../game/roguelike";
-import type { GameMode } from "../types";
 import type { PlaySound } from "./useGameAudio";
 
 type OpponentTurnOptions = {
   active: boolean;
   game: GameState;
-  mode: GameMode;
   pauseOpen: boolean;
   playSfx: PlaySound;
   random?: () => number;
@@ -19,40 +17,13 @@ type OpponentTurnOptions = {
 };
 
 export function useOpponentTurns(options: OpponentTurnOptions) {
-  const { active, game, mode, pauseOpen, playSfx, random = Math.random, roguelike, screen, setGame, setRoguelike } = options;
+  const { active, game, pauseOpen, playSfx, random = Math.random, roguelike, screen, setGame, setRoguelike } = options;
 
   useEffect(() => {
     if (
       screen !== "game" ||
       !active ||
       pauseOpen ||
-      mode !== "bot" ||
-      game.turn !== 2 ||
-      game.phase !== "playing"
-    ) {
-      return;
-    }
-
-    const timeout = window.setTimeout(() => {
-      setGame((current) => {
-        if (current.turn !== 2 || current.phase !== "playing") return current;
-        if (current.cardsPlayedThisTurn >= 2) return endTurn(current);
-        const target = chooseBotTarget(current);
-        const card = chooseBotCard(current, target);
-        if (!card) return endTurn(current);
-        const next = playCard(current, card.id, chooseBotCardTarget(current, card, target));
-        return next === current ? endTurn(current) : next;
-      });
-    }, 560);
-    return () => window.clearTimeout(timeout);
-  }, [active, game, mode, pauseOpen, screen, setGame]);
-
-  useEffect(() => {
-    if (
-      screen !== "game" ||
-      !active ||
-      pauseOpen ||
-      mode !== "roguelike" ||
       !roguelike ||
       roguelike.status !== "playing" ||
       game.turn !== 2 ||
@@ -84,5 +55,5 @@ export function useOpponentTurns(options: OpponentTurnOptions) {
       playSfx("placeScale", 0.48);
     }, 520);
     return () => window.clearTimeout(timeout);
-  }, [active, game, mode, pauseOpen, playSfx, random, roguelike, screen, setGame, setRoguelike]);
+  }, [active, game, pauseOpen, playSfx, random, roguelike, screen, setGame, setRoguelike]);
 }

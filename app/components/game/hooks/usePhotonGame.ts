@@ -1,98 +1,99 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import {
-  applyNetworkIntent,
-  createPhotonSession,
-  INITIAL_PHOTON_SNAPSHOT,
-  type NetworkIntent,
-  type PhotonSession,
-  type PhotonSessionFactory,
-  type PhotonSnapshot,
-} from "../../../game/photon";
-import { awardMatchByForfeit, type GameState } from "../../../game/engine";
-import type { PhotonGameConfig } from "../../../game/photon-config";
-import type { GameMode } from "../types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPhotonSession, INITIAL_PHOTON_SNAPSHOT, type PhotonSessionFactory, type PhotonSnapshot } from "../../../game/photon";
+import { PHOTON_GAME_CONFIG } from "../../../game/photon-config";
+import { MATCH_FOUND_MS } from "../../../game/round-transition";
+import type { Loadout } from "../../../game/duel/catalog";
+import type { Table } from "../../../game/duel/cards";
+import { accepts, actionFor, pair, PROTOCOL, type Action, type Command, type Hello, type PeerMatch } from "../../../game/network-message";
 
-export function usePhotonGame(
-  game: GameState,
-  mode: GameMode,
-  setGame: Dispatch<SetStateAction<GameState>>,
-  onOpponentLeave?: () => void,
-  sessionFactory: PhotonSessionFactory = createPhotonSession,
-) {
+export type PeerLink = {
+  match: PeerMatch;
+  incoming?: Action;
+  closed?: "opponent-left" | "error";
+  consume: (action: Action) => void;
+  send: (table: Table, command: Command) => boolean;
+};
+
+export function usePhotonGame(loadout: Loadout, factory: PhotonSessionFactory = createPhotonSession) {
   const [network, setNetwork] = useState<PhotonSnapshot>(INITIAL_PHOTON_SNAPSHOT);
-  const [intentPending, setIntentPending] = useState(false);
-  const networkRef = useRef(INITIAL_PHOTON_SNAPSHOT);
-  const sessionRef = useRef<PhotonSession | null>(null);
-
-  if (sessionRef.current === null) {
-    sessionRef.current = sessionFactory({
-      onOpponentLeave: () => undefined,
-      onSnapshot: () => undefined,
-      onState: () => undefined,
-      onIntent: () => undefined,
-    });
-  }
+  const [match, setMatch] = useState<PeerMatch | null>(null);
+  const [inbox, setInbox] = useState<Action[]>([]);
+  const transmit = useRef<PeerLink["send"]>(() => false);
 
   useEffect(() => {
-    sessionRef.current?.updateCallbacks({
-      onOpponentLeave: (winner) => {
-        setIntentPending(false);
-        setGame((current) => awardMatchByForfeit(current, winner));
-        onOpponentLeave?.();
-      },
-      onSnapshot: (snapshot) => {
-        networkRef.current = snapshot;
-        setNetwork(snapshot);
-        if (snapshot.phase !== "ready") setIntentPending(false);
-      },
-      onState: (remoteState) => {
-        if (networkRef.current.side !== 2 || networkRef.current.phase !== "ready") return;
-        setIntentPending(false);
-        setGame(remoteState);
-      },
-      onIntent: (intent) => {
-        if (networkRef.current.side !== 1 || networkRef.current.phase !== "ready") return;
-        setGame((current) => applyNetworkIntent(current, intent, 2));
-      },
-    });
-  }, [onOpponentLeave, setGame]);
-
-  useEffect(() => {
-    if (!intentPending) return;
-    const timeout = window.setTimeout(() => setIntentPending(false), 4000);
-    return () => window.clearTimeout(timeout);
-  }, [intentPending]);
-
-  useEffect(() => {
-    if (mode === "online" && network.phase === "ready" && network.side === 1) {
-      sessionRef.current?.broadcastState(game);
+    let current = true;
+    let hello: Hello | null = null;
+    let peer: PeerMatch | null = null;
+    let last = "";
+    let timer: number | undefined;
+    function fail() {
+      if (!current) return;
+      current = false;
+      window.clearTimeout(timer);
+      session.disconnect();
+      setNetwork({ ...INITIAL_PHOTON_SNAPSHOT, phase: "error" });
     }
-  }, [game, mode, network.phase, network.side]);
-
-  useEffect(() => () => {
-    sessionRef.current?.updateCallbacks({
-      onOpponentLeave: () => undefined,
-      onSnapshot: () => undefined,
-      onState: () => undefined,
-      onIntent: () => undefined,
+    const session = factory({
+      onSnapshot(snapshot) {
+        if (!current) return;
+        if (snapshot.phase !== "ready") {
+          setNetwork(snapshot);
+          if (snapshot.phase === "error" || snapshot.phase === "opponent-left") {
+            current = false;
+            window.clearTimeout(timer);
+          }
+          return;
+        }
+        if (!snapshot.side || hello) return;
+        hello = { type: "hello", v: PROTOCOL, side: snapshot.side, room: snapshot.roomName, nonce: crypto.randomUUID(), loadout };
+        timer = window.setTimeout(fail, 12000);
+        if (!session.send(hello)) fail();
+      },
+      onOpponentLeave() {
+        if (current) fail();
+      },
+      onMessage(message) {
+        if (!current || !hello || message.side === hello.side || message.room !== hello.room) return;
+        if (message.type === "hello") {
+          if (peer) return;
+          const paired = pair(hello, message);
+          if (!paired) return;
+          peer = paired;
+          window.clearTimeout(timer);
+          if (!session.send(hello) || !current) return fail();
+          setNetwork({ phase: "ready", roomName: peer.room, side: peer.side, playerCount: 2, error: "" });
+          timer = window.setTimeout(() => { if (current) setMatch(paired); }, MATCH_FOUND_MS);
+        } else if (peer && message.match === peer.id) {
+          setInbox((queue) => queue.length < 6 && !queue.some((entry) =>
+            entry.round === message.round && entry.turn === message.turn && entry.step === message.step)
+            ? [...queue, message] : queue);
+        }
+      },
     });
-    sessionRef.current?.disconnect();
-  }, []);
+    transmit.current = (table, command) => {
+      if (!current || !peer) return false;
+      const action = actionFor(peer, table, command);
+      const key = [action.round, action.turn, action.step].join("/");
+      if (key === last || !accepts(peer, table, action, peer.side)) return false;
+      if (!session.send(action)) {
+        fail();
+        return false;
+      }
+      last = key;
+      return true;
+    };
+    void session.connect(PHOTON_GAME_CONFIG);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+      transmit.current = () => false;
+      session.disconnect();
+    };
+  }, [factory, loadout]);
 
-  const connect = useCallback((config: PhotonGameConfig) => {
-    setIntentPending(false);
-    return sessionRef.current?.connect(config) ?? Promise.resolve();
-  }, []);
-
-  const disconnect = useCallback(() => {
-    setIntentPending(false);
-    sessionRef.current?.disconnect();
-  }, []);
-
-  const sendIntent = useCallback((intent: NetworkIntent) => {
-    setIntentPending(true);
-    sessionRef.current?.sendIntent(intent);
-  }, []);
-
-  return { connect, disconnect, intentPending, network, sendIntent };
+  const send = useCallback<PeerLink["send"]>((table, command) => transmit.current(table, command), []);
+  const consume = useCallback((action: Action) => setInbox((queue) => queue[0] === action ? queue.slice(1) : queue), []);
+  const closed = network.phase === "opponent-left" || network.phase === "error" ? network.phase : undefined;
+  const link: PeerLink | null = match && { match, send, consume, closed, incoming: inbox[0] };
+  return { network, link };
 }

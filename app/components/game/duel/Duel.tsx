@@ -44,15 +44,15 @@ type DuelProps = {
   seed?: string;
   configure?: boolean;
   onBack?: () => void;
-  onChange: (options: Options) => void;
+  onChange?: (options: Options) => void;
   initialLesson?: number;
 };
 
-export function Duel({ Lobby, options, seed, configure, onBack, onChange, initialLesson }: DuelProps) {
+export function Duel({ Lobby, options, seed, configure, onBack, onChange = () => undefined, initialLesson }: DuelProps) {
   const [lesson, setLesson] = useState(initialLesson !== undefined);
   const [index, setIndex] = useState(initialLesson ?? (options.unlock === "split" ? firstCombo : 0));
   const [lessonId, resetLesson] = useState(0);
-  const [match, setMatch] = useState(() => configure && onBack ? null : deal(options, 0, seed));
+  const [match, setMatch] = useState(() => onBack && (configure || initialLesson !== undefined) ? null : deal(options, 0, seed));
   const [page, show] = useState<Page | null>(configure ? "options" : null);
   const [preview, apply] = useState<Deck[]>([]);
   const current = match?.options ?? options;
@@ -90,6 +90,7 @@ export function Duel({ Lobby, options, seed, configure, onBack, onChange, initia
   }
 
   function swapMode() {
+    if (lesson && !match && onBack) return onBack();
     setLesson(!lesson);
     show(lesson && !match ? "options" : null);
   }

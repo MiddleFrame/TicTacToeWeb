@@ -30,7 +30,9 @@
   grid-template-rows: 13px 34px 3px;
   justify-items: center;
   gap: 3px;
-  flex: 0 0 58px;
+  flex: 1 1 0;
+  max-width: 58px;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 72px;
   padding: 5px;
@@ -46,7 +48,47 @@
 .pass-shortcuts > button.selected { border-color: var(--element-color, var(--ink)); box-shadow: 0 0 0 2px var(--element-color, var(--ink)); background: var(--paper); }
 .pass-shortcuts > button:focus-visible { outline: 2px solid var(--mana); outline-offset: 2px; }
 .pass-shortcut-icon { grid-area: 2 / 1; width: 34px; height: 34px; object-fit: contain; }
-:root[data-theme="dark"] :is(.pass-shortcut-icon,.banner-art) { filter: invert(1); }
+:root[data-theme="dark"] img:is(.pass-shortcut-icon,.banner-art) { filter: invert(1); }
+.path-mark { display: block; position: relative; }
+.path-mark .figure { position: absolute; width: 61%; top: 28%; left: 3%; }
+.path-mark .figure + .figure { width: 45%; top: 12%; left: 52%; }
+.path-mark.mark-air .figure { width: 47%; left: 0; top: 27%; }
+.path-mark.mark-air .figure + .figure { left: 53%; }
+.path-mark.mark-storm .figure { top: 0; left: 1%; }
+.path-mark.mark-storm .figure + .figure { top: 52%; left: 55%; }
+.path-mark.mark-echo .figure { width: 42%; top: 29%; left: 29%; }
+.path-mark.mark-echo .figure + .figure { width: 93%; top: 3.5%; left: 3.5%; }
+.path-mark.mark-stone .figure { width: 42%; top: 6%; left: 29%; }
+.path-mark.mark-stone .figure + .figure { width: 45%; top: 52%; left: 27.5%; }
+.banner-art.path-mark { width: 100px; height: 100px; }
+.tier-art { display: grid; place-items: center; container-type: size; max-height: 100%; }
+.collection-art-circle:has(.tier-art) { aspect-ratio: auto; height: 100%; min-height: 0; }
+.tier-art .lab-sample { width: min(93%, 93cqh); margin: auto; }
+.tier-art .lab-sample > .figure { flex-shrink: 1; }
+.purchase-card:has(.tier-art) { grid-template-columns: minmax(0, 1fr); }
+.purchase-card-art.tier-art { max-width: calc(100% - 54px); }
+.purchase-card:has(.tier-art) h2 { font-size: clamp(17px, 5vw, 23px); }
+@media (max-height: 510px) and (min-width: 430px), (max-height: 430px) {
+  .store-reveal-sequence:has(.tier-art) { gap: 5px; }
+  .purchase-reveal-stage:has(.tier-art) { height: min(240px, 65dvh); }
+  .purchase-card:has(.tier-art) {
+    width: min(328px, 86vw);
+    height: min(205px, 60dvh);
+    aspect-ratio: auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-rows: auto auto auto;
+    align-content: center;
+    padding: 14px;
+    column-gap: 9px;
+  }
+  .purchase-card:has(.tier-art) .purchase-card-cover,
+  .purchase-card-art.tier-art { grid-area: 1 / 1 / -1 / 2; width: 100%; max-width: none; }
+  .purchase-card-art.tier-art { height: min(94px, 26dvh); }
+  .purchase-card:has(.tier-art) .eyebrow { grid-area: 1 / 2; }
+  .purchase-card:has(.tier-art) h2 { grid-area: 2 / 2; font-size: 19px; }
+  .purchase-card:has(.tier-art) p { grid-area: 3 / 2; }
+}
+.pass-shortcut-icon.path-mark { max-width: 100%; aspect-ratio: 1; height: auto; align-self: center; }
 .pass-shortcut-dot { position: absolute; top: -3px; right: -3px; width: 7px; height: 7px; border-radius: 50%; background: #d93443; box-shadow: 0 0 0 2px var(--paper); }
 
 .reward-dot {

@@ -1,6 +1,7 @@
 import { motionWindow } from "./window-motion";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { CARD_DEFINITIONS, type CardKind } from "../../game/cards";
+import type { Collectible } from "../../game/duel/catalog";
+import { CollectibleArt, useCollectible } from "./CollectibleArt";
 import { cardRevealProfile } from "../../game/card-reveal-profile";
 import type { CardRevealAudioController } from "../../game/card-reveal-audio";
 import { useLocalization } from "../../game/localization";
@@ -10,7 +11,7 @@ import { CardRevealCover } from "./CardRevealCover";
 type CardPurchaseRevealProps = {
   acceptLabel: string;
   current: number;
-  kind: CardKind;
+  kind: Collectible;
   onAccept: () => void;
   onRevealed?: () => void;
   startAudio: StartCardRevealAudio;
@@ -21,9 +22,8 @@ export function CardPurchaseReveal({ acceptLabel, current, kind, onAccept, onRev
   const [complete, setComplete] = useState(false);
   const revealRef = useRef<HTMLElement | null>(null);
   const audioRef = useRef<CardRevealAudioController | null>(null);
-  const { card, t } = useLocalization();
-  const definition = CARD_DEFINITIONS[kind];
-  const localized = card(kind);
+  const { t } = useLocalization();
+  const localized = useCollectible()(kind);
   const profile = useMemo(() => cardRevealProfile(kind), [kind]);
 
   useEffect(() => {
@@ -89,8 +89,8 @@ export function CardPurchaseReveal({ acceptLabel, current, kind, onAccept, onRev
           <span className="purchase-reveal-orbit orbit-two" aria-hidden="true" />
           <article className="purchase-card">
             <CardRevealCover variant={profile.accent} />
-            <span className="purchase-card-cost">{definition.cost}</span>
-            <span className="purchase-card-art" style={{ backgroundImage: `url("${definition.image[1]}")` }} aria-hidden="true" />
+            <span className="purchase-card-cost">{localized.label}</span>
+            <CollectibleArt className="purchase-card-art" kind={kind} />
             <span className="eyebrow">{t("newCard")}</span>
             <h2 id="store-reveal-title">{localized.name}</h2>
             <p>{localized.description}</p>

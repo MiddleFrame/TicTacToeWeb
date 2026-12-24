@@ -1,5 +1,5 @@
 import { motionWindow } from "./window-motion";
-import { COLLECTIONS } from "../../game/collections";
+import { CLASSIC_COLLECTIONS as COLLECTIONS } from "../../game/collections";
 import { DeckLibraryControls } from "./DeckLibraryControls";
 import type { useElementProgression } from "./hooks/useElementProgression";
 import { useEffect, useRef, useState } from "react";
@@ -38,16 +38,16 @@ export function DeckScreen({ progression, selectedKinds, unlockedKinds, onBack, 
   return (
     <main {...motionWindow("collection")} className="collection-shell">
       <header className="collection-header deck-header">
-        <button className="back-button" onClick={onBack} aria-label={t("back")}><BackIcon /></button>
+        <button className="back-button" onClick={onBack} aria-label={language === "ru" ? "Вернуться к колоде" : "Back to deck"}><BackIcon /></button>
         <div>
-          <span>{t("deck")}</span>
-          <h1>{t("buildDeck")}</h1>
+          <span>{language === "ru" ? "Архив" : "Archive"}</span>
+          <h1>{language === "ru" ? "Прежние карты" : "Original cards"}</h1>
         </div>
         <span className="deck-header-count"><Image data-motion-anchor="deck-art" src="/game/menu/deck.png" alt="" width="34" height="30" unoptimized /><strong>{selectedKinds.length}/16</strong></span>
       </header>
       <DeckLibraryControls key={progression.deckLibrary.activeId} progression={progression} selectedKinds={selectedKinds} />
       <p className="collection-lead">
-        {t("deckLead")}
+        {language === "ru" ? "Ваши прежние карты и колоды сохранены. Изменения в архиве не влияют на матчи." : "Your original cards and decks are preserved. Edits here do not affect matches."}
       </p>
       <nav className="deck-filters" aria-label={t("deckFilters")}>
         {(["all", ...COLLECTIONS.map((collection) => collection.id)] as DeckCardFilter[]).map((value) => (
@@ -72,7 +72,7 @@ export function DeckScreen({ progression, selectedKinds, unlockedKinds, onBack, 
       </section>
       <footer className="collection-footer">
         <span>{t("deckCopies")}: {cardCount}</span>
-        <button className="primary-button" disabled={progression.busy} onClick={onSave}>{t("saveDeck")}</button>
+        <button className="primary-button" disabled={progression.busy} onClick={onSave}>{language === "ru" ? "Сохранить в архиве" : "Save in archive"}</button>
       </footer>
       {inspection && (
         <DeckCardInspection

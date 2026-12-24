@@ -8,6 +8,7 @@ import * as react from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { preview } from "vite";
+import { COLLECTIONS } from "../app/game/collections.ts";
 import * as roundTransition from "../app/game/round-transition.ts";
 import { loadFrontendModule } from "../tests/helpers/frontend-runtime.mjs";
 
@@ -162,6 +163,9 @@ try {
   assert(await exists(".game-viewport[inert]"));
   const deckDelay = await evaluate("document.querySelector('[data-motion-flight=deck-art]').getAnimations()[0].effect.getTiming().delay");
   assert(deckDelay >= 300, "deck icon should wait while the outgoing menu clears");
+  await ready("lineup");
+  assert.notEqual(await evaluate("getComputedStyle(document.querySelector('.duel-setup header img')).filter"), "none");
+  await touch(".duel-setup footer .lab-quiet");
   await ready("collection");
   assert.notEqual(await evaluate("getComputedStyle(document.querySelector('.deck-header-count img')).filter"), "none");
   const firstCard = ".collection-card:not(.locked)";
@@ -183,9 +187,11 @@ try {
   await waitFor(async () => !await exists(".deck-inspection-backdrop"), "card returned to its slot");
   assert.equal(await evaluate(`getComputedStyle(document.querySelector("${firstCard}")).visibility`), "visible");
   await touch(".collection-header button");
+  await ready("lineup");
+  await touch(".duel-setup header button");
   await ready("menu");
 
-  await checkEarlyReturn(".unity-menu-nav button:first-child", "[data-motion-flight=deck-art]", ".collection-header button", 445);
+  await checkEarlyReturn(".unity-menu-nav button:first-child", "[data-motion-flight=deck-art]", ".duel-setup header button", 445);
   await checkEarlyReturn(".unity-menu-nav button:nth-child(2)", "[data-motion-flight=collection-ice] .collection-morph-shell",
     ".section-screen-header .back-button", 410);
   await checkEarlyReturn(".pass-shortcuts > button:last-child", "[data-motion-flight=paths][data-motion-collection=regular]",
@@ -197,13 +203,13 @@ try {
   const morph = ".collection-morph-shell";
   await waitFor(() => exists(morph), "collection tiles expanding");
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.collection-morph-plane'), el => el.dataset.motionFlight)"),
-    ["collection-regular", "collection-ice"]);
+    COLLECTIONS.map(({ id }) => "collection-" + id));
   const width = () => evaluate(`document.querySelector("${morph}")?.getBoundingClientRect().width`);
   await waitFor(async () => await width() > tileWidth + 15, "banner growing from its tile");
   assert(await evaluate("document.querySelector('.collection-banner[data-motion-collection]').inert"));
   await ready("store");
   assert.equal(await evaluate("document.querySelector('.collection-banner[data-motion-collection]').inert"), false);
-  assert(await evaluate("[...document.querySelectorAll('.collection-banner img.banner-art')].every(el => getComputedStyle(el).filter !== 'none')"));
+  assert(await evaluate("[...document.querySelectorAll('.collection-banner .banner-art')].every(el => (getComputedStyle(el).filter !== 'none') === (el.tagName === 'IMG'))"));
   assert(await evaluate("(() => {const list=document.querySelector('.collection-banners');list.scrollTop=90;return list.scrollTop>0})()"));
   await touch(".section-screen-header .back-button");
   await waitFor(() => exists(morph), "collection banners folding back");
@@ -224,9 +230,10 @@ try {
   await waitFor(() => exists('[data-motion-flight="paths"]'), "moving shortcuts");
   const starts = await evaluate(`[...document.querySelectorAll('.pass-shell .pass-shortcuts > button')].map(button =>
     button.getAnimations()[0]?.effect.getTiming().delay ?? -1)`);
-  assert(starts.length === 2 && starts[1] >= 0 && starts[0] > starts[1], "the selected collection should lead the other tile");
+  assert.equal(starts.length, COLLECTIONS.length);
+  assert(starts.at(-1) >= 0 && starts.slice(0, -1).every(delay => delay > starts.at(-1)), "the selected collection should lead all tiles");
   await ready("passes");
-  assert(await exists('.pass-shortcuts [aria-current="page"][data-motion-collection="ice"]'));
+  assert(await exists('.pass-shortcuts [aria-current="page"][data-motion-collection="' + COLLECTIONS.at(-1).id + '"]'));
   await size(640, 320);
   assert(await evaluate("document.querySelector('.pass-levels').clientHeight >= 130"), "rewards remain scrollable in landscape");
   const levelPosition = () => evaluate(`(() => {
@@ -250,20 +257,20 @@ try {
     "world switch covers menu navigation or an action");
   await size(360, 640);
   await touch(".unity-menu-actions button:last-child");
-  await ready("rules");
+  await ready("pause");
   await size(640, 320);
   await delay(350);
-  const top = await evaluate("(() => { const el=document.querySelector('.rules-modal ol');el.scrollTop=el.scrollHeight;return el.scrollTop })()");
+  const top = await evaluate("(() => { const el=document.querySelector('.lab-sheet:has(.lab-manual)');el.scrollTop=el.scrollHeight;return el.scrollTop })()");
   assert(top > 0, "rules fixture must scroll");
-  await touch(".rules-modal .close-button");
-  const restored = await evaluate("document.querySelector('[data-motion-ghost=rules] ol')?.scrollTop");
+  await touch(".lab-sheet:has(.lab-manual) > .secondary-button");
+  const restored = await evaluate("document.querySelector('[data-motion-ghost=pause] .lab-sheet')?.scrollTop");
   assert.equal(restored, top);
   await ready("menu");
   await size(360, 640);
   await touch(".unity-menu-actions button:last-child");
-  await ready("rules");
+  await ready("pause");
   await delay(350);
-  await touch(".rules-modal .close-button");
+  await touch(".lab-sheet .lab-back");
   await touch(".unity-menu-nav button:nth-child(3)");
   await delay(400);
   assert(await exists(screen("menu")), "closing rules must absorb the click over settings");
@@ -285,10 +292,10 @@ try {
   await ready("menu");
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await touch(".unity-menu-nav button:nth-child(1)");
-  await ready("collection");
+  await ready("lineup");
   assert.equal(await exists("[data-motion-enter], [data-motion-ghost], [data-motion-flight]"), false);
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-  await touch(".collection-header button");
+  await touch(".duel-setup header button");
 
   async function startDuringReturn(origin) {
     await waitFor(() => exists("[data-motion-enter=menu]"), "returning menu");
@@ -337,10 +344,13 @@ try {
     return {x: rect.x + rect.width / 2, y: rect.y + rect.height / 2};
   })()`);
   await send("Input.dispatchMouseEvent", { type: "mousePressed", ...point, button: "left", clickCount: 1 });
-  await waitFor(() => exists(".unity-hand-card.dragging"), "drag during hand entrance");
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y - 20, buttons: 1 });
+  await waitFor(() => exists(".lab-carried"), "drag during hand entrance");
   const anchored = await evaluate(`(() => {
-    const slot = document.querySelector(".unity-hand-card.dragging").parentElement;
-    return getComputedStyle(slot).translate === "none" && getComputedStyle(slot).rotate === "none";
+    const card = document.querySelector(".lab-carried");
+    const box = card.getBoundingClientRect();
+    return getComputedStyle(card).position === "fixed" && Math.abs(box.left + box.width / 2 - ${point.x}) < 3
+      && Math.abs(box.top + box.height * .8 - ${point.y - 20}) < 3;
   })()`);
   assert(anchored, "the grabbed card must keep viewport coordinates during the deal");
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...point, button: "left", clickCount: 1 });
@@ -352,7 +362,7 @@ try {
     return board.top > enemy.bottom && board.bottom < player.top && Math.abs(board.width - board.height) < 1;
   })()`), "the board must stay square and clear of both scores");
   assert(await evaluate(`document.querySelector(".unity-health.enemy .unity-health-track").getBoundingClientRect().right <
-    document.querySelector(".unity-pause-button img").getBoundingClientRect().left`), "pause touches the health bar");
+    document.querySelector(".unity-pause-button").getBoundingClientRect().left`), "pause touches the health bar");
   const thaw = await evaluate(`(() => {
     const board = document.querySelector(".unity-board").cloneNode(false);
     const cell = document.querySelector(".unity-board .cell").cloneNode(false);
@@ -392,7 +402,7 @@ try {
   ]) {
     await touch(".unity-pause-button");
     await ready("pause");
-    await touch(".pause-modal .secondary-button");
+    await touch(".pause-modal .lab-quiet");
     await ready("menu");
     await touch(link);
     await ready(route);

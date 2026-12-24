@@ -54,7 +54,7 @@
 .lab-caption button { min-height: 32px; }
 .lab-prompt { bottom: 0; min-height: 34px; pointer-events: none; text-wrap: balance; }
 .lab-game .unity-controls { align-self: stretch; min-height: 54px; }
-.lab-game .unity-end-turn[aria-pressed=true] { color: white; background: var(--ink); }
+.lab-game .unity-end-turn[aria-pressed=true] { color: var(--paper); background: var(--ink); }
 .lab-game .cell:not(:disabled) { cursor: pointer; }
 .lab-game .cell.targetable { background-color: #eff5f9; }
 .lab-game .cell.targetable::after { opacity: 1; background: #254f782b; }

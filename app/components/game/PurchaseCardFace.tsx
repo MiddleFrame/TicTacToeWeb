@@ -1,19 +1,17 @@
-import { CARD_DEFINITIONS, type CardKind } from "../../game/cards";
-import { useLocalization } from "../../game/localization";
+import type { Collectible } from "../../game/duel/catalog";
+import { CollectibleArt, useCollectible } from "./CollectibleArt";
 
 type PurchaseCardFaceProps = {
   className?: string;
-  kind: CardKind;
+  kind: Collectible;
 };
 
 export function PurchaseCardFace({ className = "", kind }: PurchaseCardFaceProps) {
-  const { card } = useLocalization();
-  const definition = CARD_DEFINITIONS[kind];
-  const localized = card(kind);
+  const localized = useCollectible()(kind);
   return (
     <article className={`purchase-mini-card ${className}`} data-purchase-kind={kind}>
-      <span className="purchase-mini-cost">{definition.cost}</span>
-      <span className="purchase-mini-art" style={{ backgroundImage: `url("${definition.image[1]}")` }} aria-hidden="true" />
+      <span className="purchase-mini-cost">{localized.label}</span>
+      <CollectibleArt className="purchase-mini-art" kind={kind} />
       <strong>{localized.name}</strong>
       <small>{localized.description}</small>
     </article>

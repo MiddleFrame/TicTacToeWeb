@@ -7,7 +7,8 @@ import type { useHand } from "./use-hand";
 
 type Input = ReturnType<typeof useHand>;
 
-export function Hand({ deck, deal, discarding, opening, spent, cards, picked, hot, input, allowed, locked, frozen, describe }: {
+export function Hand({ viewing = 1, deck, deal, discarding, opening, spent, cards, picked, hot, input, allowed, locked, frozen, describe }: {
+  viewing?: 1 | 2;
   deck?: Deck;
   deal?: number;
   opening: boolean;
@@ -41,17 +42,17 @@ export function Hand({ deck, deal, discarding, opening, spent, cards, picked, ho
           <button {...(used ? {} : input.bind(card))} aria-label={name(card)} aria-describedby={"note-" + card}
             disabled={locked || used} aria-pressed={chosen} className={classes.filter(Boolean).join(" ")}>
             {deck && <span className="lab-tier">{tier(card)}</span>}
-            <Face card={card} hot={primed} />
+            <Face viewing={viewing} card={card} hot={primed} />
           </button>
           <span hidden id={"note-" + card}>{deck && level + tier(card) + ". "}{used ? en ? "Already played." : "Уже сыграна." : describe(card)}</span>
         </div>;
       })}
     </div>
     {inspect && <div className="lab-reading" role="status">
-      <Sample card={inspect} hot={hot} /><strong>{name(inspect)}</strong><p>{describe(inspect)}</p><small>{deck ? level + tier(inspect)
+      <Sample viewing={viewing} card={inspect} hot={hot} /><strong>{name(inspect)}</strong><p>{describe(inspect)}</p><small>{deck ? level + tier(inspect)
         : CARDS[inspect].rank === 1 ? "Простая" : "Сложная"}</small>
     </div>}
     {drag && <div className={"lab-carried" + (drag.overField ? " over" : "")}
-      style={{ left: drag.x, top: drag.y }}><Face card={drag.card} hot={hot} /></div>}
+      style={{ left: drag.x, top: drag.y }}><Face viewing={viewing} card={drag.card} hot={hot} /></div>}
   </section>;
 }

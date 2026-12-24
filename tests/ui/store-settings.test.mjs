@@ -1,3 +1,4 @@
+import * as catalog from "../../app/game/duel/catalog.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as collections from "../../app/game/collections.ts";
@@ -18,9 +19,9 @@ test("offline store permits affordable packs and disables only unaffordable or p
   const Privacy = () => null;
   const ad = { supported: true, privacyConfigured: false, loaded: false, privacyOpen: false, showing: false, show: () => calls.push("ad") };
   const { StoreScreen } = loadFrontendModule("app/components/game/StoreScreen.tsx", {
-    ...shared, react: hooks.react, "../../game/collections": collections, "../../game/element-progression": progression,
+    ...shared, react: hooks.react, "../../game/duel/catalog": catalog, "../../game/collections": collections, "../../game/element-progression": progression,
     "../../game/card-purchase": purchase, "../../game/progression-copy": { progressionCopy },
-    "./ElementProgress": { ElementProgress: noop }, "./CardPurchaseFlow": { CardPurchaseFlow: noop },
+    "./ElementProgress": { ElementProgress: noop, CollectionArt: noop }, "./CardPurchaseFlow": { CardPurchaseFlow: noop },
     "./ProgressSyncNotice": { ProgressSyncNotice: noop }, "./AdPrivacyDialog": { AdPrivacyDialog: Privacy },
     "./hooks/useRewardedAd": { useRewardedAd: () => ad },
   });
@@ -30,7 +31,7 @@ test("offline store permits affordable packs and disables only unaffordable or p
   const render = () => hooks.render(() => StoreScreen(props));
   const buyButtons = view => elements(element(view, n => n.props.className === "collection-banners"), n => n.type === "button");
   let view = render();
-  assert.deepEqual(buyButtons(view).map(n => n.props.disabled), [false, true, false, true]);
+  assert.deepEqual(buyButtons(view).map(n => n.props.disabled), Array.from({ length: 7 }, () => [false, true]).flat());
   buyButtons(view)[2].props.onClick();
   assert.deepEqual(calls, [[1, "ice"]]);
   assert.equal(element(view, n => n.props.role === "status").props.children, "progressOffline");

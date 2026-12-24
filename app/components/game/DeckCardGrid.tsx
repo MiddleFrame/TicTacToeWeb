@@ -1,6 +1,7 @@
 import { useEffect, useRef, type PointerEvent } from "react";
-import { CARD_COUNTS, CARD_DEFINITIONS, DECK_BUILDING_KINDS, type CardKind } from "../../game/cards";
-import { useLocalization } from "../../game/localization";
+import { CARD_COUNTS, type CardKind } from "../../game/cards";
+import { isBattleCard, type Collectible } from "../../game/duel/catalog";
+import { CollectibleArt, useCollectible } from "./CollectibleArt";
 import type { CardInspectionOrigin } from "./DeckCardInspection";
 
 const HIDDEN_CARD_COPY = {
@@ -9,25 +10,25 @@ const HIDDEN_CARD_COPY = {
 };
 
 type DeckCardGridProps = {
-  arrivingKinds?: readonly CardKind[];
-  landedKinds?: readonly CardKind[];
-  kinds?: readonly CardKind[];
+  arrivingKinds?: readonly Collectible[];
+  landedKinds?: readonly Collectible[];
+  kinds: readonly Collectible[];
   onInspect?: (kind: CardKind, origin: CardInspectionOrigin) => void;
   onToggle?: (kind: CardKind) => void;
-  selectedKinds: readonly CardKind[];
-  unlockedKinds: readonly CardKind[];
+  selectedKinds: readonly Collectible[];
+  unlockedKinds: readonly Collectible[];
 };
 
 export function DeckCardGrid({
   arrivingKinds = [],
   landedKinds = [],
-  kinds = DECK_BUILDING_KINDS,
+  kinds,
   onInspect,
   onToggle,
   selectedKinds,
   unlockedKinds,
 }: DeckCardGridProps) {
-  const { card } = useLocalization();
+  const card = useCollectible();
   const holdTimer = useRef<number | null>(null);
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
@@ -75,7 +76,7 @@ export function DeckCardGrid({
   return (
     <section className="collection-grid">
       {kinds.map((kind) => {
-        const definition = CARD_DEFINITIONS[kind];
+        const classic = !isBattleCard(kind);
         const localized = card(kind);
         const selected = selectedKinds.includes(kind);
         const locked = !unlockedKinds.includes(kind);
@@ -88,7 +89,7 @@ export function DeckCardGrid({
             data-card-kind={kind}
             key={kind}
             onClick={() => {
-              if (locked || !onToggle) return;
+              if (!classic || locked || !onToggle) return;
               if (suppressClick.current) {
                 suppressClick.current = false;
                 return;
@@ -96,12 +97,12 @@ export function DeckCardGrid({
               onToggle(kind);
             }}
             onContextMenu={(event) => {
-              if (!onInspect || locked) return;
+              if (!classic || !onInspect || locked) return;
               event.preventDefault();
               inspect(kind, event.currentTarget);
             }}
             onKeyDown={(event) => {
-              if (locked) return;
+              if (!classic || locked) return;
               if (onInspect && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
                 event.preventDefault();
                 inspect(kind, event.currentTarget);
@@ -117,7 +118,7 @@ export function DeckCardGrid({
               clearHold();
             }}
             onPointerDown={(event) => {
-              if (!locked) beginInspection(event, kind);
+              if (classic && !locked) beginInspection(event, kind);
             }}
             onPointerMove={moveInspection}
             onPointerUp={clearHold}
@@ -126,15 +127,15 @@ export function DeckCardGrid({
             aria-label={!locked && (onToggle || onInspect) ? localized.name : undefined}
             aria-pressed={!locked && onToggle ? selected : undefined}
           >
-            <span className="collection-cost">{locked ? "?" : definition.cost}</span>
+            <span className="collection-cost">{locked ? "?" : localized.label}</span>
             <span className="collection-art-circle">
               {locked
                 ? <span className="collection-locked-art">?</span>
-                : <span className="collection-art" style={{ backgroundImage: `url("${definition.image[1]}")` }} />}
+                : <CollectibleArt kind={kind} className="collection-art" />}
             </span>
             <strong>{visibleCopy.name}</strong>
             <small>{visibleCopy.description}</small>
-            {CARD_COUNTS[kind] > 1 && <span className="collection-count">×{CARD_COUNTS[kind]}</span>}
+            {classic && CARD_COUNTS[kind] > 1 && <span className="collection-count">×{CARD_COUNTS[kind]}</span>}
             <span className="collection-check" aria-hidden="true">{locked ? "🔒" : selected ? "✓" : "+"}</span>
           </article>
         );

@@ -1,15 +1,6 @@
-import {
-  createGame,
-  endTurn,
-  playCard,
-  rechangeRandomCard,
-  startNextRound,
-  type GameState,
-  type Player,
-} from "./engine.ts";
+import type { Player } from "./engine.ts";
 import type { PhotonGameConfig } from "./photon-config.ts";
-import { isNetworkGameState, isNetworkIntent, type NetworkIntent } from "./network-message.ts";
-export type { NetworkIntent } from "./network-message.ts";
+import { isNetworkMessage, type NetworkMessage } from "./network-message.ts";
 
 export type NetworkPhase =
   | "idle"
@@ -80,50 +71,19 @@ interface PhotonModule {
 export interface PhotonCallbacks {
   onOpponentLeave: (winner: Player) => void;
   onSnapshot: (snapshot: PhotonSnapshot) => void;
-  onState: (state: GameState) => void;
-  onIntent: (intent: NetworkIntent) => void;
+  onMessage: (message: NetworkMessage) => void;
 }
 
 export interface PhotonSession {
   updateCallbacks: (callbacks: PhotonCallbacks) => void;
   connect: (config: PhotonGameConfig) => Promise<void>;
-  broadcastState: (state: GameState) => void;
-  sendIntent: (intent: NetworkIntent) => void;
+  send: (message: NetworkMessage) => boolean;
   disconnect: () => void;
 }
 
 export type PhotonSessionFactory = (callbacks: PhotonCallbacks) => PhotonSession;
 
-const EVENT_STATE = 11;
-const EVENT_INTENT = 12;
-
-export function applyNetworkIntent(
-  state: GameState,
-  intent: NetworkIntent,
-  senderSide: Player,
-): GameState {
-  if (senderSide !== 2 || !isNetworkIntent(intent)) {
-    return state;
-  }
-
-  if (intent.type === "next-round") {
-    if (state.phase === "game-over") return createGame(state.deckKinds);
-    if (state.phase === "round-over") return startNextRound(state);
-    return state;
-  }
-
-  if (state.phase !== "playing" || state.turn !== senderSide) {
-    return state;
-  }
-
-  if (intent.type === "play") {
-    if (intent.targetIndex !== undefined && intent.targetIndex >= state.board.length) return state;
-    return playCard(state, intent.cardId, intent.targetIndex);
-  }
-  if (intent.type === "end-turn") return endTurn(state);
-  if (intent.type === "rechange") return rechangeRandomCard(state);
-  return state;
-}
+const EVENT_MATCH = 21;
 
 export const INITIAL_PHOTON_SNAPSHOT: PhotonSnapshot = {
   phase: "idle",
@@ -207,7 +167,7 @@ export class PhotonGameSession {
       };
 
       client.onActorJoin = () => {
-        if (!isCurrent()) return;
+        if (!isCurrent() || this.snapshot.phase !== "waiting") return;
         const playerCount = client.actorsArray.length;
         this.opponentActorNr = client.actorsArray.find((actor) => actor.actorNr !== client.myActor().actorNr)?.actorNr ?? null;
         this.emit({
@@ -233,11 +193,10 @@ export class PhotonGameSession {
       client.onEvent = (code, content, actorNr) => {
         if (!isCurrent() || this.snapshot.phase !== "ready" || !client.isJoinedToRoom() ||
           actorNr !== this.opponentActorNr || !client.actorsArray.some((actor) => actor.actorNr === actorNr)) return;
-        if (code === EVENT_STATE && this.snapshot.side === 2 && actorNr === 1 && isNetworkGameState(content)) {
-          this.callbacks.onState(content);
-        } else if (code === EVENT_INTENT && this.snapshot.side === 1 && actorNr !== 1 && isNetworkIntent(content)) {
-          this.callbacks.onIntent(content);
-        }
+        const { roomName, side } = this.snapshot;
+        if (code !== EVENT_MATCH || !side || client.myRoom().name !== roomName || !isNetworkMessage(content) ||
+            content.side === side || content.room !== roomName || (actorNr === 1) !== (content.side === 1)) return;
+        this.callbacks.onMessage(content);
       };
 
       photon.setOnLoad(() => {
@@ -252,21 +211,18 @@ export class PhotonGameSession {
     }
   }
 
-  broadcastState(state: GameState): void {
-    if (!this.client?.isJoinedToRoom() || !this.photon || this.snapshot.phase !== "ready" || this.snapshot.side !== 1) return;
-    this.client.raiseEvent(EVENT_STATE, state, {
-      receivers:
-        this.photon.LoadBalancing.Constants.ReceiverGroup.Others,
-    });
-  }
-
-  sendIntent(intent: NetworkIntent): void {
-    if (!this.client?.isJoinedToRoom() || !this.photon || this.snapshot.phase !== "ready" ||
-      this.snapshot.side !== 2 || !isNetworkIntent(intent)) return;
-    this.client.raiseEvent(EVENT_INTENT, intent, {
-      receivers:
-        this.photon.LoadBalancing.Constants.ReceiverGroup.Others,
-    });
+  send(message: NetworkMessage): boolean {
+    const { client, photon, snapshot } = this;
+    if (!client?.isJoinedToRoom() || !photon || snapshot.phase !== "ready" || !isNetworkMessage(message) ||
+        snapshot.roomName !== client.myRoom().name || snapshot.roomName !== message.room ||
+        snapshot.side !== message.side || !client.actorsArray.some(actor => actor.actorNr === this.opponentActorNr)) return false;
+    try {
+      client.raiseEvent(EVENT_MATCH, message, { receivers: photon.LoadBalancing.Constants.ReceiverGroup.Others });
+      return true;
+    } catch {
+      this.failConnection("Не удалось отправить ход");
+      return false;
+    }
   }
 
   private releaseClient(): void {

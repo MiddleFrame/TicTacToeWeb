@@ -17,11 +17,11 @@ const refs = new Map<string, (node: HTMLElement | null) => void | (() => void)>(
 const sharedRoutes: Record<string, readonly string[]> = {
   "world-loading:menu": ["plus-logo"],
   "world-loading:rogue-menu": ["rogue-x", "rogue-o"],
-  "menu:duel": ["duel-title"],
-  "duel:menu": ["duel-title"],
   "result:battle": ["duel-card-0", "duel-card-1", "duel-card-2"],
-  "menu:collection": ["deck-art"],
-  "collection:menu": ["deck-art"],
+  "menu:lineup": ["deck-art"],
+  "lineup:menu": ["deck-art"],
+  "lineup:collection": ["deck-art"],
+  "collection:lineup": ["deck-art"],
   "menu:passes": ["paths"],
   "passes:menu": ["paths"],
   "menu:store": ["coins"],
@@ -108,7 +108,7 @@ function handoff(node: HTMLElement, name: string, outgoing: WindowExit[]) {
       node.dataset.collectionMorph = "";
       exit.layer.querySelectorAll('[data-motion-remnant^="collection-"]').forEach((el) => el.remove());
     }
-    if (name === "menu" && exit.name === "collection") node.dataset.deckReturn = "";
+    if (name === "menu" && exit.name === "lineup") node.dataset.deckReturn = "";
 
     for (const target of sharedElements(node)) {
       const key = target.dataset.motionAnchor!;

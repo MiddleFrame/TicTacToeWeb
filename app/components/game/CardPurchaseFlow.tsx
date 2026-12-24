@@ -1,6 +1,6 @@
 import { motionWindow } from "./window-motion";
 import { useEffect, useMemo, useState } from "react";
-import type { CardKind } from "../../game/cards";
+import type { Collectible } from "../../game/duel/catalog";
 import { useLocalization } from "../../game/localization";
 import type { PlayCardDock, StartCardRevealAudio } from "./hooks/useGameAudio";
 import { CardDeckTransfer } from "./CardDeckTransfer";
@@ -13,18 +13,18 @@ import { progressionCopy } from "../../game/progression-copy";
 type FlowPhase = "revealing" | "dust" | "transferring" | "done";
 
 type CardPurchaseFlowProps = {
-  kinds: readonly CardKind[];
+  kinds: readonly Collectible[];
   drops: readonly CardDrop[];
   passes: ElementPasses;
   onBuyAgain: () => void;
   canBuyAgain: boolean;
   onDismiss: () => void;
   onAmbientSuspendedChange: (suspended: boolean) => void;
-  onComplete: (lastKind: CardKind) => void;
+  onComplete: (lastKind: Collectible) => void;
   playDock: PlayCardDock;
-  selectedKinds: readonly CardKind[];
+  selectedKinds: readonly Collectible[];
   startAudio: StartCardRevealAudio;
-  unlockedKinds: readonly CardKind[];
+  unlockedKinds: readonly Collectible[];
 };
 
 export function CardPurchaseFlow({

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createCardRevealSoundscape, playCardDock, type CardRevealAudioController } from "../../../game/card-reveal-audio";
 import { cardRevealProfile, type CardRevealProfile } from "../../../game/card-reveal-profile";
-import type { CardKind } from "../../../game/cards";
+import type { Collectible } from "../../../game/duel/catalog";
 
 const paths = {
   click: ["/game/audio/ui-click-01.ogg", "/game/audio/ui-click-02.ogg"],
@@ -14,7 +14,7 @@ const paths = {
 export type SoundKind = keyof typeof paths;
 export type PlaySound = (kind: SoundKind, volume?: number) => void;
 export type StartCardRevealAudio = (profile: CardRevealProfile) => CardRevealAudioController;
-export type PlayCardDock = (kind: CardKind, strength?: number) => void;
+export type PlayCardDock = (kind: Collectible, strength?: number) => void;
 
 export function useGameAudio(appActive = true) {
   const [muted, setMuted] = useState(false);

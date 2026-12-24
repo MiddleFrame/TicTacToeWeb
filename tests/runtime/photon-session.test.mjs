@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as engine from "../../app/game/engine.ts";
+import { battleCollection, loadout } from "../../app/game/duel/catalog.ts";
 import * as networkMessage from "../../app/game/network-message.ts";
 import { loadFrontendModule, flushMicrotasks } from "../helpers/frontend-runtime.mjs";
 
 const config = { appId: "synthetic-app", appVersion: "test", region: "test" };
 
+function hello(side) {
+  return { type: "hello", side, v: networkMessage.PROTOCOL, nonce: crypto.randomUUID(), room: "synthetic-room",
+    loadout: loadout(battleCollection([]), side === 1 ? "x" : "o") };
+}
+
 function harness({ side = 1, deferredLoad = false, deferredImport = false } = {}) {
   const clients = [];
   const snapshots = [];
-  const states = [];
   const intents = [];
   const winners = [];
   const onLoads = [];
@@ -45,18 +49,16 @@ function harness({ side = 1, deferredLoad = false, deferredImport = false } = {}
     rejectImport = reject;
   }) : photon;
   const { PhotonGameSession } = loadFrontendModule("app/game/photon.ts", {
-    "./engine.ts": engine,
     "./network-message.ts": networkMessage,
     "photon-realtime": () => imported,
   });
   const session = new PhotonGameSession({
     onSnapshot: (snapshot) => snapshots.push(snapshot),
-    onState: (state) => states.push(state),
-    onIntent: (intent) => intents.push(intent),
+    onMessage: (intent) => intents.push(intent),
     onOpponentLeave: (winner) => winners.push(winner),
   });
   return {
-    session, clients, snapshots, states, intents, winners, onLoads, Client,
+    session, clients, snapshots, intents, winners, onLoads, Client,
     resolveImport: () => resolveImport(photon), rejectImport,
     async ready() {
       await session.connect(config);
@@ -112,7 +114,7 @@ test("old callbacks and a late Photon onLoad cannot affect a replacement session
   const current = await runtime.ready();
   const before = runtime.snapshots.length;
   callbacks.state(runtime.Client.State.Joined);
-  callbacks.event(12, { type: "end-turn" }, 2);
+  callbacks.event(21, hello(2), 2);
   callbacks.join({ actorNr: 2 });
   callbacks.leave({ actorNr: 2 });
   callbacks.error(1, "old error");
@@ -125,43 +127,36 @@ test("old callbacks and a late Photon onLoad cannot affect a replacement session
   assert.equal(current.connectCalls, 1);
 });
 
-test("the host accepts only valid intents from a registered opponent", async () => {
-  const runtime = harness();
-  const client = await runtime.ready();
-  const intent = { type: "end-turn" };
-  client.onEvent(11, engine.createGame(), 2);
-  client.onEvent(12, intent, 1);
-  client.onEvent(12, intent, 3);
-  client.onEvent(12, { type: "play", cardId: "card", targetIndex: "0" }, 2);
-  assert.equal(runtime.states.length, 0);
-  assert.equal(runtime.intents.length, 0);
-  client.onEvent(12, intent, 2);
-  assert.deepEqual(runtime.intents, [intent]);
-  runtime.session.sendIntent(intent);
-  runtime.session.broadcastState(engine.createGame());
-  assert.deepEqual(client.events.map(([code]) => code), [11]);
-});
-
-test("the guest accepts only structurally valid state from actor 1", async () => {
-  const runtime = harness({ side: 2 });
-  const client = await runtime.ready();
-  const state = engine.createGame();
-  client.onEvent(11, state, 2);
-  client.onEvent(11, state, 3);
-  client.onEvent(11, { board: [] }, 1);
-  client.onEvent(12, { type: "end-turn" }, 1);
-  assert.equal(runtime.states.length, 0);
-  assert.equal(runtime.intents.length, 0);
-  client.onEvent(11, state, 1);
-  assert.deepEqual(runtime.states, [state]);
-  client.joined = false;
-  client.onEvent(11, state, 1);
-  assert.equal(runtime.states.length, 1);
-  client.joined = true;
-  runtime.session.broadcastState(state);
-  runtime.session.sendIntent({ type: "end-turn" });
-  assert.deepEqual(client.events.map(([code]) => code), [12]);
-});
+for (const side of [1, 2]) {
+  test("seat " + side + " only accepts current room messages from the registered opposite seat", async () => {
+    const runtime = harness({ side });
+    const client = await runtime.ready();
+    const opponent = side === 1 ? 2 : 1;
+    const message = hello(opponent);
+    client.onEvent(11, message, opponent);
+    client.onEvent(12, message, opponent);
+    client.onEvent(21, message, side);
+    client.onEvent(21, message, 3);
+    client.onEvent(21, hello(side), opponent);
+    client.onEvent(21, { ...message, room: "other-room" }, opponent);
+    client.onEvent(21, { ...message, bonus: 99 }, opponent);
+    client.onEvent(21, { type: "end-turn" }, opponent);
+    assert.deepEqual(runtime.intents, []);
+    client.onEvent(21, message, opponent);
+    assert.deepEqual(runtime.intents, [message]);
+    assert.equal(runtime.session.send(message), false);
+    assert.equal(runtime.session.send(hello(side)), true);
+    assert.deepEqual(client.events.map(([code]) => code), [21]);
+    client.joined = false;
+    client.onEvent(21, message, opponent);
+    assert.equal(runtime.session.send(hello(side)), false);
+    client.joined = true;
+    client.myRoom = () => ({ name: "different" });
+    client.onEvent(21, message, opponent);
+    assert.equal(runtime.session.send(hello(side)), false);
+    assert.deepEqual(runtime.intents, [message]);
+  });
+}
 
 test("waiting clients cannot accept gameplay messages", async () => {
   const runtime = harness();
@@ -169,7 +164,7 @@ test("waiting clients cannot accept gameplay messages", async () => {
   const client = runtime.clients[0];
   client.actorsArray = [{ actorNr: 1 }];
   client.onStateChange(runtime.Client.State.Joined);
-  client.onEvent(12, { type: "end-turn" }, 2);
+  client.onEvent(21, hello(2), 2);
   assert.equal(runtime.intents.length, 0);
   assert.equal(runtime.snapshots.at(-1).phase, "waiting");
 });

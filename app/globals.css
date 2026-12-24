@@ -78,8 +78,7 @@
   background: rgb(17 17 17 / 90%);
 }
 
-:root[data-theme="dark"] .collection-art,
-:root[data-theme="dark"] .purchase-card-art,
+:root[data-theme="dark"] :is(.collection-art, .purchase-card-art, .purchase-mini-art):not(.tier-art),
 :root[data-theme="dark"] .roguelike-card-art {
   filter: invert(1);
 }
@@ -1642,10 +1641,6 @@ body[data-game-screen="menu"]::before {
   background-size: contain;
 }
 
-:root[data-theme="dark"] .purchase-mini-art {
-  filter: invert(1);
-}
-
 .purchase-mini-card strong {
   font-size: clamp(8px, 1.6vw, 12px);
   line-height: 1.05;
@@ -2998,8 +2993,7 @@ body[data-game-screen="menu"]::before {
   }
 }
 
-.result-modal,
-.rules-modal {
+.result-modal {
   width: min(440px, 100%);
   padding: 28px;
   position: relative;
@@ -3017,15 +3011,13 @@ body[data-game-screen="menu"]::before {
   text-transform: uppercase;
 }
 
-.result-modal h2,
-.rules-modal h2 {
+.result-modal h2 {
   margin: 8px 0;
   font-size: clamp(24px, 6vw, 34px);
   line-height: 1.04;
 }
 
-.result-modal p,
-.rules-modal li {
+.result-modal p {
   color: color-mix(in srgb, var(--ink) 35%, var(--muted));
   line-height: 1.42;
 }
@@ -3228,37 +3220,6 @@ body[data-game-screen="menu"]::before {
   background: var(--ink);
 }
 
-.result-modal .result-next-round {
-  margin: 10px 0 12px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.result-match-summary {
-  margin: 11px 0 13px;
-  padding: 9px 12px;
-  border-radius: 11px;
-  background: var(--soft);
-}
-
-.result-match-summary span,
-.result-match-summary strong {
-  display: block;
-}
-
-.result-match-summary span {
-  color: var(--muted);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.result-match-summary strong {
-  margin-top: 3px;
-  font-size: 13px;
-}
-
 :root[data-theme="dark"] .result-modal p {
   color: #c2c2c2;
 }
@@ -3283,15 +3244,6 @@ body[data-game-screen="menu"]::before {
     top: 43px;
   }
 
-}
-
-.rules-modal ol {
-  margin: 20px 0 0;
-  padding-left: 21px;
-}
-
-.rules-modal li + li {
-  margin-top: 8px;
 }
 
 .primary-button {
@@ -4575,12 +4527,6 @@ body[data-game-screen="menu"]::before {
 .result-actions {
   display: grid;
   gap: 10px;
-}
-
-.result-auto-advance {
-  margin: 14px 0 4px;
-  font-size: 13px;
-  font-weight: 700;
 }
 
 .unity-hand-card.unavailable {

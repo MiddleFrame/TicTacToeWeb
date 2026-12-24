@@ -16,6 +16,7 @@ type CollectionShape = {
 
 const morphs = new WeakMap<HTMLElement, Animation>();
 const morphDuration = 605;
+const artSelector = ".pass-shortcut-icon, .banner-art";
 
 function morphPosition(node: HTMLElement) {
   const animation = morphs.get(node);
@@ -34,7 +35,7 @@ export function collectionShapes(root: HTMLElement) {
   const shapes = new Map<string, CollectionShape>();
   for (const node of root.querySelectorAll<HTMLElement>("[data-motion-collection]")) {
     const box = node.getBoundingClientRect();
-    const art = node.querySelector("img");
+    const art = node.querySelector<HTMLElement>(artSelector);
     const track = node.querySelector(".element-progress-track");
     const label = node.querySelector(".element-progress strong");
     if (!box.width || !box.height || !art || !track || !label) continue;
@@ -59,7 +60,7 @@ export function moveShortcuts(outgoing: Map<string, CollectionShape>, destinatio
     const source = outgoing.get(id);
     if (!source) continue;
     const selected = source.node.classList.contains("selected") || target.node.classList.contains("selected");
-    const delay = source.moving ? 0 : selected ? 120 : 210 + Math.min(order++, 3) * 55;
+    const delay = source.moving ? 0 : selected ? 120 : 210 + Math.min(order++, 5) * 31;
     const dx = source.box.left - target.box.left;
     const dy = source.box.top - target.box.top;
     const button = target.node;
@@ -119,8 +120,8 @@ export function morphCollections(stage: HTMLElement, outgoing: Map<string, Colle
     copy.classList.add("collection-morph-copy");
     Object.assign(copy.style, { width: banner.box.width + "px", height: banner.box.height + "px",
       left: "-" + banner.borderWidth, top: "-" + banner.borderWidth });
-    const art = copy.querySelector("img")!.cloneNode(true) as HTMLImageElement;
-    art.loading = "eager";
+    const art = copy.querySelector(artSelector)!.cloneNode(true) as HTMLElement;
+    if (art instanceof HTMLImageElement) art.loading = "eager";
     const track = copy.querySelector(".element-progress-track")!.cloneNode(true) as HTMLElement;
     const level = document.createElement("strong");
     level.textContent = compact.node.querySelector(".element-progress strong")!.textContent;
@@ -130,7 +131,7 @@ export function morphCollections(stage: HTMLElement, outgoing: Map<string, Colle
     stage.append(plane);
     const twin = layer.querySelector<HTMLElement>(`[data-motion-collection="${CSS.escape(id)}"]`);
     if (twin) twin.style.visibility = "hidden";
-    const stagger = (expanding ? 95 : 0) + Math.min(order++, 3) * 90;
+    const stagger = (expanding ? 95 : 0) + Math.min(order++, 6) * 45;
     const delay = source.morph ? -morphDuration * (expanding ? source.morph.position : 1 - source.morph.position) : stagger;
     const easing = source.morph?.easing ?? (expanding ? "cubic-bezier(.36,.03,.20,1)" : "cubic-bezier(.46,.02,.5,.94)");
     const timing: KeyframeAnimationOptions = { duration: morphDuration, delay, direction: expanding ? "normal" : "reverse", easing, fill: "both" };

@@ -113,9 +113,6 @@ body:has(.game-viewport) {
 .game-viewport .roguelike-modal h2 { margin: 0 0 6px; font-size: clamp(20px, 6dvh, 34px); }
 .game-viewport .roguelike-card-modal { display: flex; flex-direction: column; overflow: clip; }
 .game-viewport .roguelike-card-grid { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px; }
-.game-viewport .rules-modal { display: flex; flex-direction: column; max-height: calc(100dvh - 48px); overflow: clip; }
-.game-viewport .rules-modal > h2, .game-viewport .rules-modal > .eyebrow { flex-shrink: 0; }
-.game-viewport .rules-modal ol { min-height: 0; margin-bottom: 0; overflow: auto; overscroll-behavior: contain; }
 
 @media (max-height: 600px) {
   .game-viewport .unity-menu-shell { padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, var(--safe-area-bottom)); }

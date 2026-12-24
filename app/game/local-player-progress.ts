@@ -1,6 +1,6 @@
 import { readLocalState, writeLocalState } from "./local-state.ts";
 import { cardPackCost, drawCollectionPack, operationRandom, type CardDrop } from "./card-purchase.ts";
-import { STARTER_SELECTED_KINDS, type CardKind } from "./cards.ts";
+import { STARTER_SELECTED_KINDS } from "./cards.ts";
 import {
   awardExperience,
   canClaim,
@@ -12,11 +12,10 @@ import {
   rewardsFor,
   roundExperience,
   type RewardTrack,
-  type RoundOutcome,
   type XpAward,
 } from "./element-progression.ts";
 import { progressionVersion, type ProgressionVersion } from "./progression-curve.ts";
-import type { GameMode } from "./game-mode.ts";
+import { applyBuild, isBattleCard, playerBattle, type Collectible } from "./duel/catalog.ts";
 import {
   normalizeCoins,
   normalizeNickname,
@@ -26,7 +25,7 @@ import {
   STARTER_COINS,
   type PlayerProgressSnapshot,
 } from "./player-progress.ts";
-import { validRoundCards } from "./round-progression.ts";
+import { roundCards } from "./round-progression.ts";
 import { initialDeckLibrary, validateLibrary, type DeckLibrary } from "./saved-decks.ts";
 
 const DECK_KEY = "tttp-deck";
@@ -39,7 +38,7 @@ type ProgressionInput = Record<string, unknown>;
 export type LocalPurchaseResult = {
   progress: PlayerProgressSnapshot;
   drops: CardDrop[];
-  purchasedKinds: CardKind[];
+  purchasedKinds: Collectible[];
   awards: XpAward[];
 };
 
@@ -55,6 +54,7 @@ export function initialLocalPlayerProgress(): PlayerProgressSnapshot {
     legacyImported: false,
     passes: initialPasses(),
     deckLibrary: initialDeckLibrary(),
+    battle: playerBattle({ unlockedKinds: STARTER_SELECTED_KINDS }),
   };
 }
 
@@ -84,12 +84,13 @@ export function readLocalPlayerProgress(storage: Pick<Storage, "getItem">): Play
     legacyImported: stored.legacyImported === true,
     passes: normalizePasses(stored.passes),
     deckLibrary,
+    battle: playerBattle({ unlockedKinds, battle: stored.battle }),
   };
 }
 
 export function cacheLocalPlayerProgress(storage: Pick<Storage, "setItem" | "getItem">, progress: PlayerProgressSnapshot): void {
   const state = readLocalState(storage);
-  writeLocalState(storage, { ...state, snapshot: progress });
+  writeLocalState(storage, { ...state, snapshot: { ...progress, battle: playerBattle(progress) } });
 }
 
 export function purchaseLocalCardPack(
@@ -101,23 +102,26 @@ export function purchaseLocalCardPack(
 ): LocalPurchaseResult {
   const cost = cardPackCost(count);
   if (progress.coins < cost) throw new Error("insufficient-coins");
-  const drops = drawCollectionPack(collectionId, count, progress.unlockedKinds, operationRandom(operationId), version);
+  const battle = playerBattle(progress);
+  const drops = drawCollectionPack(collectionId, count, [...progress.unlockedKinds, ...battle.owned], operationRandom(operationId), version);
   const passes = normalizePasses(progress.passes);
   const unlockedKinds = [...progress.unlockedKinds];
   const awards: XpAward[] = [];
   for (const drop of drops) {
     if (drop.duplicate) {
-      const award = awardExperience(passes, { [collectionId]: drop.xp }, version)[0];
+      const award = awardExperience(passes, { [drop.collectionId]: drop.xp }, version)[0];
       drop.xp = award.amount;
       drop.xpBefore = award.before;
       drop.xpAfter = award.after;
       awards.push(award);
+    } else if (isBattleCard(drop.kind)) {
+      battle.owned.push(drop.kind);
     } else {
       unlockedKinds.push(drop.kind);
     }
   }
   return {
-    progress: { ...progress, coins: progress.coins - cost, passes, unlockedKinds },
+    progress: { ...progress, coins: progress.coins - cost, passes, unlockedKinds, battle: playerBattle({ unlockedKinds, battle }) },
     drops,
     awards,
     purchasedKinds: drops.map((drop) => drop.kind),
@@ -139,6 +143,11 @@ export function applyLocalProgressionAction(
   const type = String(input.type);
   const passes = normalizePasses(progress.passes);
   const version = progressionVersion(input.progressionVersion ?? PROGRESSION_VERSION);
+  if (type === "save-build") {
+    const battle = playerBattle(progress);
+    const lineup = applyBuild(battle, input);
+    return { progress: { ...progress, battle: { ...battle, lineup } }, awards: [] };
+  }
   if (type === "save-decks") {
     if (!validateLibrary(input.library, progress.unlockedKinds)) throw new Error("invalid-deck-library");
     const library = structuredClone(input.library as DeckLibrary);
@@ -172,9 +181,7 @@ export function applyLocalProgressionAction(
     return { progress: { ...progress, passes }, awards: [] };
   }
   if (type === "record-round") {
-    const outcome = input.outcome as RoundOutcome;
-    if (!(["win", "loss", "draw"] as const).includes(outcome)) throw new Error("invalid-round-outcome");
-    const cards = validRoundCards(input.mode as GameMode, input.kinds, progress.unlockedKinds);
+    const { cards, outcome } = roundCards(input, progress.unlockedKinds, playerBattle(progress));
     const awards = awardExperience(passes, roundExperience(cards, outcome), version);
     return { progress: { ...progress, passes }, awards };
   }

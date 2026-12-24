@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import type { Player } from "../../../game/engine";
 import { Figure } from "../Primitives";
 import { useDuelUI } from "./presentation";
@@ -5,8 +6,11 @@ import type { Card } from "../../../game/duel/cards";
 
 type Ink = "fire" | "stone" | "storm" | "air" | "ice" | "echo" | "";
 
+const Perspective = createContext<Player>(1);
+
 export function Sign({ side, ink = "" }: { side: Player; ink?: Ink }) {
-  return <Figure player={side} className={ink ? "ink-" + ink : ""} />;
+  const viewer = useContext(Perspective);
+  return <Figure player={viewer === 1 ? side : side === 1 ? 2 : 1} className={ink ? "ink-" + ink : ""} />;
 }
 
 const layouts = {
@@ -91,16 +95,16 @@ function Sketch({ card, hot }: { card: Card; hot: boolean }) {
   }
 }
 
-export function Sample({ card, hot = false }: { card: Card; hot?: boolean }) {
+export function Sample({ card, hot = false, viewing = 1 }: { card: Card; hot?: boolean; viewing?: Player }) {
   return <span className={"lab-sample sample-" + card} aria-hidden="true">
-    <Sketch card={card} hot={hot} />
+    <Perspective.Provider value={viewing}><Sketch card={card} hot={hot} /></Perspective.Provider>
   </span>;
 }
 
-export function Face({ card, hot = false }: { card: Card; hot?: boolean }) {
+export function Face({ card, hot = false, viewing = 1 }: { card: Card; hot?: boolean; viewing?: Player }) {
   const { name } = useDuelUI();
   return <>
-    <span className="unity-card-art"><Sample card={card} hot={hot} /></span>
+    <span className="unity-card-art"><Sample viewing={viewing} card={card} hot={hot} /></span>
     <strong>{name(card)}</strong>
   </>;
 }

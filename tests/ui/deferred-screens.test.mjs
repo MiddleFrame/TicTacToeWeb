@@ -1,3 +1,4 @@
+import * as catalog from "../../app/game/duel/catalog.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as React from "react";
@@ -20,7 +21,8 @@ function fixture(fail = false) {
   const { GameNavigation } = loadFrontendModule("app/components/game/GameNavigation.tsx", {
     react: React, "react/jsx-runtime": jsxRuntime,
     "./DeferredScreen": { DeferredScreen },
-    "./duel/DuelScreen": deferred("DuelScreen"),
+    "./duel/PlusScreen": deferred("PlusScreen"),
+    "../../game/duel/catalog": catalog,
     "./PassScreen": deferred("PassScreen"),
     "./DeckScreen": deferred("DeckScreen"),
     "./SettingsScreen": deferred("SettingsScreen"),
@@ -29,7 +31,7 @@ function fixture(fail = false) {
     "./MenuScreen": { MenuScreen: () => React.createElement("div", null, "menu") },
     "./WorldControls": { WorldControls: () => React.createElement("div", null, "worlds") },
   });
-  const props = { audio: {}, collection: { progression: {}, purchasedKinds: [] }, network: {}, onMenu() {} };
+  const props = { audio: {}, collection: { progression: { battle: catalog.battleCollection([]) }, purchasedKinds: [] }, network: {}, onMenu() {} };
   return { loaded, GameNavigation, DeferredScreen, props };
 }
 
@@ -45,7 +47,7 @@ test("initial menu imports none of the deferred screens", async () => {
   assert.deepEqual(f.loaded, []);
 });
 
-for (const [screen, name] of [["duel", "DuelScreen"], ["passes", "PassScreen"], ["collection", "DeckScreen"], ["settings", "SettingsScreen"], ["store", "StoreScreen"]]) {
+for (const [screen, name] of [["game", "PlusScreen"], ["lineup", "PlusScreen"], ["guide", "PlusScreen"], ["passes", "PassScreen"], ["collection", "DeckScreen"], ["settings", "SettingsScreen"], ["store", "StoreScreen"]]) {
   test(`${screen} loads on demand and reuses its loaded component`, async () => {
     const f = fixture();
     assert.match(await render(f, screen), new RegExp(name));

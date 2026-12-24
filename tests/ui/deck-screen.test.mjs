@@ -55,9 +55,9 @@ test("deck inspection opens and closes, save respects busy state, and back dispa
   assert.equal(inspection.props.kind, "freeze-3");
   inspection.props.onClose();
   assert.equal(elements(f.render(), n => n.type === f.Inspection).length, 0);
-  element(view, n => n.type === "button" && n.props.children === "saveDeck").props.onClick();
-  element(view, n => n.type === "button" && n.props["aria-label"] === "back").props.onClick();
+  element(view, n => n.type === "button" && n.props.children === "Сохранить в архиве").props.onClick();
+  element(view, n => n.type === "button" && n.props["aria-label"] === "Вернуться к колоде").props.onClick();
   assert.deepEqual(f.calls, ["save", "back"]);
   f.props.progression.busy = true;
-  assert.equal(element(f.render(), n => n.type === "button" && n.props.children === "saveDeck").props.disabled, true);
+  assert.equal(element(f.render(), n => n.type === "button" && n.props.children === "Сохранить в архиве").props.disabled, true);
 });

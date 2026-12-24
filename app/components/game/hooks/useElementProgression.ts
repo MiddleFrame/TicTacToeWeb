@@ -1,9 +1,9 @@
-import type { GameMode } from "../../../game/game-mode";
+import type { PlusMode } from "../types";
 import { useCallback, useRef, useState } from "react";
 import { initialPasses, PROGRESSION_VERSION, type RewardTrack, type XpAward, type RoundOutcome } from "../../../game/element-progression";
 import { initialDeckLibrary, type DeckLibrary } from "../../../game/saved-decks";
 import type { PlayerProgressSnapshot } from "../../../game/player-progress";
-import type { CardKind } from "../../../game/cards";
+import { battleCollection, playerBattle, type BuildChange, type Loadout } from "../../../game/duel/catalog";
 import { applyLocalProgressionAction } from "../../../game/local-player-progress";
 import type { ProgressOperation } from "../../../game/progress-operation-queue";
 
@@ -13,17 +13,19 @@ export function useElementProgression(
   assertMutable: () => void,
 ) {
   const [passes, setPasses] = useState(initialPasses);
+  const [battle, setBattle] = useState(() => battleCollection([]));
   const [deckLibrary, setDeckLibrary] = useState(initialDeckLibrary);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const lock = useRef(false);
   const roundQueue = useRef(Promise.resolve());
   const sync = useCallback((progress: PlayerProgressSnapshot) => {
+    setBattle(playerBattle(progress));
     setPasses(progress.passes);
     setDeckLibrary(progress.deckLibrary);
   }, []);
 
-  const execute = useCallback(async (input: Record<string, unknown>) => {
+  const commit = useCallback((input: Record<string, unknown>) => {
     if (lock.current) return false;
     lock.current = true;
     setBusy(true);
@@ -44,12 +46,12 @@ export function useElementProgression(
     }
   }, [assertMutable, commitProgress, readProgress]);
 
-  const recordRound = useCallback((operationId: string, kinds: CardKind[], outcome: RoundOutcome, mode: GameMode): Promise<XpAward[]> => {
+  const recordRound = useCallback((operationId: string, loadout: Loadout, outcome: RoundOutcome, mode: PlusMode): Promise<XpAward[]> => {
     const accountId = readProgress().accountId;
     const run = roundQueue.current.then(async () => {
       assertMutable();
       if (readProgress().accountId !== accountId) throw new Error("round-account-changed");
-      const input = { type: "record-round", ...(accountId === "local" ? {} : { accountId }), kinds, outcome, mode, progressionVersion: PROGRESSION_VERSION };
+      const input = { type: "record-round", ...(accountId === "local" ? {} : { accountId }), battleVersion: 1, loadout, outcome, mode, progressionVersion: PROGRESSION_VERSION };
       const result = applyLocalProgressionAction(readProgress(), input);
       commitProgress({ id: operationId, type: "progression", input }, result.progress);
       return result.awards;
@@ -58,8 +60,10 @@ export function useElementProgression(
     return run;
   }, [assertMutable, commitProgress, readProgress]);
 
+  const execute = async (input: Record<string, unknown>) => commit(input);
   return {
-    passes, deckLibrary, busy, error, sync, recordRound,
+    passes, deckLibrary, battle, busy, error, sync, recordRound,
+    saveBuild: (change: BuildChange | [BuildChange, BuildChange]) => commit({ type: "save-build", battleVersion: 1, change }),
     saveLibrary: (library: DeckLibrary) => execute({ type: "save-decks", library }),
     claim: (collectionId: string, level: number, track: RewardTrack) => execute({ type: "claim", collectionId, level, track }),
     claimAll: (collectionId: string) => execute({ type: "claim-all", collectionId }),

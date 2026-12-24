@@ -19,6 +19,30 @@
   padding: max(16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, var(--safe-area-bottom)) max(12px, env(safe-area-inset-left));
 }
 .duel-setup header { position: relative; }
+.duel-setup header img { position: absolute; right: 4%; top: 3px; object-fit: contain; }
+.duel-setup .lab-pickers { min-width: 0; }
+.lab-sheet .lab-pack[data-locked] { border-style: dashed; color: var(--muted); box-shadow: none; }
+.lab-sheet .lab-pack[data-locked] .lab-sample { opacity: .46; }
+.lab-sheet .lab-pack[data-locked][aria-pressed=true] { border-color: var(--ink); }
+.lab-sheet .round-experience { gap: 5px; padding: 0; }
+.lab-sheet .round-experience h3 { font-size: 13px; }
+.lab-sheet .round-experience .element-progress { margin: 3px 0; }
+.lab-sheet .round-experience .element-progress-track { margin-top: 3px; height: 5px; }
+.lab-sheet .round-experience > div > strong { display: block; font-size: 12px; }
+@media (max-height: 760px) {
+  .lab-cover .lab-sheet:has(.round-experience) { padding: 10px 12px; gap: clamp(4px, 1dvh - 1px, 7px); }
+  .lab-sheet:has(.round-experience) .result-animation { height: min(11dvh, 80px); --winner-size: min(8dvh, 58px); }
+  .lab-sheet:has(.round-experience) .result-rays { transform: scale(.7); }
+  .lab-sheet .lab-upcoming .lab-sample { width: min(6.5dvh, 48px); }
+  .lab-sheet .round-experience .element-progress { margin: 0; }
+  .lab-sheet .result-progress-player { min-height: 38px; padding-block: 3px; }
+}
+@media (max-height: 610px) {
+  .lab-cover .lab-sheet:has(.round-experience) { gap: 4px; padding-block: 8px; }
+  .lab-sheet .round-experience h3 { position: absolute; clip-path: inset(50%); }
+  .lab-sheet .lab-upcoming .lab-sample { width: 32px; }
+}
+:root[data-theme="dark"] .duel-setup header img { filter: invert(1); }
 .duel-setup header .back-button { position: absolute; top: 0; left: 3%; }
 .duel-setup h1 { margin: 0 42px; font-size: clamp(23px, 7.3vw, 32px); line-height: 36px; }
 .duel-setup header p { margin: 7px 0 0; font-size: 15px; color: var(--muted); }
@@ -97,10 +121,10 @@
   .duel-home[data-motion-enter] .primary-button { --arrival-y: 55dvh; animation: lift-sticker .37s var(--land) 450ms backwards; }
   .duel-home[data-motion-enter] footer > div, .duel-home[data-motion-enter] footer small { animation: tab-in .3s var(--land) 615ms backwards; }
   .duel-home[data-motion-enter] footer small { animation-delay: 685ms; }
-  [data-motion-ghost="duel"] { animation: clear-paper .3s ease-in both; }
-  [data-motion-ghost="duel"] .lab-picker { animation: pull-sticker .27s var(--lift) calc(var(--offset) * .6) both; }
-  [data-motion-ghost="duel"] header, [data-motion-ghost="duel"] .duel-rounds { animation: erase-line .25s var(--draw) both; }
-  [data-motion-ghost="duel"] footer { --arrival-y: 55dvh; animation: pull-sticker .24s var(--lift) both; }
+  [data-motion-ghost="lineup"] { animation: clear-paper .3s ease-in both; }
+  [data-motion-ghost="lineup"] .lab-picker { animation: pull-sticker .27s var(--lift) calc(var(--offset) * .6) both; }
+  [data-motion-ghost="lineup"] header, [data-motion-ghost="lineup"] .duel-rounds { animation: erase-line .25s var(--draw) both; }
+  [data-motion-ghost="lineup"] footer { --arrival-y: 55dvh; animation: pull-sticker .24s var(--lift) both; }
 }
 @keyframes duel-pick { from { transform: translateY(8px) rotate(8deg) scale(.9); } }
 
@@ -133,12 +157,6 @@
 :root[data-theme="dark"] .lab-game .cell.lab-burnable { background: #36261f; }
 :root[data-theme="dark"] .lab-game .cell.lab-burnable::after { border-color: #efb58c; }
 :root[data-theme="dark"] .lab-trace { color: #ebdcff; background: #372b44; }
-:root[data-theme="dark"] .ink-fire { --paint: linear-gradient(155deg, #fbf3eb 16%, #f8caba 38%, #ed925f 59%, #fdb383 80%); }
-:root[data-theme="dark"] .ink-stone { --paint: repeating-linear-gradient(160deg, #f1efea 0 11%, #9c978e 12%, #c4bfb8 15%, #f6f5f2 20%); }
-:root[data-theme="dark"] .ink-echo { --paint: linear-gradient(135deg, #e1d2f3 17%, #ae93cd 55%, #e8e0f6); }
-:root[data-theme="dark"] .ink-storm { --paint: linear-gradient(165deg, #fcf8f2 0 36%, #e4c990 46%, #e0ad5b 54%, #ecdaaa 62%, #fff8f1 72%); }
-:root[data-theme="dark"] .ink-air { --paint: linear-gradient(115deg, #c0e8e2 20%, #7dcab2 49%, #efe8c0 65%, #caeee0 72%); }
-:root[data-theme="dark"] .ink-ice { --paint: linear-gradient(135deg, #a5c9db 18%, #d7ecf6 50%, #8ab1c9 79%); }
 :root[data-theme="dark"] .lab-frost {
   --mist: #2a4957;
   --rim: #587d8d;

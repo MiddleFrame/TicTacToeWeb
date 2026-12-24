@@ -3,12 +3,12 @@ import type { RewardAttempt } from "../../game/account-operation-gate";
 import type { ProgressSyncState } from "../../game/progress-request-error";
 import { ProgressSyncNotice } from "./ProgressSyncNotice";
 import { useState, type CSSProperties } from "react";
-import { COLLECTIONS, collectionCards } from "../../game/collections";
+import { COLLECTIONS } from "../../game/collections";
 import { emptyPass, type ElementPasses } from "../../game/element-progression";
 import type { CardDrop } from "../../game/card-purchase";
 import { progressionCopy } from "../../game/progression-copy";
-import { ElementProgress } from "./ElementProgress";
-import type { CardKind } from "../../game/cards";
+import { CollectionArt, ElementProgress } from "./ElementProgress";
+import { cardsInCollection, type Collectible } from "../../game/duel/catalog";
 import { CARD_PRICE, cardPackCost } from "../../game/card-purchase";
 import { useLocalization } from "../../game/localization";
 import type { PlayCardDock, StartCardRevealAudio } from "./hooks/useGameAudio";
@@ -25,16 +25,16 @@ type StoreScreenProps = {
   passes: ElementPasses;
   purchaseError: boolean;
   onDismissReveal: () => void;
-  purchasedKinds: CardKind[];
-  selectedKinds: CardKind[];
-  unlockedKinds: CardKind[];
+  purchasedKinds: Collectible[];
+  selectedKinds: Collectible[];
+  unlockedKinds: Collectible[];
   onAmbientSuspendedChange: (suspended: boolean) => void;
   onBack: () => void;
   onBuy: (count: number, collectionId: string) => void;
   beginRewardAd: () => RewardAttempt | null;
   syncState: ProgressSyncState;
   onRetrySync: () => void;
-  onCompleteReveal: (lastKind: CardKind) => void;
+  onCompleteReveal: (lastKind: Collectible) => void;
   playDock: PlayCardDock;
   startRevealAudio: StartCardRevealAudio;
   transactionPending: boolean;
@@ -62,9 +62,9 @@ export function StoreScreen(props: StoreScreenProps) {
       </header>
       <div className="collection-banners" role="region" aria-label={t("store")} tabIndex={0}>
         {COLLECTIONS.map((collection) => {
-          const remaining = collectionCards(collection.id).filter((kind) => !props.unlockedKinds.includes(kind)).length;
+          const remaining = cardsInCollection(collection.id).filter((kind) => !props.unlockedKinds.includes(kind)).length;
           return <section key={collection.id} data-motion-collection={collection.id} className={`collection-banner ${remaining === 0 ? "collection-complete" : ""}`} style={{ "--element-color": collection.color } as CSSProperties}>
-            <Image className="banner-art" src={collection.image} alt="" width="100" height="100" unoptimized />
+            <CollectionArt collection={collection} size={100} className="banner-art" />
             <h2>{collection.name[language]}</h2>
             <strong>{remaining === 0 ? copy.completed : `${copy.remaining}: ${remaining}`}</strong>
             <p>{copy.duplicates}</p>

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as presentation from "../../app/game/game-presentation.ts";
+import * as network from "../../app/game/network-message.ts";
+import * as cards from "../../app/game/duel/cards.ts";
 import * as interaction from "../../app/game/card-interaction.ts";
 import * as battle from "../../app/game/duel/battle.ts";
 import * as bot from "../../app/game/duel/bot.ts";
@@ -9,7 +12,7 @@ import * as targets from "../../app/game/duel/targets.ts";
 import * as timing from "../../app/components/game/damage-flight.ts";
 import { createAnimationClock, createHookRuntime, loadFrontendModule } from "../helpers/frontend-runtime.mjs";
 
-function game(table, { lesson = false, reduced = false } = {}) {
+function game(table, { lesson = false, reduced = false, session } = {}) {
   const hooks = createHookRuntime();
   const clock = createAnimationClock();
   const audio = [];
@@ -17,12 +20,13 @@ function game(table, { lesson = false, reduced = false } = {}) {
   const { window } = clock.globals;
   window.matchMedia = () => ({ matches: reduced });
   const { useRound } = loadFrontendModule("app/components/game/duel/use-round.ts", {
+    "../../../game/game-presentation.ts": presentation, "../../../game/network-message.ts": network, "../../../game/duel/cards.ts": cards,
     react: hooks.react, "../damage-flight.ts": timing, "../../../game/duel/battle.ts": battle,
     "../../../game/duel/targets.ts": targets, "../../../game/duel/bot.ts": bot,
   }, { ...clock.globals, setTimeout: window.setTimeout, clearTimeout: window.clearTimeout });
 
   function render(active = true) {
-    const round = hooks.render(() => useRound(() => table, active, "defend", !lesson, "3", playSfx));
+    const round = hooks.render(() => useRound(() => table, active, "defend", !lesson, "3", playSfx, session));
     hooks.commit();
     return round;
   }
@@ -248,4 +252,108 @@ test("duel input uses the release position, cancels drags and closes card detail
   events.dispatchEvent(new Event("blur"));
   assert.equal(clock.timers.size, 0);
   assert.equal(hooks.writesAfterUnmount(), 0);
+});
+
+test("local Plus passes the device and a fresh hand to O, without production undo or bot scheduling", async () => {
+  const opening = battle.duel({ x: "fire", o: "echo", unlock: "split", deal: { seed: "3" } });
+  const g = game(opening, { session: { mode: "local", viewer: 1 } });
+  const first = g.render();
+  assert.equal(first.viewing, 1);
+  first.send({ move: choice(opening, "place") });
+  assert.equal(g.render().canUndo, false);
+  const second = await g.step();
+  assert.equal(second.viewing, 2);
+  assert.equal(second.waiting, false);
+  assert.equal(second.canUndo, false);
+  assert.equal(g.clock.timers.size, 0);
+  assert.equal(dealt(second.table.kits[2]).length, 3);
+  second.send({ move: choice(second.table, "place") });
+  assert.ok(g.render().passing);
+  const third = await g.step();
+  assert.equal(third.viewing, 1);
+  assert.equal(third.table.turnNumber, 3);
+  assert.equal(dealt(third.table.kits[1]).length, 3);
+  assert.equal(g.clock.timers.size, 0);
+  g.hooks.unmount();
+});
+
+function peers() {
+  const t = battle.duel({ x: "echo", o: "ice", unlock: "split", size: 5, deal: { seed: "two" } });
+  const queues = [[], []];
+  function client(side) {
+    const match = { room: "test", id: crypto.randomUUID() + "/" + crypto.randomUUID(), side };
+    const peer = {
+      match,
+      get incoming() { return queues[side - 1][0]; },
+      consume(action) { assert.equal(queues[side - 1].shift(), action); },
+      send(table, command) {
+        const action = network.actionFor(match, table, command);
+        if (!network.accepts(match, table, action, side)) return false;
+        queues[2 - side].push(JSON.parse(JSON.stringify(action)));
+        return true;
+      },
+    };
+    return { ...game(t, { session: { viewer: side, mode: "online", peer }, reduced: side === 2 }), match };
+  }
+  const x = client(1), o = client(2);
+  o.match.id = x.match.id;
+  return { x, o, t, queues };
+}
+
+test("online peers resolve a voluntary pass and a two-action turn even when animations finish out of sync", async () => {
+  const { x, o, t, queues } = peers();
+  assert.equal(o.render().waiting, true);
+  x.render().send({ move: choice(t, "center") });
+  const part = x.render();
+  part.send({ end: true });
+  assert.equal(x.render().passing, true);
+  assert.equal(queues[1].length, 2);
+  o.render(false);
+  assert.equal(o.clock.timers.size, 0);
+  o.render();
+  const remotePart = await o.step();
+  assert.deepEqual(remotePart.table, part.table);
+  assert.equal((await o.step()).passing, true);
+  const oMoves = await o.step();
+  assert.equal(oMoves.table.game.turn, 2);
+  assert.equal(oMoves.waiting, false);
+  oMoves.send({ move: choice(oMoves.table, "place") });
+  const second = o.render();
+  assert.equal(remaining(second.table), 1);
+  const target = targets.legalMoves(second.table)[0];
+  assert.ok(target);
+  second.send({ move: target });
+  o.render();
+  assert.equal(queues[0].length, 2);
+  assert.deepEqual((await x.step()).table, oMoves.table);
+  assert.deepEqual((await x.step()).table, second.table);
+  await x.step();
+  for (const g of [x, o]) {
+    while (g.clock.timers.size) await g.step();
+  }
+  const resumed = x.render();
+  assert.equal(resumed.table.turnNumber, 3);
+  assert.deepEqual(resumed.table, o.render().table);
+  assert.equal(resumed.canUndo, false);
+  assert.deepEqual(queues, [[], []]);
+  x.hooks.unmount();
+  o.hooks.unmount();
+});
+
+test("cancelled remote move processing cannot consume a queued action on pause or write after unmount", () => {
+  const { x, o, t, queues } = peers();
+  x.render().send({ move: choice(t, "center") });
+  o.render();
+  const [delayed] = o.clock.timers.values();
+  o.render(false);
+  assert.equal(o.clock.timers.size, 0);
+  delayed.callback();
+  assert.equal(queues[1].length, 1);
+  assert.equal(o.render().table, t);
+  const [resumed] = o.clock.timers.values();
+  o.hooks.unmount();
+  resumed.callback();
+  assert.equal(o.hooks.writesAfterUnmount(), 0);
+  assert.equal(queues[1].length, 1);
+  x.hooks.unmount();
 });

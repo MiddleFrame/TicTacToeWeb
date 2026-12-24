@@ -1,9 +1,19 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { collectionById, COLLECTIONS } from "../../game/collections";
+import { collectionById, COLLECTIONS, type CollectionDefinition } from "../../game/collections";
 import { availableClaims, emptyPass, levelProgress, levelThreshold, passLevel, PASS_LEVELS, type ElementPasses } from "../../game/element-progression";
 import { useLocalization } from "../../game/localization";
 import { progressionCopy } from "../../game/progression-copy";
 import { Image } from "./Image";
+import { Figure } from "./Primitives";
+import "./duel/ink.css";
+
+export function CollectionArt({ collection, size, className }: { collection: CollectionDefinition; size: number; className: string }) {
+  if (collection.image) return <Image className={className} src={collection.image} alt="" width={size} height={size} unoptimized />;
+  return <span className={className + " path-mark mark-" + collection.id} aria-hidden="true">
+    <Figure player={1} className={"ink-" + collection.id} />
+    <Figure player={2} className={"ink-" + collection.id} />
+  </span>;
+}
 
 export function ElementProgress({ collectionId, xp, from = xp, compact = false }: { collectionId: string; xp: number; from?: number; compact?: boolean }) {
   const { language } = useLocalization();
@@ -38,12 +48,12 @@ export function PassShortcuts({ passes, onOpen, selectedId }: { passes: ElementP
   const copy = progressionCopy[language];
   return (
     <nav data-motion-anchor="paths" className="pass-shortcuts" aria-label={copy.passes}>
-      {COLLECTIONS.map((collection) => {
+      {COLLECTIONS.map((collection, order) => {
         const pass = passes[collection.id] ?? emptyPass();
         const ready = availableClaims(pass).length;
         const label = `${collection.name[language]}: ${copy.level} ${passLevel(pass.xp, collection.id)}${ready > 0 ? `, ${copy.rewardReady}` : ""}`;
-        return <button data-motion-collection={collection.id} className={selectedId === collection.id ? "selected" : ""} key={collection.id} aria-label={label} aria-current={selectedId === collection.id ? "page" : undefined} title={label} onClick={() => onOpen(collection.id)}>
-          <Image className="pass-shortcut-icon" src={collection.image} alt="" width="32" height="32" unoptimized />
+        return <button style={{ "--path-order": order, "--element-color": collection.color } as CSSProperties} data-motion-collection={collection.id} className={selectedId === collection.id ? "selected" : ""} key={collection.id} aria-label={label} aria-current={selectedId === collection.id ? "page" : undefined} title={label} onClick={() => onOpen(collection.id)}>
+          <CollectionArt className="pass-shortcut-icon" collection={collection} size={32} />
           {ready > 0 && <span className="pass-shortcut-dot" aria-hidden="true" />}
           <ElementProgress collectionId={collection.id} xp={pass.xp} compact />
         </button>;

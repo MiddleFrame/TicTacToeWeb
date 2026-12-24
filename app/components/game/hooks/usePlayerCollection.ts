@@ -1,3 +1,4 @@
+import { BATTLE_PACK, type Collectible } from "../../../game/duel/catalog";
 import { compatibleDeck } from "../../../game/collections";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DECK_BUILDING_KINDS, STARTER_SELECTED_KINDS, type CardKind } from "../../../game/cards";
@@ -37,11 +38,18 @@ export function usePlayerCollection(playSfx: PlaySound) {
   const [drops, setDrops] = useState<CardDrop[]>([]);
   const [purchaseError, setPurchaseError] = useState(false);
   const purchaseLock = useRef(false);
-  const [purchasedKinds, setPurchasedKinds] = useState<CardKind[]>([]);
+  const [purchasedKinds, setPurchasedKinds] = useState<Collectible[]>([]);
+  const [owner, setOwner] = useState(0);
   const [profileName, setProfileName] = useState(initial.nickname);
   const [transactionPending, setTransactionPending] = useState(false);
 
   const displayProgress = useCallback((progress: PlayerProgressSnapshot) => {
+    const previous = progressRef.current.accountId;
+    if (previous !== "local" && progress.accountId !== previous) {
+      setOwner((current) => current + 1);
+      setPurchasedKinds([]);
+      setDrops([]);
+    }
     progressRef.current = progress;
     setSelectedKinds(progress.selectedKinds);
     setUnlockedKinds(progress.unlockedKinds);
@@ -73,7 +81,6 @@ export function usePlayerCollection(playSfx: PlaySound) {
   useEffect(() => {
     const restore = window.setTimeout(() => {
       const local = readLocalPlayerProgress(window.localStorage);
-      progressRef.current = local;
       applyProgress(local);
       migrateLegacyProgressOperations(window.localStorage, local);
       requestSync.current();
@@ -113,7 +120,8 @@ export function usePlayerCollection(playSfx: PlaySound) {
     window.localStorage.removeItem(PENDING_NAME_KEY);
   };
 
-  const buyCards = async (count: number, collectionId: string) => {
+  const buyCards = async (count: number, id: string) => {
+    const collectionId = BATTLE_PACK + id;
     if (purchaseLock.current) return;
     purchaseLock.current = true;
     setTransactionPending(true);
@@ -152,7 +160,7 @@ export function usePlayerCollection(playSfx: PlaySound) {
   };
 
   return {
-    ...cloud, progression, drops, purchaseError, beginRewardAd,
+    ...cloud, owner, progression, drops, purchaseError, beginRewardAd,
     buyCards,
     changeName,
     coins,

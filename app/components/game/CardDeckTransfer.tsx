@@ -2,18 +2,18 @@ import { motionWindow } from "./window-motion";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { cardTransferSlot } from "../../game/card-transfer-layout";
 import { AnimationSequence } from "../../game/animation-sequence";
-import type { CardKind } from "../../game/cards";
+import { cardCollection, cardsInCollection, isBattleCard, type Collectible } from "../../game/duel/catalog";
 import { useLocalization } from "../../game/localization";
 import type { PlayCardDock } from "./hooks/useGameAudio";
 import { DeckCardGrid } from "./DeckCardGrid";
 import { PurchaseCardFace } from "./PurchaseCardFace";
 
 type CardDeckTransferProps = {
-  kinds: readonly CardKind[];
-  onComplete: (lastKind: CardKind) => void;
+  kinds: readonly Collectible[];
+  onComplete: (lastKind: Collectible) => void;
   playDock: PlayCardDock;
-  selectedKinds: readonly CardKind[];
-  unlockedKinds: readonly CardKind[];
+  selectedKinds: readonly Collectible[];
+  unlockedKinds: readonly Collectible[];
 };
 
 type EdgePosition = CSSProperties & {
@@ -54,10 +54,12 @@ async function scrollCardIntoView(container: HTMLElement, target: HTMLElement, d
 
 export function CardDeckTransfer({ kinds, onComplete, playDock, selectedKinds, unlockedKinds }: CardDeckTransferProps) {
   const { t } = useLocalization();
+  const first = kinds[0];
+  const group = isBattleCard(first) ? cardsInCollection(cardCollection(first)) : [...kinds];
   const [scattered, setScattered] = useState(false);
-  const [landedKinds, setLandedKinds] = useState<CardKind[]>([]);
+  const [landedKinds, setLandedKinds] = useState<Collectible[]>([]);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const flightRefs = useRef(new Map<CardKind, HTMLElement>());
+  const flightRefs = useRef(new Map<Collectible, HTMLElement>());
   const onCompleteRef = useRef(onComplete);
   const playDockRef = useRef(playDock);
 
@@ -127,10 +129,11 @@ export function CardDeckTransfer({ kinds, onComplete, playDock, selectedKinds, u
             <span>{t("deck")}</span>
             <h1>{t("buildDeck")}</h1>
           </div>
-          <strong>{selectedKinds.length}/16</strong>
+          <strong>{group.filter((card) => unlockedKinds.includes(card)).length}/{group.length}</strong>
         </header>
         <p className="collection-lead">{t("cardsTakingPlaces")}</p>
         <DeckCardGrid
+          kinds={group}
           arrivingKinds={kinds}
           landedKinds={landedKinds}
           selectedKinds={selectedKinds}

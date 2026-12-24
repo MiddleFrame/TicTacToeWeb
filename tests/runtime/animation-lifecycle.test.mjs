@@ -1,3 +1,4 @@
+import * as catalog from "../../app/game/duel/catalog.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -130,7 +131,7 @@ function transferHarness({ needsScroll = false, reducedMotion = false } = {}) {
   const { CardDeckTransfer } = loadFrontendModule("app/components/game/CardDeckTransfer.tsx", {
     react: hooks.react,
     "react/jsx-runtime": jsxRuntime,
-    "../../game/animation-sequence": loadSequence(clock),
+    "../../game/duel/catalog": catalog, "../../game/animation-sequence": loadSequence(clock),
     "../../game/card-transfer-layout": { cardTransferSlot: () => ({ direction: 1, insetPx: 0, rotationDeg: 0 }) },
     "../../game/localization": { useLocalization: () => ({ t: (key) => key }) },
     "./DeckCardGrid": { DeckCardGrid: "DeckCardGrid" },

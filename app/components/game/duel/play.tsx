@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { BackIcon, Figure } from "../Primitives";
 import { motionWindow } from "../window-motion";
-import { allowance, availableCards, dealt, hand, lockedCard, remaining, turnLimit, type Card, type Deck, type Table } from "../../../game/duel/cards";
+import { other, allowance, availableCards, dealt, hand, lockedCard, remaining, turnLimit, type Card, type Deck, type Table } from "../../../game/duel/cards";
 import { Board } from "./board";
-import { damageText, Finish, type Page } from "./dialogs";
+import { ConnectionNotice, damageText, Finish, type Page } from "./dialogs";
 import { Hand } from "./hand";
 import { legalMoves } from "../../../game/duel/targets";
 import { useHand } from "./use-hand";
 import { useRound } from "./use-round";
+import { useRoundProgression } from "../hooks/useRoundProgression";
 import { useDuelUI } from "./presentation";
 import { useDuelCues } from "./use-duel-cues";
 import { lessonRange, nextClue, solved } from "../../../game/duel/puzzles";
@@ -29,10 +30,14 @@ type PlayProps = {
 };
 
 export function Play({ start, visible, paused, strategy, seed, index, open, swapMode, prepare, advance, rematch, previewLooks }: PlayProps) {
-  const { active: foreground, en, name, info, deckName, direct, lesson, playSfx } = useDuelUI();
+  const { active: foreground, en, name, info, deckName, direct, lesson, playSfx, session } = useDuelUI();
   const running = foreground && visible && !paused;
-  const round = useRound(start, running, strategy, index === undefined, seed, playSfx);
+  const round = useRound(start, running, strategy, index === undefined, seed, playSfx, session);
   const { table, waiting, passing, collecting, growing, move } = round;
+  const viewing = round.viewing ?? 1;
+  const progress = useRoundProgression(table.game, session);
+  const local = session?.mode === "local";
+  const mark = (text: string) => viewing === 1 ? text : text.replace(/\b[XO]\b/g, (letter) => letter === "X" ? "O" : "X");
   const [picked, pick] = useState<Card | null>(null);
   const [source, setSource] = useState<number | null>(null);
   const [hint, showHint] = useState(false);
@@ -42,12 +47,13 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   const puzzle = index === undefined ? null : lesson(index);
   const success = index !== undefined && solved(index, table);
   const done = table.game.phase !== "playing" || (!!puzzle && legalMoves(table).length === 0);
-  const locked = !running || done || waiting || passing || collecting || growing;
+  const peer = session?.peer;
+  const locked = !running || done || waiting || passing || collecting || growing || !!peer?.closed;
   const banner = useDuelCues(round, running, !!puzzle, playSfx);
   const available = availableCards(table);
-  const mine = table.kits[1];
-  const bot = table.kits[2];
-  const frozen = lockedCard(table, 1);
+  const mine = table.kits[viewing];
+  const opponent = table.kits[other(viewing)];
+  const frozen = lockedCard(table, viewing);
   const clue = index === undefined ? null : nextClue(index, table);
   const stuck = !!puzzle && !done && !clue;
   const after = table.played.length > 0;
@@ -57,6 +63,9 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   });
 
   if (!visible) return null;
+  if (peer?.closed && !peer.incoming && !done && !paused && !collecting && !growing && !passing) {
+    return <ConnectionNotice reason={peer.closed} />;
+  }
   const next = table.game.phase === "round-over" && !collecting && !paused ? prepare?.(table) : undefined;
   const dragging = input.drag?.card;
   const choosing = dragging ?? picked;
@@ -198,7 +207,7 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
 
   const title = puzzle ? <button className="lab-quiet" onClick={() => menu("lessons")}>
     {puzzle.title} <small>{(index ?? 0) - range.start + 1} / {range.end - range.start}</small>
-  </button> : <span>{deckName(bot.deck)}{bot.hot ? en ? " · Fuse" : " · Запал" : ""}</span>;
+  </button> : <span>{deckName(opponent.deck)}{opponent.hot ? en ? " · Fuse" : " · Запал" : ""}</span>;
 
   return <>
     <main {...motionWindow("battle")} data-looks={previewLooks.join(" ")} data-resting={!running || undefined} inert={!running || (done && !collecting)}
@@ -206,35 +215,35 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
       <section className="unity-game-stage">
         <button className="lab-undo" aria-label={en ? "Undo" : "Отменить"} disabled={!round.canUndo && !selecting} onClick={undo}><BackIcon /></button>
         <button className="unity-pause-button" aria-label={en ? "Pause and menu" : "Пауза и меню"} onClick={() => menu("pause")} />
-        <Board table={table} targets={targets} source={source} hover={input.drag?.hoverIndex} card={active} move={move}
-          collecting={collecting} hits={round.hits} growing={growing} disabled={locked} onCell={tap} heading={title} text={message()} />
+        <Board viewing={viewing} table={table} targets={targets} source={source} hover={input.drag?.hoverIndex} card={active} move={move}
+          collecting={collecting} hits={round.hits} growing={growing} disabled={locked} onCell={tap} heading={title} text={mark(message())} />
         <section className="unity-controls">
           <div className="lab-round">
             {puzzle ? <strong>{deckName(mine.deck)}</strong> : <>
               <strong>{en ? "Round" : "Раунд"} {table.round}</strong>
               {!table.game.singleRound && <span>{table.game.roundWins[1]} — {table.game.roundWins[2]}</span>}
-              {split ? <button className="lab-quiet" onClick={() => menu("options")}>{deckName(mine.deck)}</button>
-                : <span>{deckName(mine.deck)}</span>}
+              {split && !session ? <button className="lab-quiet" onClick={() => menu("options")}>{deckName(mine.deck)}</button>
+                : <span>{local && (viewing === 1 ? "X · " : "O · ")}{deckName(mine.deck)}</span>}
             </>}
           </div>
           {stuck ? <button className="unity-end-turn" onClick={undo}>{en ? "Undo move" : "Вернуть ход"}</button> : puzzle
             ? <button className="unity-end-turn" disabled={locked} aria-pressed={hint}
               onClick={() => { clear(); showHint(!hint); }}>{hint ? en ? "Hide hint" : "Скрыть подсказку" : en ? "Hint" : "Подсказка"}</button>
             : optional ? <button className="unity-end-turn" onClick={end}>{en ? "End turn" : "Конец хода"}</button>
-              : <span className="lab-action">{done || passing ? "" : waiting ? en ? "Bot turn" : "Ход бота"
+              : <span className="lab-action">{done || passing ? "" : waiting ? session?.peer ? en ? "Their turn" : "Ход соперника" : en ? "Bot turn" : "Ход бота"
                 : left === 0 ? "" : en ? left + (left === 1 ? " action" : " actions") : split ? left + (left === 1 ? " действие" : " действия")
                   : left === 1 ? "Одна карта" : "До " + left + " карт"}</span>}
         </section>
-        <Hand discarding={passing && !collecting && !growing} opening={table.turnNumber === 1}
-          deal={mine.draw?.choice} spent={split && table.game.turn === 1 ? table.played : []}
-          deck={split ? mine.deck : undefined} cards={cards} hot={mine.hot} input={input} picked={active} describe={describe} frozen={frozen}
+        <Hand key={viewing} viewing={viewing} discarding={!waiting && passing && !collecting && !growing} opening={table.turnNumber === 1}
+          deal={mine.draw?.choice} spent={split && table.game.turn === viewing ? table.played : []}
+          deck={split ? mine.deck : undefined} cards={cards} hot={mine.hot} input={input} picked={active} describe={(card) => mark(describe(card))} frozen={frozen}
           allowed={(card) => usable.has(card)} locked={locked} />
         {banner && <div className="unity-turn-banner" key={"turn-" + table.turnNumber}>
           <span>{en ? "Turn" : "Ход"}</span><Figure player={banner} />
         </div>}
       </section>
     </main>
-    {done && !collecting && !paused && <Finish table={table} next={next} index={index} success={success} advance={() => advance(next)}
+    {done && !collecting && !paused && <Finish table={table} progress={progress} next={next} index={index} success={success} advance={() => advance(next)}
       rematch={rematch} swapMode={swapMode} retry={() => { clear(); round.reset(); }}
       choose={() => menu(puzzle ? "lessons" : "options")} />}
   </>;

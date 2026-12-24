@@ -1,5 +1,7 @@
 import { CARD_COUNTS, DECK_BUILDING_KINDS, type CardKind } from "./cards.ts";
 import type { GameMode } from "./game-mode.ts";
+import { validLoadout, type BattleCollection, type Collectible } from "./duel/catalog.ts";
+import { PROGRESSION_VERSION, ROUND_XP, type RoundOutcome } from "./element-progression.ts";
 import { validateDeck } from "./saved-decks.ts";
 
 type RoundDeckRule = {
@@ -24,4 +26,19 @@ export function validRoundCards(mode: unknown, kinds: unknown, owned: readonly C
   const rule = ROUND_DECK_RULES[mode as GameMode];
   if (!rule.valid(kinds, owned)) throw new Error("invalid-round-deck");
   return rule.cards(kinds);
+}
+
+export function roundCards(input: Record<string, unknown>, owned: readonly CardKind[], battle: BattleCollection) {
+  const { mode, outcome, loadout } = input;
+  if (typeof outcome !== "string" || !Object.hasOwn(ROUND_XP, outcome)) throw new Error("invalid-round-outcome");
+  let cards: Collectible[];
+  if (input.battleVersion === undefined && loadout === undefined) {
+    cards = validRoundCards(mode, input.kinds, owned);
+  } else {
+    if (mode !== "bot" && mode !== "local" && mode !== "online") throw new Error("invalid-round-mode");
+    if (input.battleVersion !== 1 || input.progressionVersion !== PROGRESSION_VERSION ||
+        input.kinds !== undefined || !validLoadout(loadout, battle.owned)) throw new Error("invalid-round-deck");
+    cards = loadout.build.flat();
+  }
+  return { cards, outcome: outcome as RoundOutcome };
 }

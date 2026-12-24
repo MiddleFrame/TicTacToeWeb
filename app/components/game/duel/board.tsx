@@ -9,6 +9,7 @@ import { anchored, lane } from "../../../game/duel/patterns";
 import { address } from "./use-round";
 
 type BoardProps = {
+  viewing: Player;
   table: Table;
   targets: number[];
   source: number | null;
@@ -24,8 +25,11 @@ type BoardProps = {
   text: string;
 };
 
-function Health({ table, side, collecting, hits }: Pick<BoardProps, "table" | "collecting" | "hits"> & { side: Player }) {
-  const { en } = useDuelUI();
+function Health({ table, side, collecting, hits, viewing }: Pick<BoardProps, "table" | "collecting" | "hits" | "viewing"> & { side: Player }) {
+  const { en, session } = useDuelUI();
+  const mine = viewing === side;
+  const label = session?.mode === "local" ? (en ? "Health " : "Здоровье ") + (side === 1 ? "X" : "O")
+    : mine ? en ? "Your health" : "Ваше здоровье" : session?.peer ? en ? "Opponent health" : "Здоровье соперника" : en ? "Bot health" : "Здоровье бота";
   const { turn, scores, scoreToWin, lastGain } = table.game;
   const attacker = other(side);
   const damaged = collecting && attacker === turn;
@@ -37,13 +41,13 @@ function Health({ table, side, collecting, hits }: Pick<BoardProps, "table" | "c
     {damaged && <em aria-hidden="true" className="lab-damage"
       style={{ "--impact": hitMs - 250 + "ms" } as CSSProperties}>−{lastGain}</em>}
   </strong>;
-  return <section className={"unity-health " + (side === 1 ? "player" : "enemy") + (turn === side ? " active" : "")}
-    aria-label={side === 1 ? en ? "Your health" : "Ваше здоровье" : en ? "Bot health" : "Здоровье бота"}>
-    {side === 2 ? <div className="unity-health-meta"><span>{en ? "Turn" : "Ход"}</span><Figure player={turn} small /></div> : value}
+  return <section className={"unity-health " + (mine ? "player" : "enemy") + (turn === side ? " active" : "")}
+    aria-label={label}>
+    {!mine ? <div className="unity-health-meta"><span>{en ? "Turn" : "Ход"}</span><Figure player={turn} small /></div> : value}
     <div className="unity-health-track" data-bar={side}>
       <span style={{ width: hp / maximum * 100 + "%" }} />
     </div>
-    {side === 2 && value}
+    {!mine && value}
   </section>;
 }
 
@@ -108,11 +112,11 @@ function useTrajectory({ table, move, collecting }: BoardProps) {
   return field;
 }
 
-function shadow(card: Card | null, occupied: boolean) {
+function shadow(card: Card | null, occupied: boolean, side: Player) {
   if (card === "frost" || card === "sleet" || (card === "thaw" && occupied)) return <span className="lab-frost" />;
   if (card && ["place", "reply", "corner", "thaw", "wall", "trace", "anchor", "bonfire", "center", "rim", "aid", "ember", "follow", "note", "fall", "slab", "span"].includes(card)) {
     if (card === "anchor" && occupied) return null;
-    return <Figure player={1} className="placement-preview" />;
+    return <Figure player={side} className="placement-preview" />;
   }
   return null;
 }
@@ -123,10 +127,10 @@ export function Board(props: BoardProps) {
   const { size, board, frozen, turn } = table.game;
   const field = useTrajectory(props);
   const travel = sources(move, size);
-  const hot = table.kits[1].hot && card === "place";
+  const hot = table.kits[props.viewing].hot && card === "place";
   const group = card && ["chain", "arc", "socket", "bolt", "bridge", "short"].includes(card);
   return <>
-    <Health table={table} side={2} collecting={collecting} hits={props.hits} />
+    <Health table={table} viewing={props.viewing} side={other(props.viewing)} collecting={collecting} hits={props.hits} />
     <div className="unity-board-wrap">
       <div className="lab-caption">{props.heading}</div>
       <div className={"board unity-board" + (props.growing ? " lab-expand" : "")} ref={field}
@@ -152,7 +156,7 @@ export function Board(props: BoardProps) {
             {marks.map((side) => <span key={side} className={"lab-trace side-" + side} aria-hidden="true">
               {side === 1 ? "X" : "O"} × {table.kits[side].echo?.left}
             </span>)}
-            {hover === at && target && shadow(card, !!cell)}
+            {hover === at && target && shadow(card, !!cell, turn)}
             {hit >= 0 && <Figure player={turn} className="field-figure-flying"
               style={{ "--flight-delay": hit * staggerMs + "ms", position: "absolute" } as CSSProperties} />}
           </button>;
@@ -160,6 +164,6 @@ export function Board(props: BoardProps) {
       </div>
       <div className="lab-prompt" aria-live="polite">{props.text}</div>
     </div>
-    <Health table={table} side={1} collecting={collecting} hits={props.hits} />
+    <Health table={table} viewing={props.viewing} side={props.viewing} collecting={collecting} hits={props.hits} />
   </>;
 }

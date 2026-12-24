@@ -32,7 +32,12 @@ function createPattern() {
   return canvas.toDataURL("image/png");
 }
 
-export function useScenePattern() {
+export function useScenePattern(screen: string) {
+  useEffect(() => {
+    document.body.dataset.gameScreen = screen;
+    return () => { delete document.body.dataset.gameScreen; };
+  }, [screen]);
+
   useEffect(() => {
     const pattern = createPattern();
     if (!pattern) return;

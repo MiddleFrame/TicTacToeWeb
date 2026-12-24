@@ -1,4 +1,5 @@
 import type { CardKind } from "./cards.ts";
+import { cardCollection, cardTier, isBattleCard, type Collectible } from "./duel/catalog.ts";
 import { mechanicsForCard } from "./card-mechanics.ts";
 
 export type CardRevealRarity = "common" | "uncommon" | "rare" | "legendary";
@@ -64,12 +65,13 @@ const BASE_CUES: readonly Omit<CardRevealCue, "strength">[] = [
   { atMs: 4770, sound: "light" },
 ];
 
-function accentForCard(kind: CardKind): CardRevealAccent {
+function accentForCard(kind: Collectible): CardRevealAccent {
+  if (isBattleCard(kind)) return cardCollection(kind) === "ice" ? "ice" : "white";
   return mechanicsForCard(kind).includes("ice") ? "ice" : "white";
 }
 
-export function cardRevealProfile(kind: CardKind): CardRevealProfile {
-  const rarity = CARD_RARITIES[kind];
+export function cardRevealProfile(kind: Collectible): CardRevealProfile {
+  const rarity = isBattleCard(kind) ? cardTier(kind) === 1 ? "common" : "uncommon" : CARD_RARITIES[kind];
   const accent = accentForCard(kind);
   const raritySettings = RARITY_SETTINGS[rarity];
   const accentSettings = ACCENT_SETTINGS[accent];

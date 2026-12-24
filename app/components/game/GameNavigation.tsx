@@ -1,73 +1,46 @@
 import { lazy, useState } from "react";
-import type { Options } from "../../game/duel/presets";
-import type { CardKind } from "../../game/cards";
-import type { PhotonSnapshot } from "../../game/photon";
+import type { Trick } from "../../game/duel/cards";
+import { isBattleCard, loadout } from "../../game/duel/catalog";
 import { DeferredScreen } from "./DeferredScreen";
-import { MatchmakingScreen } from "./MatchmakingScreen";
 import { MenuScreen } from "./MenuScreen";
 import { WorldControls, type WorldControlsProps } from "./WorldControls";
-import type { GameMode, GameScreen } from "./types";
+import type { GameScreen, PlusMode } from "./types";
 import type { useGameAudio } from "./hooks/useGameAudio";
 import type { usePlayerCollection } from "./hooks/usePlayerCollection";
 
-const DuelScreen = lazy(() => import("./duel/DuelScreen").then((module) => ({ default: module.DuelScreen })));
+const PlusScreen = lazy(() => import("./duel/PlusScreen").then((module) => ({ default: module.PlusScreen })));
 const PassScreen = lazy(() => import("./PassScreen").then((module) => ({ default: module.PassScreen })));
 const DeckScreen = lazy(() => import("./DeckScreen").then((module) => ({ default: module.DeckScreen })));
 const SettingsScreen = lazy(() => import("./SettingsScreen").then((module) => ({ default: module.SettingsScreen })));
 const StoreScreen = lazy(() => import("./StoreScreen").then((module) => ({ default: module.StoreScreen })));
 
-type NavigationScreen = Exclude<GameScreen, "game">;
 type Collection = ReturnType<typeof usePlayerCollection>;
 type Audio = ReturnType<typeof useGameAudio>;
 
 export type GameNavigationProps = {
   worldControls: WorldControlsProps;
-  duel: { active: boolean; options?: Options; onChange: (options: Options) => void };
-  audio: Pick<
-    Audio,
-    "playRevealDock" | "playSfx" | "setAmbientSuspended" | "startCardRevealAudio"
-  >;
+  active: boolean;
+  mode: PlusMode;
+  audio: Pick<Audio, "playRevealDock" | "playSfx" | "muted" | "setMuted" | "setAmbientSuspended" | "startCardRevealAudio">;
   collection: Collection;
-  deckFocusKind: CardKind | null;
-  muted: boolean;
-  network: PhotonSnapshot;
-  onBot: () => void;
-  onDeckFocusChange: (kind: CardKind | null) => void;
+  focus: Trick | null;
+  onFocus: (kind: Trick | null) => void;
   onMenu: () => void;
-  onMutedChange: (muted: boolean) => void;
-  onNavigate: (screen: NavigationScreen) => void;
-  onRulesChange: (open: boolean) => void;
-  onStart: (mode: GameMode) => void;
-  onStartOnline: () => void;
+  onNavigate: (screen: GameScreen) => void;
+  onStart: (mode: PlusMode) => void;
   photonAvailable: boolean;
-  rulesOpen: boolean;
-  screen: NavigationScreen;
+  screen: GameScreen;
 };
 
 export function GameNavigation(props: GameNavigationProps) {
   const [passId, setPassId] = useState<string | undefined>();
-  const {
-    audio,
-    collection,
-    deckFocusKind,
-    muted,
-    network,
-    onBot,
-    onDeckFocusChange,
-    onMenu,
-    onMutedChange,
-    onNavigate,
-    onRulesChange,
-    onStart,
-    onStartOnline,
-    photonAvailable,
-    rulesOpen,
-    screen,
-  } = props;
+  const { active, audio, collection, mode, onMenu, onNavigate, onStart, photonAvailable, screen } = props;
 
-  if (screen === "duel") {
+  if (screen === "game" || screen === "lineup" || screen === "guide") {
     return <DeferredScreen key={screen} onBack={onMenu}>
-      <DuelScreen {...props.duel} onBack={() => onNavigate("menu")} playSfx={audio.playSfx} />
+      <PlusScreen key={mode} entry={screen} mode={mode} active={active} focus={props.focus}
+        playSfx={audio.playSfx} progression={collection.progression} onMenu={onMenu}
+        onArchive={() => { props.onFocus(null); onNavigate("collection"); }} onBot={() => onStart("bot")} />
     </DeferredScreen>;
   }
 
@@ -78,14 +51,12 @@ export function GameNavigation(props: GameNavigationProps) {
       <DeferredScreen key={screen} onBack={onMenu}>
       <DeckScreen
         progression={collection.progression}
-        focusKind={deckFocusKind}
+        focusKind={null}
         selectedKinds={collection.selectedKinds}
         unlockedKinds={collection.unlockedKinds}
-        onBack={() => onNavigate("menu")}
+        onBack={() => onNavigate("lineup")}
         onToggle={collection.toggleCard}
-        onSave={() => {
-          void collection.saveDeck().then((saved) => saved && onNavigate("menu"));
-        }}
+        onSave={() => { void collection.saveDeck(); }}
       />
       </DeferredScreen>
     );
@@ -100,7 +71,7 @@ export function GameNavigation(props: GameNavigationProps) {
         googleError={collection.googleError}
         googleLinked={collection.googleLinked}
         googlePending={collection.googlePending}
-        muted={muted}
+        muted={audio.muted}
         playerName={collection.profileName}
         onBack={() => {
           collection.saveProfile();
@@ -110,7 +81,7 @@ export function GameNavigation(props: GameNavigationProps) {
         onConnectGoogle={collection.connectGoogle}
         onToggleSound={() => {
           audio.playSfx("click", 0.38);
-          onMutedChange(!muted);
+          audio.setMuted(!audio.muted);
         }}
       />
       </DeferredScreen>
@@ -128,8 +99,8 @@ export function GameNavigation(props: GameNavigationProps) {
         purchaseError={collection.purchaseError}
         onDismissReveal={() => collection.setPurchasedKinds([])}
         purchasedKinds={collection.purchasedKinds}
-        selectedKinds={collection.selectedKinds}
-        unlockedKinds={collection.unlockedKinds}
+        selectedKinds={loadout(collection.progression.battle, "x").build.flat()}
+        unlockedKinds={collection.progression.battle.owned}
         onAmbientSuspendedChange={audio.setAmbientSuspended}
         onBack={() => {
           collection.setPurchasedKinds([]);
@@ -141,8 +112,8 @@ export function GameNavigation(props: GameNavigationProps) {
         onRetrySync={() => void collection.synchronize()}
         onCompleteReveal={(lastKind) => {
           collection.setPurchasedKinds([]);
-          onDeckFocusChange(lastKind);
-          onNavigate("collection");
+          props.onFocus(isBattleCard(lastKind) ? lastKind : null);
+          onNavigate("lineup");
         }}
         playDock={audio.playRevealDock}
         startRevealAudio={audio.startCardRevealAudio}
@@ -152,10 +123,6 @@ export function GameNavigation(props: GameNavigationProps) {
     );
   }
 
-  if (screen === "matchmaking") {
-    return <MatchmakingScreen network={network} onBot={onBot} onMenu={onMenu} />;
-  }
-
   return (
     <MenuScreen
       worldControls={<WorldControls {...props.worldControls} />}
@@ -163,17 +130,12 @@ export function GameNavigation(props: GameNavigationProps) {
       onPass={(id) => { setPassId(id); onNavigate("passes"); }}
       coins={collection.coins}
       photonAvailable={photonAvailable}
-      rulesOpen={rulesOpen}
-      onDuel={() => {
-        audio.playSfx("click", 0.38);
-        onNavigate("duel");
-      }}
       onStart={onStart}
-      onStartOnline={onStartOnline}
+      onStartOnline={() => onStart("online")}
       onDeck={() => {
         audio.playSfx("click", 0.38);
-        onDeckFocusChange(null);
-        onNavigate("collection");
+        props.onFocus(null);
+        onNavigate("lineup");
       }}
       onStore={() => {
         audio.playSfx("click", 0.38);
@@ -185,9 +147,8 @@ export function GameNavigation(props: GameNavigationProps) {
       }}
       onOpenRules={() => {
         audio.playSfx("click", 0.38);
-        onRulesChange(true);
+        onNavigate("guide");
       }}
-      onCloseRules={() => onRulesChange(false)}
     />
   );
 }
