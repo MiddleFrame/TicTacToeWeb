@@ -96,7 +96,7 @@ export function PassScreen({ progression, initialId, onBack, onDeck, onResolve, 
         {track.map(row => {
           const canTake = row.reached && !row.claimed;
           return <div className={"pass-level" + (row.level === level ? " current" : "")}
-            data-motion-static="" id={"pass-level-" + id + "-" + row.level} key={row.level}>
+            data-motion-static={row.level < 5 ? undefined : ""} id={"pass-level-" + id + "-" + row.level} key={row.level}>
             <strong className="pass-level-number">{row.level || copy.first}</strong>
             <button className={"pass-reward" + (canTake ? " claimable" : row.claimed ? " claimed" : "")}
               disabled={!canTake || blocked}

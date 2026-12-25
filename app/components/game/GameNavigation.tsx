@@ -7,6 +7,7 @@ import { WorldControls, type WorldControlsProps } from "./WorldControls";
 import type { GameScreen, PlusMode } from "./types";
 import type { useGameAudio } from "./hooks/useGameAudio";
 import type { usePlayerCollection } from "./hooks/usePlayerCollection";
+import type { RankPreview } from "./hooks/useMenuRank";
 
 const PlusScreen = lazy(() => import("./duel/PlusScreen").then((module) => ({ default: module.PlusScreen })));
 const LeagueScreen = lazy(() => import("./league/LeagueScreen").then(module => ({ default: module.LeagueScreen })));
@@ -37,7 +38,10 @@ export function GameNavigation(props: GameNavigationProps) {
   const [passId, setPassId] = useState<string | undefined>();
   const [leagueEntry, chooseEntry] = useState<"lobby" | "ladder">("lobby");
   const [editingForLeague, editing] = useState(false);
+  const [medal, rememberRank] = useState<RankPreview>();
   const { active, audio, collection, mode, onMenu, onNavigate, onStart, photonAvailable, screen } = props;
+  const linkedOwner = collection.googleLinked && collection.accountId !== "local" ? collection.accountId : undefined;
+  const preview = medal && medal.owner === linkedOwner ? medal : undefined;
   const sync = { conflict: collection.conflict, keepCloud: collection.keepCloud, onRetrySync: () => void collection.synchronize() };
 
   function league(entry: "lobby" | "ladder") {
@@ -49,6 +53,7 @@ export function GameNavigation(props: GameNavigationProps) {
 
   if (screen === "league") return <DeferredScreen key={screen} onBack={onMenu}>
     <LeagueScreen active={active} account={collection} initial={leagueEntry} playSfx={audio.playSfx}
+      preview={preview} rememberRank={rememberRank}
       casual={photonAvailable ? () => onStart("online") : undefined}
       onMenu={onMenu} edit={() => { editing(true); props.onFocus(null); onNavigate("lineup"); }} />
   </DeferredScreen>;
@@ -151,7 +156,8 @@ export function GameNavigation(props: GameNavigationProps) {
   return (
     <MenuScreen
       worldControls={<WorldControls {...props.worldControls} />}
-      linkedOwner={active && collection.googleLinked && collection.cloudReady ? collection.accountId : undefined}
+      linkedOwner={active && collection.cloudReady ? linkedOwner : undefined}
+      preview={preview} rememberRank={rememberRank}
       passes={collection.progression.passes}
       onPass={(id) => { setPassId(id); onNavigate("passes"); }}
       coins={collection.coins}

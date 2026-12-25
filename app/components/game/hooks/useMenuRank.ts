@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "../../../game/player-progress-client";
 import { ProgressRequestError, progressRetryDelay } from "../../../game/progress-request-error.ts";
 
-type Ranking = { v: 1; owner: string; games: number; rating: number; playing: boolean; pending?: true };
+export type RankPreview = { owner: string; games: number; rating: number };
+type Ranking = RankPreview & { v: 1; playing: boolean; pending?: true };
 
-export function useMenuRank(owner?: string) {
+export function useMenuRank(owner?: string, remember?: (rank: RankPreview) => void) {
   const [rank, show] = useState<Ranking>();
   useEffect(() => {
     if (!owner || owner === "local") return;
@@ -31,6 +32,7 @@ export function useMenuRank(owner?: string) {
             || result.games < 0 || !Number.isSafeInteger(result.rating) || typeof result.playing !== "boolean") return;
         failures = 0;
         show(result);
+        remember?.({ owner: result.owner, games: result.games, rating: result.rating });
         if (result.pending) schedule(2100);
       } catch (error) {
         if (signal.aborted) return;
@@ -51,6 +53,6 @@ export function useMenuRank(owner?: string) {
       window.removeEventListener("online", check);
       flight?.abort();
     };
-  }, [owner]);
+  }, [owner, remember]);
   return rank && rank.owner === owner ? rank : undefined;
 }

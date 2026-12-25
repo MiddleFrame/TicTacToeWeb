@@ -173,7 +173,9 @@ export function leagueClient(owner: string, publish: (state: State) => void, ref
   return {
     load(page: LeaguePage = "lobby") {
       if (pending) return;
-      if (state.match?.finish) change({ match: null });
+      if (state.match?.finish || state.ladder || state.history) {
+        change({ match: state.match?.finish ? null : state.match, ladder: undefined, history: undefined });
+      }
       void get(page);
     },
     search(deck: Loadout) {

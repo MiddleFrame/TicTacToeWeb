@@ -19,6 +19,8 @@ const first = engine.viewMatch(initial, 1);
 test("the menu never blocks local play or offers a different account's game after a late response", async () => {
   const runtime = createHookRuntime();
   const calls = [];
+  const medals = [];
+  const remember = value => medals.push({ ...value });
   const clock = createAnimationClock();
   const events = new Map();
   Object.assign(clock.globals.window, {
@@ -35,7 +37,7 @@ test("the menu never blocks local play or offers a different account's game afte
     } },
   }, { ...clock.globals, AbortController });
   const render = value => {
-    const result = runtime.render(useMenuRank, value);
+    const result = runtime.render(owner => useMenuRank(owner, remember), value);
     runtime.commit();
     return result;
   };
@@ -67,6 +69,7 @@ test("the menu never blocks local play or offers a different account's game afte
   await flushMicrotasks();
   assert.equal(runtime.writesAfterUnmount(), 0);
   assert.equal(runtime.stateWrites, 2);
+  assert.deepEqual(medals, Array(2).fill({ owner: "owner", games: 12, rating: 1463 }));
   assert.equal(clock.timers.size, 0);
   assert.equal(events.size, 0);
 });
@@ -132,6 +135,28 @@ test("a stale page, a late account and a late acknowledgement never change a ran
   assert.ok(last().signal.aborted);
   await last().good({ match: first });
   assert.equal(views.length, count);
+});
+
+test("reopening a page after a profile update never shows an old place or match during a slow or failed request", async t => {
+  const { client, last, view } = fixture(t);
+  const newer = { ...profile, rank: { rating: 1732 } };
+  for (const [page, data] of [["ladder", { places: [], place: 17 }], ["history", [{ id: "previous" }]]]) {
+    client.load(page);
+    await last().good({ profile, [page]: data });
+    assert.deepEqual(view()[page], data);
+    client.load("lobby");
+    await last().good({ profile: newer });
+    client.load(page);
+    assert.equal(view().profile, newer);
+    assert.equal(view()[page], undefined);
+    await last().fail();
+    assert.equal(view().error, "unavailable");
+    assert.equal(view()[page], undefined);
+    client.retry();
+    const updated = page === "ladder" ? { places: [], place: 2 } : [];
+    await last().good({ profile: newer, [page]: updated });
+    assert.deepEqual(view()[page], updated);
+  }
 });
 
 test("lost moves keep their id and step through suspension, Retry-After and repeat acknowledgements", async t => {

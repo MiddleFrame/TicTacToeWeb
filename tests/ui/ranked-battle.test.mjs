@@ -112,6 +112,31 @@ test("authoritative round results wait for hits even after a refresh, then show 
   f.hooks.unmount();
 });
 
+test("the ladder keeps the season medal and lobby available while the list loads without inventing a place", () => {
+  const f = fixture();
+  const profile = { code: "X", rank: { rating: 1732, games: 12, complete: 11 }, season: { number: 2, week: 3 }, linked: true };
+  const view = ladder => f.Ladder({ lobby: () => undefined, state: { busy: !ladder, profile, ladder } });
+  const loading = view();
+  const loaded = view({ place: 4, places: [{ place: 4, rating: 1732, code: "X" }] });
+  for (const screen of [loading, loaded]) {
+    const medal = element(screen, e => e.props["data-motion-anchor"] === "rank-medal");
+    assert.equal(medal.props.children.props.tier, season.division(profile.rank.rating).tier);
+    assert.equal(element(screen, e => e.type === "button").props.children, "Выбрать колоду и режим");
+  }
+  assert.equal(elements(loading, e => e.props.className === "rank-empty").length, 0);
+  assert.doesNotMatch(JSON.stringify(loading), /вне таблицы|Ваше место/);
+  assert.match(JSON.stringify(loaded), /Ваше место/);
+  const pending = f.Ladder({ state: { busy: true }, lobby: () => undefined });
+  const neutral = element(pending, e => e.props["data-motion-anchor"] === "rank-medal");
+  assert.equal(neutral.props.children.props.games, 0);
+  assert.doesNotMatch(JSON.stringify(pending), /вне таблицы|Ваше место|Калибровка|Топ-100/);
+  const preview = f.Ladder({ state: { busy: true }, preview: { rating: 1732, games: 12 }, lobby: () => undefined });
+  const icon = element(preview, e => e.props["data-motion-anchor"] === "rank-medal").props.children;
+  assert.equal(icon.props.tier, season.division(1732).tier);
+  assert.equal(icon.props.games, 12);
+  assert.doesNotMatch(JSON.stringify(preview), /вне таблицы|Ваше место|Калибровка|Топ-100/);
+});
+
 test("the empty ladder explains placement and lets an unplaced player reach the match lobby", () => {
   const f = fixture();
   let joined = false;

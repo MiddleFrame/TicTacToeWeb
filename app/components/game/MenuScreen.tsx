@@ -5,7 +5,7 @@ import { useLocalization } from "../../game/localization";
 import { Image } from "./Image";
 import type { PlusMode } from "./types";
 import { MenuFrame, PlusLogo } from "./MenuFrame";
-import { useMenuRank } from "./hooks/useMenuRank";
+import { useMenuRank, type RankPreview } from "./hooks/useMenuRank";
 
 type MenuScreenProps = {
   worldControls: ReactNode;
@@ -16,6 +16,8 @@ type MenuScreenProps = {
   onStartOnline: () => void;
   onRanking: () => void;
   linkedOwner?: string;
+  preview?: RankPreview;
+  rememberRank: (rank: RankPreview) => void;
   onDeck: () => void;
   onStore: () => void;
   onSettings: () => void;
@@ -24,10 +26,10 @@ type MenuScreenProps = {
 
 export function MenuScreen(props: MenuScreenProps) {
   const { language, t } = useLocalization();
-  const rank = useMenuRank(props.linkedOwner);
+  const rank = useMenuRank(props.linkedOwner, props.rememberRank);
   const resume = rank?.playing;
   return (
-    <MenuFrame coins={props.coins} worldControls={props.worldControls} brand={<PlusLogo />} league={props.onRanking} rank={rank}>
+    <MenuFrame coins={props.coins} worldControls={props.worldControls} brand={<PlusLogo />} league={props.onRanking} rank={rank ?? props.preview}>
         <div className="unity-menu-actions">
           <button className={"unity-menu-button" + (resume ? "" : " unity-menu-button-main")} onClick={() => props.onStart("bot")}>{t("bot")}</button>
           <button className={"unity-menu-button" + (resume ? " unity-menu-button-main" : "")} onClick={props.onStartOnline}>

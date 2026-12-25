@@ -1,7 +1,7 @@
 import type { BoardRank, Profile, RecordView, State } from "../../../game/league/client";
 import { division, LEAGUES, PLACEMENTS, REVIEW_MS, seasonCoins, TOP_GAMES, WEEKLY_GOALS } from "../../../game/league/season";
 import { useDuelUI } from "../duel/presentation";
-import { countdown, date, delta, leagueName, Medal, stamp, tierName } from "./medal";
+import { countdown, date, delta, leagueName, Medal, seasonLabel, stamp, tierName } from "./medal";
 
 function Goal({ text, score, needed }: { text: string; score: number; needed: number }) {
   const { en } = useDuelUI();
@@ -71,27 +71,30 @@ function Players({ places, code }: { places: BoardRank[]; code: string }) {
   </ol>;
 }
 
-export function Ladder({ state, lobby }: { state: State; lobby: () => void }) {
+export function Ladder({ state, lobby, preview }: {
+  state: State; lobby: () => void; preview?: Pick<Profile["rank"], "games" | "rating">;
+}) {
   const { en } = useDuelUI();
-  if (!state.ladder || !state.profile) return null;
-  const { place, places } = state.ladder;
-  const { code, rank, season, linked } = state.profile;
+  const { profile } = state;
+  const rank = profile?.rank ?? preview ?? { games: 0, rating: 1500 };
+  const { place, places } = state.ladder ?? { place: null, places: [] };
   const top = places.filter(row => row.place <= 100);
-  const calibrating = rank.games < PLACEMENTS || !rank.complete;
+  const calibrating = rank.games < PLACEMENTS || !profile?.rank.complete;
   return <>
     <div className="rank-placement">
-      <span>{en ? "Season" : "Сезон"} {season.number} · {en ? "Week" : "Неделя"} {season.week}</span>
-      <Medal tier={division(rank.rating).tier} games={rank.games} />
-      <strong>{linked ? stamp(rank.rating, rank.games, en, rank.complete) : en ? "Play ranked" : "Игра на рейтинг"}</strong>
-      {!linked ? <p>{en ? "Link Google in the Android game to enter the season." : "Для участия в сезоне привяжите Google в игре на Android."}</p>
+      <span>{seasonLabel(profile?.season, en)}</span>
+      <span data-motion-anchor="rank-medal"><Medal tier={division(rank.rating).tier} games={rank.games} /></span>
+      {profile && <strong>{profile.linked ? stamp(rank.rating, rank.games, en, profile.rank.complete) : en ? "Play ranked" : "Игра на рейтинг"}</strong>}
+      {!profile ? null : !profile.linked ? <p>{en ? "Link Google in the Android game to enter the season." : "Для участия в сезоне привяжите Google в игре на Android."}</p>
         : calibrating ? <p>{en ? "Play " + PLACEMENTS + " ranked matches to enter the ladder. Finish at least one by score."
           : "Для места в таблице сыграйте " + PLACEMENTS + " рейтинговых матчей. Хотя бы один завершите по счёту."}</p>
+        : !state.ladder ? <p>{rank.rating}</p>
         : <p>{place ? (en ? "Your place" : "Ваше место") + " · " + place : en ? "Outside the table" : "Пока вне таблицы"} · {rank.rating}</p>}
-      <button className="secondary-button" onClick={lobby}>{en ? "Choose deck and mode" : "Выбрать колоду и режим"}</button>
+      {profile && <button className="secondary-button" onClick={lobby}>{en ? "Choose deck and mode" : "Выбрать колоду и режим"}</button>}
     </div>
-    {place && place > 100 && <Players code={code} places={places.filter(row => Math.abs(row.place - place) <= 2)} />}
-    {!top.length ? <p className="rank-empty">{en ? "The first players to finish placements will appear here." : "Здесь появятся первые игроки, прошедшие калибровку."}</p>
-      : <><h2>{en ? "Top 100" : "Топ-100"}</h2><Players code={code} places={top} /></>}
+    {profile && place && place > 100 && <Players code={profile.code} places={places.filter(row => Math.abs(row.place - place) <= 2)} />}
+    {!state.ladder || !profile ? null : !top.length ? <p className="rank-empty">{en ? "The first players to finish placements will appear here." : "Здесь появятся первые игроки, прошедшие калибровку."}</p>
+      : <><h2>{en ? "Top 100" : "Топ-100"}</h2><Players code={profile.code} places={top} /></>}
   </>;
 }
 

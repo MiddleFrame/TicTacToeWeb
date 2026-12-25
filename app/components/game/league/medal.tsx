@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { division, LEAGUES, PLACEMENTS } from "../../../game/league/season";
+import { division, LEAGUES, PLACEMENTS, type Season } from "../../../game/league/season";
 
 const titles = ["Бронза", "Серебро", "Золото", "Платина", "Алмаз", "Мастер"];
 const pigments = ["#ae693f", "#84949d", "#bf8715", "#488d89", "#5383bd", "#9558ad"];
@@ -15,6 +15,11 @@ const rims = [
 export function tierName(tier: number, en: boolean) {
   const league = LEAGUES[tier];
   return en ? league[0].toUpperCase() + league.slice(1) : titles[tier];
+}
+
+export function seasonLabel(season: Season | undefined, en: boolean) {
+  if (!season) return en ? "Ranked season" : "Рейтинговый сезон";
+  return (en ? "Season " : "Сезон ") + season.number + (en ? " · Week " : " · Неделя ") + season.week;
 }
 
 export function leagueName(rating: number, en: boolean) {

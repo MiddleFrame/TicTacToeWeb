@@ -240,17 +240,17 @@
   .pass-track-head > *, .path-link, .path-take { font-size: 12px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ink-preview { animation: path-card-in 260ms var(--land) backwards; --from: 22%; }
+  .path-dialog:not([data-motion-ghost]) .ink-preview { animation: path-card-in 260ms var(--land) backwards; --from: 22%; }
   .ink-pages i { transition: width 180ms ease-out; }
-  .path-cards button { animation: path-card-in 310ms var(--land) backwards; transition: transform 165ms var(--land); }
+  .path-dialog:not([data-motion-ghost]) .path-cards button { animation: path-card-in 310ms var(--land) backwards; transition: transform 165ms var(--land); }
   .path-cards button:nth-child(odd) { --from: -126%; }
   .path-cards button[aria-pressed="true"] { transform: translateY(-4px) rotate(-2deg); }
-  .pass-levels > .pass-level:nth-child(-n+5) .pass-reward { animation: path-card-in 340ms var(--land) 150ms backwards; --from: -130%; }
+  :where(.pass-shell:not([data-motion-ghost])) .pass-levels > .pass-level:nth-child(-n+5) .pass-reward { animation: path-card-in 340ms var(--land) 150ms backwards; --from: -130%; }
   .pass-levels > .pass-level:nth-child(2) .pass-reward { animation-delay: 205ms; }
   .pass-levels > .pass-level:nth-child(3) .pass-reward { animation-delay: 260ms; }
   .pass-levels > .pass-level:nth-child(4) .pass-reward { animation-delay: 315ms; }
   .pass-levels > .pass-level:nth-child(5) .pass-reward { animation-delay: 370ms; }
-  .pass-levels > .pass-level:first-child .ink-prize { animation: path-card-in 340ms var(--land) 280ms backwards; }
+  .pass-shell:not([data-motion-ghost]) .pass-levels > .pass-level:first-child .ink-prize { animation: path-card-in 340ms var(--land) 280ms backwards; }
 }
 @keyframes path-card-in { from { translate: var(--from,130%) 12%; rotate: -9deg; } }
 .collection-banners { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 24px; margin: 24px 0; }

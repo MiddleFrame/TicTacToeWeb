@@ -111,6 +111,10 @@
   [data-motion-enter].unity-menu-shell .unity-menu-top > :nth-child(2) { animation-delay: calc(var(--lead) + 135ms); }
   [data-motion-enter].unity-menu-shell .unity-menu-top > :nth-child(3) { animation-delay: calc(var(--lead) + 190ms); }
   [data-motion-enter="menu"][data-motion-paired="store"] .unity-coins { animation: none; }
+  [data-motion-enter="menu"]:is([data-motion-paired="league"],[data-motion-paired="season"]) .rank-shortcut { animation: none; }
+  [data-motion-enter="menu"]:is([data-motion-paired="league"],[data-motion-paired="season"]) .rank-shortcut > span:last-child {
+    animation: ink-line 210ms var(--draw) 340ms backwards;
+  }
 
   .unity-menu-actions > button { --arrival-x: calc(-50% - min(50vw,280px) - 8px); --tilt: -2deg; }
   .unity-menu-actions > button:nth-child(even) { --arrival-x: calc(50% + min(50vw,280px) + 8px); --tilt: 1.5deg; }

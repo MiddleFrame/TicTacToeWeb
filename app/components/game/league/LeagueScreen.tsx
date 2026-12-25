@@ -12,9 +12,10 @@ import { BackIcon } from "../Primitives";
 import { motionWindow } from "../window-motion";
 import type { PlaySound } from "../hooks/useGameAudio";
 import type { usePlayerCollection } from "../hooks/usePlayerCollection";
+import type { RankPreview } from "../hooks/useMenuRank";
 import { LeagueBattle } from "./LeagueBattle";
 import { History, Ladder, Season } from "./Season";
-import { countdown, date, Medal, stamp } from "./medal";
+import { countdown, date, Medal, seasonLabel, stamp } from "./medal";
 import { useTime } from "./use-time";
 import "../duel/style.css";
 import "../duel/ink.css";
@@ -28,15 +29,17 @@ type PlayerAccount = Pick<ReturnType<typeof usePlayerCollection>, "progression" 
 type Props = {
   account: PlayerAccount; onMenu: () => void; active: boolean; edit: () => void;
   casual?: () => void; playSfx: PlaySound; initial?: LeaguePage;
+  preview?: RankPreview; rememberRank: (rank: RankPreview) => void;
 };
 type Page = LeaguePage | "season";
-type HeaderProps = { back: () => void; title: string };
+type HeaderProps = { back: () => void; title: string; busy: boolean };
 
-function Header({ back, title }: HeaderProps) {
+function Header({ back, title, busy }: HeaderProps) {
   const { en } = useDuelUI();
   return <header className="rank-header">
-    <button className="back-button" onClick={back} aria-label={en ? "Back" : "Назад"}><BackIcon /></button>
+    <button className="back-button" data-motion-anchor="rank-back" onClick={back} aria-label={en ? "Back" : "Назад"}><BackIcon /></button>
     <h1>{title}</h1>
+    {busy && <progress className="rank-loading" aria-label={title} />}
   </header>;
 }
 
@@ -121,12 +124,13 @@ function Actions({ account, state, client, casual }: Pick<Props, "account" | "ca
       if (!account.cloudReady) void account.synchronize();
       client?.retry();
     }}>{busy ? en ? "Ranked" : "Рейтинг" : message(state.error, en) + (en ? " · Retry" : " · Повторить")}</button>}
+    {!profile && busy && <small aria-hidden="true" />}
     {account.googleError && <small role="alert">{en ? "Could not link Google." : "Не удалось привязать Google."}</small>}
     {casual && <button className="secondary-button" disabled={busy && !!profile} onClick={casual}>{en ? "Casual game" : "Без рейтинга"}</button>}
   </div>;
 }
 
-function Hub({ account, active, onMenu, casual, edit, initial = "lobby" }: Props) {
+function Hub({ account, active, onMenu, casual, edit, initial = "lobby", preview, rememberRank }: Props) {
   const { en, playSfx } = useDuelUI();
   const { accountId, refreshAfterWrite, googlePending } = account;
   const [page, change] = useState<Page>(initial);
@@ -156,12 +160,19 @@ function Hub({ account, active, onMenu, casual, edit, initial = "lobby" }: Props
   }, [accountId, refreshAfterWrite, googlePending, initial]);
   useEffect(() => { current.current?.suspend(!active); }, [active, accountId, googlePending]);
 
+  const { match, profile, queue } = state;
+  const verified = profile?.linked;
+  const rating = profile?.rank.rating;
+  const games = profile?.rank.games;
+  useEffect(() => {
+    if (verified && rating !== undefined && games !== undefined) rememberRank({ owner: accountId, rating, games });
+  }, [accountId, verified, rating, games, rememberRank]);
+
   function open(next: Page) {
     change(next);
     if (next !== "season") client?.load(next);
   }
   const home = () => open("lobby");
-  const { match, profile, queue } = state;
   if (client && match) return <LeagueBattle key={match.id} state={state} client={client} match={match}
     progression={account.progression} done={home} />;
   if (client && queue) return <Searching state={state} queue={queue} cancel={() => client.leave()} />;
@@ -173,19 +184,17 @@ function Hub({ account, active, onMenu, casual, edit, initial = "lobby" }: Props
     lobby: en ? "Multiplayer" : "Мультиплеер",
     season: en ? "Rewards" : "Награды", ladder: en ? "Leaderboard" : "Рейтинг", history: en ? "Matches" : "Матчи",
   };
-  const rating = profile?.rank.rating;
   const wins = profile?.rank.wins;
   const end = profile?.season.end;
   const lobby = page === "lobby";
   return <main key={page} {...motionWindow(lobby ? "league" : "season")} className="duel-home rank-home"
     onClickCapture={() => playSfx?.("click", .31)}>
     <section className={lobby ? "rank-hub" : "rank-book"}>
-      <Header title={label[page]} back={lobby || page === initial ? onMenu : home} />
+      <Header title={label[page]} busy={!lobby && state.busy} back={lobby || page === initial ? onMenu : home} />
       {lobby ? <>
         <button className="rank-title" onClick={() => open("season")} disabled={!profile || state.busy}>
-          <span>{profile ? (en ? "Season " : "Сезон ") + profile.season.number + " · " + (en ? "Week " : "Неделя ") + profile.season.week :
-            en ? "Ranked season" : "Рейтинговый сезон"}</span>
-          <span data-motion-anchor="rank-medal"><Medal games={profile?.rank.games ?? 0} tier={division(rating ?? 1500).tier} /></span>
+          <span>{seasonLabel(profile?.season, en)}</span>
+          <span data-motion-anchor="rank-medal"><Medal games={games ?? preview?.games ?? 0} tier={division(rating ?? preview?.rating ?? 1500).tier} /></span>
           <strong>{profile ? stamp(profile.rank.rating, profile.rank.games, en, profile.rank.complete) : en ? "Play online" : "Игра по сети"}</strong>
           <small>{rating && profile ? rating + " · " + wins + (en ? " W / " : " В / ") + profile.rank.losses + (en ? " L" : " П")
             : en ? "Two players · One board" : "Два игрока · Одно поле"}</small>
@@ -195,11 +204,10 @@ function Hub({ account, active, onMenu, casual, edit, initial = "lobby" }: Props
         <Actions account={account} state={state} client={client} casual={casual} />
         <nav>{(["ladder", "season", "history"] as const).map((value, i) => <button key={value}
           style={{ "--order": i } as CSSProperties} disabled={!profile || state.busy} onClick={() => open(value)}>{label[value]}</button>)}</nav>
-        {end && <small>{(en ? "Until " : "До ") + date(end, en)} · {state.ping} {en ? "ms" : "мс"}</small>}
+        <small>{end ? (en ? "Until " : "До ") + date(end, en) + " · " + state.ping + (en ? " ms" : " мс") : null}</small>
       </> : <>
+        {page === "ladder" && <Ladder state={state} lobby={home} preview={preview} />}
         {state.error && <button className="secondary-button" onClick={() => client?.retry()}>{message(state.error, en)} ↻</button>}
-        {state.busy && <progress className="rank-loading" aria-label={label[page]} />}
-        {page === "ladder" && <Ladder state={state} lobby={home} />}
         {page === "history" && <History rows={state.history} />}
         {page === "season" && profile && <Season profile={profile} />}
         {!state.busy && !profile && !state.error && <p>{message(undefined, en)}</p>}

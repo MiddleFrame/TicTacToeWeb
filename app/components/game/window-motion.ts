@@ -22,6 +22,10 @@ const sharedRoutes: Record<string, readonly string[]> = {
   "lineup:menu": ["deck-art"],
   "league:menu": ["rank-medal"],
   "menu:league": ["rank-medal"],
+  "season:menu": ["rank-medal"],
+  "menu:season": ["rank-medal"],
+  "league:season": ["rank-back", "rank-medal"],
+  "season:league": ["rank-back", "rank-medal"],
   "lineup:collection": ["deck-art"],
   "collection:lineup": ["deck-art"],
   "menu:passes": ["paths"],
@@ -73,7 +77,7 @@ function capturePlayback(sources: Element[], copies: Element[]) {
     if (!target || animation.currentTime === null) continue;
     const copy = copies[sources.indexOf(target)];
     if (!(copy instanceof HTMLElement)) continue;
-    if (["lift-sticker", "tab-in", "ink-line", "ink-down"].includes(animation.animationName)) {
+    if (["lift-sticker", "tab-in", "ink-line", "ink-down", "path-card-in"].includes(animation.animationName)) {
       const style = getComputedStyle(target);
       copy.style.translate = style.translate;
       copy.style.rotate = style.rotate;

@@ -18,7 +18,10 @@
   padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, var(--safe-area-bottom)) max(18px, env(safe-area-inset-left));
   gap: 12px;
 }
-.rank-hub { min-height: 100%; justify-content: space-evenly; text-align: center; }
+.rank-hub { min-height: 100%; text-align: center; }
+.rank-hub .rank-header { margin-block: clamp(0px, (100dvh - 620px) / 7, 64px); }
+.rank-hub > :is(.rank-build,.rank-actions,nav,small) { margin-top: auto; }
+.rank-hub > :last-child { margin-bottom: auto; }
 .rank-header { display: flex; align-items: center; min-height: 42px; position: relative; }
 .rank-header h1 { width: 100%; font-size: clamp(20px, 6vw, 27px); text-align: center; margin: 0; }
 .rank-header .back-button { position: absolute; left: 0; min-height: 36px; width: 36px; }
@@ -44,6 +47,7 @@
 .rank-build .rank-preset { font-size: 14px; min-width: 96px; }
 .rank-actions { display: grid; width: 86%; margin: 0 auto; gap: 9px; }
 .rank-actions small, .rank-hub > small { font-size: 12px; color: var(--muted); line-height: 1.25; text-wrap: balance; }
+.rank-actions small:empty, .rank-hub > small:empty { min-height: 1.25em; }
 .rank-hub nav { display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; }
 .rank-hub nav button { min-height: 42px; font-size: 14px; font-weight: 700; position: relative; }
 .rank-hub nav button + button::before { content: ""; height: 16px; border-left: 1px solid var(--hairline); position: absolute; left: 0; }
@@ -61,8 +65,9 @@
   text-wrap: balance;
   border-bottom: 1px solid var(--hairline);
 }
-.rank-placement > span { font-size: 13px; font-weight: bold; color: var(--muted); }
-.rank-placement .rank-medal { width: clamp(64px, 14dvh, 106px); }
+.rank-placement > span:first-child { font-size: 13px; font-weight: bold; color: var(--muted); }
+.rank-placement .rank-medal { display: block; width: clamp(64px, 14dvh, 106px); }
+[data-motion-flight="rank-medal"] .rank-medal { display: block; width: 100%; height: 100%; }
 .rank-placement strong { font-size: 21px; }
 .rank-placement .secondary-button { margin-top: 6px; max-width: 280px; min-height: 44px; }
 .rank-book .rank-empty { text-align: center; margin: 0 15px; text-wrap: balance; }
@@ -95,12 +100,13 @@
 .rank-record summary strong { text-align: right; }
 .rank-record > :not(summary) { margin: 8px 0 0 8px; font-size: 14px; }
 .rank-record > div p { font-size: 13px; }
-.rank-loading { width: 100%; height: 4px; accent-color: var(--ink); }
+.rank-loading { position: absolute; bottom: -5px; width: 100%; height: 4px; accent-color: var(--ink); }
 .rank-time, .lab-caption .rank-time { color: var(--ink); font-size: 14px; font-weight: bold; font-variant-numeric: tabular-nums; margin-left: 8px; }
 .rank-time[data-low] { color: #b13626; }
 :root[data-theme="dark"] .rank-time[data-low] { color: #ff886e; }
 .lab-sheet .rank-next .rank-time { color: var(--ink); margin-left: 0; }
 @media (max-height: 650px) {
+  .rank-hub .rank-header { margin-block: clamp(0px, (100dvh - 455px) / 7, 27px); }
   .rank-hub { gap: 6px; padding-block: max(8px,env(safe-area-inset-top)) max(9px, var(--safe-area-bottom)); }
   .rank-title .rank-medal { width: 70px; }
   .rank-hub .rank-title, .rank-actions { gap: 5px; }
@@ -111,20 +117,53 @@
 @keyframes rank-press { from { transform: translateY(-20%) rotate(-12deg) scale(.8); } }
 @keyframes rank-notch { from { stroke-dashoffset: 19; } }
 @keyframes rank-brush { from { stroke-dashoffset: 1; } }
-@keyframes rank-reveal { from { clip-path: inset(0 100% 0 0); } }
-@keyframes rank-rise { from { transform: translateY(28px); clip-path: inset(0 0 100%); } }
 @media (prefers-reduced-motion: no-preference) {
+  .rank-home:is([data-motion-paired="league"],[data-motion-paired="season"]) { --lead: 75ms; }
+  .rank-home:is([data-motion-paired="league"],[data-motion-paired="season"]) .rank-header .back-button { animation: none; }
   [data-motion-enter="result"] .rank-earned .rank-medal { animation: rank-press .32s var(--land) .46s backwards; }
-  [data-motion-enter="result"] .rank-earned > div { animation: rank-reveal .27s var(--draw) .55s backwards; }
-  :is(.rank-title,.rank-placement) .rank-medal { animation: rank-press .4s var(--land) both; }
-  [data-motion-enter] .rank-placement > strong { animation: rank-reveal .29s var(--draw) .18s backwards; }
-  [data-motion-enter] .rank-placement > button { animation: rank-rise .28s var(--land) .36s backwards; }
-  .rank-title .rank-notch { stroke-dasharray: 19; animation: rank-notch 165ms ease-out calc(140ms + var(--order)*32ms) backwards; }
-  .rank-title :is(.rank-loop, .rank-cross) { stroke-dasharray: 1; animation: rank-brush .36s var(--draw) 160ms backwards; }
-  .rank-title .rank-cross { animation-delay: .32s; }
-  .rank-home[data-motion-enter] .rank-build { animation: rank-reveal .38s var(--draw) .18s backwards; }
-  .rank-home[data-motion-enter] .rank-actions > button:first-child { animation: rank-rise .32s var(--land) .31s backwards; }
-  .rank-home[data-motion-enter] .rank-actions > button:last-child { animation: rank-rise .3s var(--land) .42s backwards; }
-  .rank-home[data-motion-enter] nav button { animation: rank-rise .24s var(--land) calc(.48s + var(--order)*40ms) backwards; }
-  .rank-selected .figure { animation: rank-press .24s var(--land) both; }
+  [data-motion-enter="result"] .rank-earned > div { animation: ink-line .27s var(--draw) .55s backwards; }
+  .rank-home[data-motion-enter] .rank-title > [data-motion-anchor] { animation: ink-down 215ms var(--draw) 160ms backwards; }
+  .rank-home[data-motion-enter] [data-motion-anchor="rank-medal"] .rank-medal { animation: rank-press 215ms var(--land) 150ms backwards; }
+  .rank-home[data-motion-enter] .rank-title .rank-notch { stroke-dasharray: 19; animation: rank-notch 120ms ease-out calc(140ms + var(--order)*14ms) backwards; }
+  .rank-home[data-motion-enter] .rank-title :is(.rank-loop, .rank-cross) { stroke-dasharray: 1; animation: rank-brush 180ms var(--draw) 175ms backwards; }
+  .rank-home[data-motion-enter] .rank-title .rank-cross { animation: rank-brush 140ms var(--draw) 240ms backwards; }
+  .rank-home[data-motion-enter] .rank-title > span:first-child { animation: ink-line 220ms var(--draw) 265ms backwards; }
+  .rank-home:not([data-motion-ghost]) :is(.rank-title,.rank-placement) > strong { animation: ink-line 260ms var(--draw) 290ms backwards; }
+  .rank-home:not([data-motion-ghost]) :is(.rank-title small,.rank-placement p) { animation: ink-line 260ms var(--draw) 365ms backwards; }
+  .rank-home[data-motion-enter] .rank-build { animation: ink-line 330ms var(--draw) 325ms backwards; }
+  .rank-home[data-motion-enter] .rank-actions > button { animation: tab-in 310ms var(--land) 395ms backwards; }
+  .rank-home[data-motion-enter] .rank-actions small { animation: ink-line 245ms var(--draw) 455ms backwards; }
+  .rank-home[data-motion-enter] .rank-actions > button:not(:first-child) { animation-delay: 495ms; }
+  .rank-home[data-motion-enter] nav button { animation: tab-in 245ms var(--land) calc(535ms + var(--order)*52ms) backwards; }
+  .rank-home[data-motion-enter] .rank-hub > small { animation: ink-line 215ms var(--draw) 685ms backwards; }
+  .rank-home:not([data-motion-ghost]) .rank-selected .figure { animation: rank-press .24s var(--land) both; }
+
+  .rank-home:not([data-motion-ghost]) .rank-placement { animation: ink-down 345ms var(--draw) 80ms backwards; }
+  .rank-home:not([data-motion-ghost]) .rank-placement > button { animation: tab-in 280ms var(--land) 420ms backwards; }
+  .rank-home:not([data-motion-ghost]) .rank-book > :not(.rank-header,.rank-placement) {
+    animation: ink-line 315ms var(--draw) calc(75ms + var(--row, 390ms)) backwards;
+  }
+  .rank-book > :nth-child(2) { --row: 90ms; }
+  .rank-book > :nth-child(3) { --row: 155ms; }
+  .rank-book > :nth-child(4) { --row: 220ms; }
+  .rank-book > :nth-child(5) { --row: 285ms; }
+  .rank-book > :nth-child(6) { --row: 340ms; }
+  .rank-book > .rank-placement ~ * { --row: 340ms; }
+  .rank-home:not([data-motion-ghost]) .rank-levels > div,
+  .rank-home:not([data-motion-ghost]) .rank-players > li:nth-child(-n+8) {
+    animation: tab-in 270ms var(--land) calc(535ms + var(--beat, 0ms)) backwards;
+  }
+  .rank-book :is(.rank-levels,.rank-players) > :nth-child(2) { --beat: 45ms; }
+  .rank-book :is(.rank-levels,.rank-players) > :nth-child(3) { --beat: 90ms; }
+  .rank-book :is(.rank-levels,.rank-players) > :nth-child(4) { --beat: 135ms; }
+  .rank-book :is(.rank-levels,.rank-players) > :nth-child(5) { --beat: 180ms; }
+  .rank-book :is(.rank-levels,.rank-players) > :nth-child(n+6) { --beat: 225ms; }
+
+  .rank-home[data-motion-ghost] { animation: clear-paper 290ms var(--draw) both; }
+  .rank-home[data-motion-ghost] .rank-header { animation: erase-line 165ms var(--draw) both; }
+  .rank-home[data-motion-ghost] .rank-book > :not(.rank-header),
+  .rank-home[data-motion-ghost] .rank-title { animation: retract 230ms var(--draw) both; }
+  .rank-home[data-motion-ghost] .rank-build { animation: erase-line 235ms var(--draw) both; }
+  .rank-home[data-motion-ghost] .rank-actions > * { animation: tab-out 225ms var(--draw) 35ms both; }
+  .rank-home[data-motion-ghost] .rank-hub > :is(nav,small) { animation: erase-line 255ms var(--draw) 55ms both; }
 }

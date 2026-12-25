@@ -3,6 +3,7 @@
   inset: 0;
   z-index: 41;
   overflow: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
   background: color-mix(in srgb, var(--paper) 74%, transparent);
 }
@@ -107,10 +108,10 @@
 @media (prefers-reduced-motion: no-preference) {
   .duel-home[data-motion-enter] .back-button { animation: tab-in 240ms var(--land) calc(var(--lead) + 60ms) backwards; }
   .duel-home[data-motion-enter] header p { animation: ink-line 240ms var(--draw) calc(var(--lead) + 150ms) backwards; }
-  .duel-home[data-motion-enter]:not([data-motion-paired="menu"]) h1 { animation: ink-line 330ms var(--draw) var(--lead) backwards; }
+  .duel-home[data-motion-enter] h1 { animation: ink-line 330ms var(--draw) var(--lead) backwards; }
   .duel-home .lab-picker { --arrival-x: -65vw; --tilt: -14deg; --offset: 0ms; }
   .duel-home .lab-picker + .lab-picker { --arrival-x: 65vw; --tilt: 13deg; --offset: 92ms; }
-  .duel-home .lab-pack { animation: duel-pick .28s var(--land); }
+  .duel-home:not([data-motion-ghost]) .lab-pack { animation: duel-pick .28s var(--land); }
   .duel-home[data-motion-enter] .lab-picker > div {
     animation: lift-sticker 420ms var(--land) calc(var(--lead) + 45ms + var(--offset)) backwards;
   }
@@ -118,9 +119,8 @@
   .duel-home[data-motion-enter] .lab-picker p { animation: ink-down 275ms var(--draw) calc(320ms + var(--offset)) backwards; }
   .duel-home[data-motion-enter] .lab-deck-edit { animation: tab-in .27s var(--land) calc(415ms + var(--offset)) backwards; }
   .duel-home[data-motion-enter] .duel-rounds { animation: ink-line .36s var(--draw) 480ms backwards; }
-  .duel-home[data-motion-enter] .primary-button { --arrival-y: 55dvh; animation: lift-sticker .37s var(--land) 450ms backwards; }
-  .duel-home[data-motion-enter] footer > div, .duel-home[data-motion-enter] footer small { animation: tab-in .3s var(--land) 615ms backwards; }
-  .duel-home[data-motion-enter] footer small { animation-delay: 685ms; }
+  .duel-home[data-motion-enter] footer .primary-button { animation: tab-in .32s var(--land) 560ms backwards; }
+  .duel-home[data-motion-enter] footer .lab-quiet { animation: ink-line .25s var(--draw) 665ms backwards; }
   [data-motion-ghost="lineup"] { animation: clear-paper .3s ease-in both; }
   [data-motion-ghost="lineup"] .lab-picker { animation: pull-sticker .27s var(--lift) calc(var(--offset) * .6) both; }
   [data-motion-ghost="lineup"] header, [data-motion-ghost="lineup"] .duel-rounds { animation: erase-line .25s var(--draw) both; }
