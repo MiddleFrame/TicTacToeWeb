@@ -53,29 +53,31 @@ export function StyleSheet({ level, id, progression, account, close }: Props) {
   const previous = SKIN_STEPS[(index + SKIN_STEPS.length - 1) % SKIN_STEPS.length];
   const next = SKIN_STEPS[(index + 1) % SKIN_STEPS.length];
   return <div {...motionWindow("print")} className="modal-backdrop path-dialog">
-    <section role="dialog" aria-modal="true" aria-label={title + " · " + copy.premium}>
-      <small>{title} · {copy.premium}</small>
-      <h2 aria-live="polite">{name}</h2>
-      <div className="ink-carousel">
-        <button aria-label={(en ? "Previous" : "Назад") + " · " + names[previous][en ? 1 : 0]}
-          onClick={() => setStep(previous)}>‹</button>
-        <button className="ink-preview" onClick={() => replay(value => value + 1)}
-          aria-label={en ? "Replay preview" : "Повторить просмотр"} key={step + "-" + play} {...material(id, [step])}>
-          <span className={card ? "ink-card" : "ink-cell"}>
-            {card && <small>I</small>}<Figure player={1} />{!card && <Figure player={2} />}
-          </span>
-        </button>
-        <button aria-label={(en ? "Next" : "Далее") + " · " + names[next][en ? 1 : 0]}
-          onClick={() => setStep(next)}>›</button>
+    <section className="ink-sheet" role="dialog" aria-modal="true" aria-label={title + " · " + copy.premium}>
+      <div className="ink-content">
+        <small>{title} · {copy.premium}</small>
+        <h2 aria-live="polite">{name}</h2>
+        <div className="ink-carousel">
+          <button aria-label={(en ? "Previous" : "Назад") + " · " + names[previous][en ? 1 : 0]}
+            onClick={() => setStep(previous)}>‹</button>
+          <button className="ink-preview" onClick={() => replay(value => value + 1)}
+            aria-label={en ? "Replay preview" : "Повторить просмотр"} key={step + "-" + play} {...material(id, [step])}>
+            <span className={card ? "ink-card" : "ink-cell"}>
+              {card && <small>I</small>}<Figure player={1} />{!card && <Figure player={2} />}
+            </span>
+          </button>
+          <button aria-label={(en ? "Next" : "Далее") + " · " + names[next][en ? 1 : 0]}
+            onClick={() => setStep(next)}>›</button>
+        </div>
+        <div className="ink-pages" aria-hidden="true">{SKIN_STEPS.map(value =>
+          <i key={value} data-active={value === step || undefined} {...material(id,[value])} />)}</div>
+        <strong>{step === 0 ? copy.starts : (ready ? copy.level : copy.until) + " " + step}</strong>
+        {ready && hasPremium(pass) &&
+          <button className="primary-button" disabled={progression.busy}
+            onClick={() => progression.equip(id, step)}>{on ? copy.reset : copy.putOn}</button>}
+        {progression.error && <p role="alert">{copy.failed}</p>}
+        <PlayPass key={id} id={id} account={account} active={hasPremium(pass)} />
       </div>
-      <div className="ink-pages" aria-hidden="true">{SKIN_STEPS.map(value =>
-        <i key={value} data-active={value === step || undefined} {...material(id,[value])} />)}</div>
-      <strong>{step === 0 ? copy.starts : (ready ? copy.level : copy.until) + " " + step}</strong>
-      {ready && hasPremium(pass) &&
-        <button className="primary-button" disabled={progression.busy}
-          onClick={() => progression.equip(id, step)}>{on ? copy.reset : copy.putOn}</button>}
-      {progression.error && <p role="alert">{copy.failed}</p>}
-      <PlayPass key={id} id={id} account={account} active={hasPremium(pass)} />
       <button className="secondary-button" onClick={close}>{copy.done}</button>
     </section>
   </div>;

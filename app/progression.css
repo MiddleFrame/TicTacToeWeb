@@ -218,7 +218,9 @@
 .path-cards button[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 3px var(--ink); }
 .path-cards small, .ink-card small { font: bold 13px Georgia,serif; position: absolute; top: 5px; left: 7px; }
 .path-cards .lab-sample { width: clamp(52px,10dvh,86px); margin-block: 4px; }
-.ink-carousel { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+.path-dialog > .ink-sheet { grid-template-rows: minmax(0, 1fr) auto; gap: clamp(6px, 1.5dvh, 12px); overflow: hidden; }
+.ink-content { display: grid; gap: inherit; overflow: auto; overscroll-behavior: contain; }
+.ink-carousel { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
 .ink-carousel > button:not(.ink-preview) { height: 100%; padding: 0; color: var(--ink); border: none; font-size: 32px; cursor: pointer; background: none; }
 .ink-pages { display: flex; justify-content: center; gap: 6px; align-items: center; height: 13px; }
 .ink-pages i { width: 7px; height: 3px; border-radius: 70% 38%; rotate: -20deg; background: var(--muted); }
@@ -226,6 +228,11 @@
 .play-pass { display: grid; gap: 6px; }
 .play-pass p { color: var(--muted); font-size: 13px; }
 .play-pass small:empty { display: none; }
+@media (max-height: 560px) {
+  .ink-content .ink-preview { min-height: 74px; }
+  .ink-content .ink-card { width: 63px; height: 80px; }
+  .ink-content .ink-cell .figure { width: 54px; }
+}
 @media (max-width: 365px) {
   .pass-shell { padding-inline: 14px; }
   .pass-shortcuts { gap: 2px; }

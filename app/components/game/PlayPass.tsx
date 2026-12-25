@@ -11,7 +11,7 @@ const messages: Record<PlayNotice, [string, string]> = {
   active: ["Пропуск в профиле.", "Pass saved to your profile."],
   cancelled: ["Покупка отменена.", "Purchase cancelled."],
   none: ["Других покупок нет.", "No other purchases."],
-  pending: ["Платёж в обработке. Пропуск появится после подтверждения.", "Payment pending. The pass will appear after confirmation."],
+  pending: ["Google Play ещё обрабатывает платёж.", "Google Play is still processing a payment."],
   confirming: ["Подтверждаем покупку в Google Play.", "Confirming your purchase with Google Play."],
   "purchase-account": ["Покупка связана с другим игровым профилем.", "This purchase belongs to another game profile."],
   "purchase-invalid": ["Не удалось подтвердить покупку.", "Purchase verification failed."],
@@ -27,15 +27,18 @@ export function PlayPass({ id, account, active }: { id: string; account: PlayAcc
   const en = language === "en";
   const { billing } = account;
   const price = billing.price(id);
+  const receipt = billing.notice(id);
+  const notice = receipt === "active" && !active ? undefined : receipt;
   const live = useRef(false);
   useEffect(() => {
     live.current = true;
     return () => { live.current = false; };
   }, []);
+  if (active && (!billing.android || (!account.googleLinked && !account.googleAvailable))) return null;
   return <div className="play-pass">
-    <p>{en ? "Permanent for this collection. Visuals only. All cards are free to unlock."
-      : "Для этой коллекции навсегда. Меняется только оформление. Все карты можно открыть бесплатно."}</p>
-    {!billing.android ? !active && <small>{en ? "Available in the Google Play version." : "Покупка доступна в версии из Google Play."}</small>
+    {!active && <p>{en ? "Permanent for this collection. Visuals only. All cards are free to unlock."
+      : "Для этой коллекции навсегда. Меняется только оформление. Все карты можно открыть бесплатно."}</p>}
+    {!billing.android ? <small>{en ? "Available in the Google Play version." : "Покупка доступна в версии из Google Play."}</small>
       : !account.googleLinked ? <>
         <button className="primary-button" disabled={!account.googleAvailable || account.googlePending || account.googlePaused}
           onClick={() => void account.connectGoogle()}>{account.googleRestore ? en ? "Restore profile" : "Восстановить профиль"
@@ -46,7 +49,7 @@ export function PlayPass({ id, account, active }: { id: string; account: PlayAcc
           onClick={() => void billing.buy(id, price, () => live.current)}>{en ? "Buy pass" : "Купить пропуск"} · {price}</button>}
         <button className="path-link" disabled={!billing.enabled || billing.busy}
           onClick={() => void billing.restore()}>{billing.busy ? en ? "Checking…" : "Проверяем…" : en ? "Restore purchases" : "Восстановить покупки"}</button>
-        <small role="status">{billing.notice ? messages[billing.notice][en ? 1 : 0]
+        <small role="status">{notice ? messages[notice][en ? 1 : 0]
           : !active && !price && !billing.busy && (en ? "Pass currently unavailable." : "Пропуск пока недоступен.")}</small>
       </>}
   </div>;

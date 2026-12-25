@@ -111,6 +111,21 @@ test("one token grants once before acknowledgment, replays and a refund affect o
   assert.equal(count("progression_operations"), 2);
 });
 
+test("the shop lists only this player's active Play products, including after server-side reversal", async t => {
+  const { db, first, second, client, status, receipts, secret } = fixtures(t);
+  const billing = openBilling(db, schema, { secret }, () => client);
+  t.after(() => billing.close());
+  const shop = player => billing.request({ player, session: player.session, body: null,
+    url: new URL("https://local/api/billing/google") });
+  assert.deepEqual((await shop(first)).owned, []);
+  await receipts.verify(first, item);
+  assert.deepEqual((await shop(first)).owned, [item.product]);
+  assert.deepEqual((await shop(second)).owned, []);
+  status.response = pack(first.binding, "CANCELLED");
+  await receipts.verify(first, item);
+  assert.deepEqual((await shop(first)).owned, []);
+});
+
 test("verification rollback, durable acknowledgement retry after restart, cancellation and old premium coexist", async t => {
   const { db, first, client, status, receipts, passes, count, secret } = fixtures(t);
   transaction(db, () => writeProgress(db, first.id, "server/fixture", 50, (state) => {

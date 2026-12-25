@@ -22,6 +22,7 @@ export function openBilling(store, schema, credentials = readCredentials(), publ
   extendSchema(store, "play", [schema]);
   const client = credentials && publisher({ issuer: credentials.issuer, key: credentials.key, denied: permissions(store) });
   const receipts = client && createReceipts(store, client, credentials.secret);
+  const owned = store.prepare("SELECT DISTINCT product FROM play_receipts WHERE user_id=? AND status='active'");
   let closed = false;
 
   function settled() {
@@ -51,9 +52,11 @@ export function openBilling(store, schema, credentials = readCredentials(), publ
     const checked = Boolean(client && status && await client.check());
     if (closed) throw new RequestError("store-unavailable", 503);
     const available = checked && settled();
-    if (requireSession(store, session, Date.now()).binding !== player.binding) throw new RequestError("account-changed", 409);
+    const current = requireSession(store, session, Date.now());
+    if (current.id !== player.id || current.binding !== player.binding) throw new RequestError("account-changed", 409);
     if (status) return client
-      ? { available, linked: true, binding: player.binding, products, option: PURCHASE_OPTION }
+      ? { available, linked: true, binding: player.binding, products, option: PURCHASE_OPTION,
+        owned: owned.all(current.id).map(row => row.product) }
       : { available, linked: true };
     if (!receipts) throw new RequestError("store-unavailable", 503);
     const { items } = body;

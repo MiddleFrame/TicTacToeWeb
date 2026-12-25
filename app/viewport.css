@@ -133,6 +133,23 @@ body:has(.game-viewport) {
   .game-viewport .pass-overview .element-progress > div:first-child { font-size: 11px; }
 }
 
+@media (max-height: 600px) and (max-width: 539px) {
+  .game-viewport .unity-menu-shell[data-motion-window="menu"] {
+    grid-template-rows: auto minmax(min-content, 1fr) auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+}
+
+@media (max-height: 480px) and (max-width: 539px) {
+  .game-viewport [data-motion-window="menu"] .world-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-viewport [data-motion-window="menu"] .world-controls .unity-menu-button { min-height: 44px; padding: 4px; }
+  .game-viewport [data-motion-window="menu"] .world-switch { font-size: 12px; }
+  .game-viewport [data-motion-window="menu"] .world-controls p { grid-column: 1 / -1; }
+  .game-viewport .unity-menu-content .unity-menu-nav button { min-height: 44px; }
+  .game-viewport .unity-menu-content .unity-menu-nav img { height: 24px; }
+}
+
 @media (max-height: 480px) and (min-width: 540px) {
   .game-viewport :is(.unity-menu-shell,.unity-game-shell) { width: min(100%, 840px); }
   .game-viewport .unity-menu-content {

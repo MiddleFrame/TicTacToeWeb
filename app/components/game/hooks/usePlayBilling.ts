@@ -17,6 +17,7 @@ export function usePlayBilling(owner: string, gate: ReturnType<typeof createAcco
     const store = startBilling(owner, {
       gate, refresh: refreshAfterWrite, current: () => read().accountId === owner,
       premium: id => hasPremium(read().passes[id]),
+      fromPlay: id => !!read().passes[id]?.paidSource,
     }, setState);
     shop.current = store;
     return () => {
@@ -27,7 +28,9 @@ export function usePlayBilling(owner: string, gate: ReturnType<typeof createAcco
 
   const status = enabled && state?.owner === owner ? state : undefined;
   return {
-    android: onPlay, enabled, busy: Boolean(status?.busy), notice: status?.notice,
+    android: onPlay, enabled, busy: Boolean(status?.busy),
+    notice: (id: string) => status?.collection && status.collection !== id
+      ? undefined : status?.restored?.[productFor(id) ?? ""] ?? status?.notice,
     price: (id: string) => status?.prices[productFor(id) ?? ""],
     buy: (id: string, price: string, stillHere: () => boolean) => shop.current?.buy(id, price, stillHere),
     restore: () => shop.current?.restore(),
