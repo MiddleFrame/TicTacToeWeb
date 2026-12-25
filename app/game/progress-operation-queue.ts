@@ -1,6 +1,9 @@
 import { readLocalState, writeLocalState } from "./local-state.ts";
 import type { CardKind } from "./cards.ts";
 import { isOperationId, type PlayerProgressSnapshot } from "./player-progress.ts";
+import { applyLocalProgressionAction, purchaseLocalCardPack, rewardLocalCoins, updateLocalProfile } from "./local-player-progress.ts";
+import { CARD_PRICE } from "./card-purchase.ts";
+import { progressionVersion } from "./progression-curve.ts";
 
 export type ProgressOperation =
   | { id: string; type: "purchase"; count: number; collectionId: string; progressionVersion?: number }
@@ -12,6 +15,16 @@ type QueueStorage = Pick<Storage, "getItem" | "removeItem" | "setItem">;
 
 export function accountSelectionPending(storage: Pick<Storage, "getItem">): boolean {
   return readLocalState(storage).cloud?.selecting === true;
+}
+
+export function reviewOwner(storage: Pick<Storage, "getItem">) {
+  return readLocalState(storage).review?.owner;
+}
+
+export function holdProgressReview(storage: QueueStorage, id: string, owner: string) {
+  const state = readLocalState(storage);
+  if (state.operations[0]?.id !== id || state.review?.owner === owner) return;
+  writeLocalState(storage, { ...state, review: { v: 1, owner } });
 }
 
 export function readProgressOperations(storage: Pick<Storage, "getItem">): ProgressOperation[] {
@@ -27,7 +40,8 @@ export function enqueueProgressOperation(storage: QueueStorage, operation: Progr
   if (state.operations.some((item) => item.id === operation.id)) return;
   const reserved = state.cloud?.previous?.ids.length ?? 0;
   const operations = state.operations.filter((item, index) => index < reserved || !supersededBy(item, operation));
-  writeLocalState(storage, { ...state, snapshot: progress ?? state.snapshot, operations: [...operations, operation] });
+  const snapshot = progress ? { ...progress, pathQueueVersion: 1 as const } : state.snapshot;
+  writeLocalState(storage, { ...state, snapshot, operations: [...operations, operation] });
 }
 
 function isProgressOperation(item: unknown): item is ProgressOperation {
@@ -40,7 +54,7 @@ function isProgressOperation(item: unknown): item is ProgressOperation {
   return value.type === "progression" && Boolean(value.input && typeof value.input === "object");
 }
 
-function supersededBy(current: ProgressOperation, next: ProgressOperation): boolean {
+export function supersededBy(current: ProgressOperation, next: ProgressOperation): boolean {
   if (current.type === "profile" && next.type === "profile") {
     return Object.keys(current.input).every(key => Object.hasOwn(next.input, key));
   }
@@ -48,9 +62,43 @@ function supersededBy(current: ProgressOperation, next: ProgressOperation): bool
   return current.input.type === "save-decks" && next.input.type === "save-decks";
 }
 
-export function removeProgressOperation(storage: QueueStorage, id: string): void {
+function projectPending(progress: PlayerProgressSnapshot, operations: ProgressOperation[]) {
+  for (const operation of operations) {
+    try {
+      switch (operation.type) {
+        case "profile":
+          if (operation.input.selectedKinds) return { progress, blocked: true };
+          if (operation.input.nickname !== undefined) progress = updateLocalProfile(progress, operation.input.nickname);
+          break;
+        case "reward-ad":
+          progress = rewardLocalCoins(progress, CARD_PRICE);
+          break;
+        case "purchase":
+          progress = purchaseLocalCardPack(progress, operation.id, operation.count, operation.collectionId,
+            progressionVersion(operation.progressionVersion)).progress;
+          break;
+        case "progression":
+          if (operation.input.accountId !== undefined && operation.input.accountId !== progress.accountId) return { progress, blocked: true };
+          progress = applyLocalProgressionAction(progress, operation.input).progress;
+          break;
+      }
+    } catch {
+      return { progress, blocked: true };
+    }
+  }
+  return { progress, blocked: false };
+}
+
+export function removeProgressOperation(storage: QueueStorage, id: string, progress: PlayerProgressSnapshot, reconciled: boolean) {
   const state = readLocalState(storage);
-  writeLocalState(storage, { ...state, operations: state.operations.filter((item) => item.id !== id) });
+  if (state.operations[0]?.id !== id) return;
+  const operations = state.operations.slice(1);
+  const project = state.review || reconciled;
+  const pending = project ? projectPending(progress, operations) : undefined;
+  const snapshot = operations.length && !pending ? state.snapshot : { ...(pending?.progress ?? progress), pathQueueVersion: 1 as const };
+  const review = pending?.blocked ? { v: 1 as const, owner: progress.accountId } : undefined;
+  writeLocalState(storage, { ...state, operations, snapshot, review });
+  return pending;
 }
 
 export function migrateLegacyProgressOperations(storage: QueueStorage, progress: PlayerProgressSnapshot): void {

@@ -5,11 +5,15 @@ export function useTurnBanner() {
   const [player, setPlayer] = useState<Player | null>(null);
   const timeoutRef = useRef<number | null>(null);
 
-  const hide = useCallback(() => {
+  const cancel = useCallback(() => {
     if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
     timeoutRef.current = null;
-    setPlayer(null);
   }, []);
+
+  const hide = useCallback(() => {
+    cancel();
+    setPlayer(null);
+  }, [cancel]);
 
   const show = useCallback((nextPlayer: Player, phase: "opening" | "turn" = "turn") => {
     hide();
@@ -25,7 +29,7 @@ export function useTurnBanner() {
     } else reveal();
   }, [hide]);
 
-  useEffect(() => hide, [hide]);
+  useEffect(() => cancel, [cancel]);
 
   return { hide, player, show };
 }

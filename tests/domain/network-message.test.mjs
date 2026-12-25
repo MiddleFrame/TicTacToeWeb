@@ -31,7 +31,7 @@ test("only complete, bounded versioned messages are accepted, never snapshots or
 
 test("handshake locks one validated two-tier loadout per side with the same seed at both peers", () => {
   assert.deepEqual(pair(remote, local), { ...match, side: 2 });
-  for (const patch of [{ side: 1 }, { room: "another" }, { nonce: "x" }, { nonce: local.nonce }, { loadout: {} },
+  for (const patch of [{ side: 1 }, { room: "another" }, { nonce: "x" }, { nonce: "-".repeat(36) }, { nonce: local.nonce }, { loadout: {} },
     { loadout: { ...local.loadout, deck: "__proto__" } }, { loadout: { ...local.loadout, build: [["corner"], []] } },
     { loadout: { ...local.loadout, build: [local.loadout.build[1], local.loadout.build[0]] } },
     { loadout: { ...local.loadout, cards: [] } }]) {

@@ -9,6 +9,7 @@ import { DuplicateDust } from "./DuplicateDust";
 import type { CardDrop } from "../../game/card-purchase";
 import type { ElementPasses } from "../../game/element-progression";
 import { progressionCopy } from "../../game/progression-copy";
+import { printFor } from "./pass-material";
 
 type FlowPhase = "revealing" | "dust" | "transferring" | "done";
 
@@ -90,6 +91,7 @@ export function CardPurchaseFlow({
     <CardPurchaseReveal
       key={index}
       acceptLabel={acceptLabel}
+      print={printFor(passes, drop.collectionId)}
       current={index + 1}
       kind={kinds[index]}
       onAccept={acceptReveal}

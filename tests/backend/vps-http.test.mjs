@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { randomBytes } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +14,13 @@ import { httpServer } from "../../vps/http.mjs";
 import { initialLocalPlayerProgress } from "../../app/game/local-player-progress.ts";
 import { LEGACY_ORIGIN } from "../../app/game/server-origins.ts";
 import { loadout } from "../../app/game/duel/catalog.ts";
+import { billingBinding } from "../../vps/player.mjs";
+import { hashSessionToken } from "../../app/backend/session.ts";
+import { productFor, PURCHASE_OPTION } from "../../app/game/pass-products.ts";
+import { createReceipts } from "../../vps/billing/receipts.mjs";
+import { roundId } from "../../app/game/round-progression.ts";
+import { pathCommand } from "../../app/game/path-rewards.ts";
+import { complete } from "../helpers/played-round.mjs";
 
 async function start(t) {
   const dir = mkdtempSync(join(tmpdir(), "tttp-vps-"));
@@ -53,17 +62,24 @@ async function start(t) {
     if (result.sessionToken) token = result.sessionToken;
     return result;
   };
-  return { call, restart() { app.close(); app = open(); } };
+  return { call, file: join(dir, "test.sqlite"), restart() { app.close(); app = open(); } };
 }
 
 test("VPS production bundle serves Android, persists progress, rejects forged ownership and deletes the account", async t => {
   const { call, restart } = await start(t);
-  assert.equal((await call("/healthz", "GET", null, 200)).battleVersion, 1);
+  assert.deepEqual(await call("/healthz", "GET", null, 200),
+    { ok: true, battleVersion: 1, billingConfigured: false, billingAuth: false });
   await call("/api/progress", "OPTIONS", null, 204);
   await call("/api/progress", "GET", null, 401);
+  await call("/api/billing/google/verify", "OPTIONS", null, 204);
+  await call("/api/billing/google", "GET", null, 401);
   await call("/api/account/guest", "POST", null, 201);
   const read = async () => (await call("/api/progress", "GET", null, 200)).progress;
   const startState = await read();
+  assert.deepEqual(await call("/api/billing/google", "GET", null, 200),
+    { owner: startState.accountId, linked: false, available: false });
+  await call("/api/billing/google/verify", "POST", { owner: "another" }, 409);
+  await call("/api/billing/google/verify", "POST", { owner: startState.accountId, items: [] }, 409);
   assert.equal(startState.coins, 220);
   assert.equal(startState.battle.owned.length, 34);
   assert.equal(Object.keys(startState.passes).length, 7);
@@ -206,7 +222,7 @@ async function simulatedGoogle(t) {
     if (state.lose) { state.lose = false; throw new Error("lost reply"); }
     return Response.json({ progress, switched, sessionToken, linked: true });
   });
-  const { call, restart } = await start(t);
+  const { call, restart, file } = await start(t);
   const path = "/api/account/transfer";
   const challenge = async (subject, accountId) => {
     const { ticket, nonce } = await call(path, "POST", { action: "challenge", accountId }, 200);
@@ -214,7 +230,7 @@ async function simulatedGoogle(t) {
   };
   const login = async (subject, accountId, status = 200) =>
     call(path, "POST", await challenge(subject, accountId), status);
-  return { call, restart, path, existing, state, challenge, login, sign, old: { Authorization: "Bearer " + legacySession } };
+  return { call, restart, file, path, existing, state, challenge, login, sign, old: { Authorization: "Bearer " + legacySession } };
 }
 
 test("a fresh phone opening Google finds the original account before it can bind an empty VPS guest", async t => {
@@ -308,4 +324,118 @@ test("a successful Google handover invalidates only the replaced VPS token and a
     action: "google", ticket: retry.ticket, accountId: target.account.id, idToken: await sign(retry.nonce, "new"),
   }, 200, other);
   assert.equal(recovered.progress.accountId, target.account.id);
+});
+
+test("changing Google selects a distinct profile even with an unconfirmed checkout on the prior profile", async t => {
+  const { call, login, restart } = await simulatedGoogle(t);
+  const guest = await call("/api/account/guest", "POST", null, 201);
+  const a = await login("a");
+  assert.equal(guest.account.id, a.progress.accountId);
+  const lobby = await call("/api/league", "GET", null, 200);
+  assert.equal(lobby.profile.linked, true);
+  assert.equal(lobby.owner, guest.account.id);
+  const b = await login("b");
+  assert.notEqual(b.progress.accountId, a.progress.accountId);
+  assert.notEqual(b.progress.publicCode, a.progress.publicCode);
+  restart();
+  assert.equal((await login("a")).progress.accountId, a.progress.accountId);
+  assert.equal((await login("b")).progress.accountId, b.progress.accountId);
+});
+
+test("a fresh verified Google sign-in after deletion can restore a pass without reviving the deleted transfer", async t => {
+  const { call, restart, file, existing, path, old, login, challenge, sign } = await simulatedGoogle(t);
+  await call("/api/account/guest", "POST", null, 201);
+  const first = await login("old");
+  assert.equal(first.progress.coins, 807);
+  const binding = billingBinding("old");
+  const item = { product: productFor("ice"), token: "fixture-order.595" };
+  const secret = randomBytes(32);
+  const publisher = { close() {}, purchase: async () => ({
+    obfuscatedExternalAccountId: binding,
+    purchaseStateContext: { purchaseState: "PURCHASED" },
+    acknowledgementState: "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+    productLineItem: [{ productId: item.product, productOfferDetails: {
+      quantity: 1, refundableQuantity: 1, purchaseOptionId: PURCHASE_OPTION,
+      consumptionState: "CONSUMPTION_STATE_YET_TO_BE_CONSUMED",
+    } }],
+  }) };
+  const restore = async ({ progress: { accountId: id }, sessionToken }, before) => {
+    const session = { user: id, hash: await hashSessionToken(sessionToken) };
+    const store = new DatabaseSync(file);
+    const receipts = createReceipts(store, publisher, Buffer.from(secret));
+    try {
+      assert.equal(store.prepare("SELECT COUNT(*) AS n FROM play_receipts").get().n, before);
+      assert.equal((await receipts.verify({ id, binding, session }, item)).status, "active");
+      assert.equal(store.prepare("SELECT user_id FROM play_receipts").get().user_id, id);
+    } finally { receipts.close(); store.close(); }
+  };
+  await restore(first, 0);
+  const read = async () => (await call("/api/progress", "GET", null, 200)).progress;
+  assert.equal((await read()).passes.ice.paidSource, "play");
+  const confirm = { confirm: "DELETE", publicCode: existing.publicCode };
+  const { nonce } = await call("/api/account/deletion", "GET", null, 200);
+  const { ticket } = await call("/api/account/deletion", "POST", { ...confirm, idToken: await sign(nonce, "old") }, 200);
+  await call("/api/account/deletion", "DELETE", { ...confirm, ticket }, 200);
+  restart();
+  const next = await call("/api/account/guest", "POST", null, 201);
+  const blocked = async () => {
+    const proof = await challenge("old", existing.accountId);
+    await call(path, "POST", { ...proof, pending: true, batchId: crypto.randomUUID() }, 409);
+    await call(path, "POST", { action: "transfer", accountId: existing.accountId }, 409, old);
+    assert.equal((await read()).accountId, next.account.id);
+  };
+  await blocked();
+  const linked = await login("old");
+  assert.equal(linked.progress.accountId, next.account.id);
+  assert.notEqual(linked.progress.accountId, existing.accountId);
+  assert.equal(linked.progress.coins, 220);
+  assert.equal(linked.progress.passes.ice.premium, false);
+  assert.equal((await call("/api/account/google", "GET", null, 200)).linked, true);
+  await restore(linked, 0);
+  restart();
+  await restore(linked, 1);
+  assert.equal((await read()).passes.ice.paidSource, "play");
+  assert.equal((await read()).coins, 220);
+  await blocked();
+});
+
+test("the public progression and pack endpoints reconcile only the authenticated command and replay the same decision", async t => {
+  const { call, restart } = await start(t);
+  const { account } = await call("/api/account/guest", "POST", null, 201);
+  const owner = account.id;
+  const command = (body, status = 200) =>
+    call("/api/progression", "POST", { operationId: crypto.randomUUID(), progressionVersion: 2, ...body }, status);
+  const first = complete(1);
+  await command({ ...first, operationId: roundId(first.proof) });
+  const chosen = pathCommand("regular", [0], "cut");
+  await command(chosen);
+  const id = crypto.randomUUID();
+  const reconcile = { v: 1, owner, id };
+  await command({ ...chosen, operationId: id, reconcile: { ...reconcile, owner: "another" } }, 400);
+  const repeated = await command({ ...chosen, operationId: id, reconcile });
+  assert.equal(repeated.operationId, id);
+  assert.deepEqual(repeated.earned, []);
+  const alt = crypto.randomUUID();
+  const purchase = crypto.randomUUID();
+  const request = { ...pathCommand("regular", [0], "pivot"), operationId: alt, reconcile: { ...reconcile, id: alt } };
+  const error = await command(request, 400);
+  assert.equal(error.error, "reward-unavailable");
+  request.reconcile.keep = error.error;
+  const skipped = await command(request);
+  assert.equal(skipped.operationId, alt);
+  assert.equal(skipped.resolution.v, 1);
+  assert.ok(!skipped.progress.battle.owned.includes("pivot"));
+  const path = "/api/store/purchase";
+  const pack = { count: 5, collectionId: "tiers-v1/ice", progressionVersion: 2, operationId: purchase,
+    reconcile: { ...reconcile, id: purchase } };
+  assert.equal((await call(path, "POST", pack, 409)).error, "insufficient-coins");
+  pack.reconcile.keep = "insufficient-coins";
+  await call(path, "POST", { ...pack, reconcile: { ...pack.reconcile, owner: "another" } }, 400);
+  const kept = await call(path, "POST", pack, 200);
+  assert.equal(kept.operationId, purchase);
+  assert.equal(kept.progress.coins, 220);
+  assert.deepEqual(kept.drops, []);
+  restart();
+  assert.deepEqual(await command({ ...request, reconcile: undefined }), skipped);
+  assert.deepEqual(await call(path, "POST", { ...pack, reconcile: undefined }, 200), kept);
 });

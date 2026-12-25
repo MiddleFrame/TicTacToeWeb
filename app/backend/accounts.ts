@@ -185,23 +185,21 @@ export async function connectGoogleIdentity(
 ): Promise<CreatedAccountSession & { userId: string; switched: boolean }> {
   const db = getDb();
   let identity = await findGoogleIdentity(providerUserId);
+  if (!identity && await getGoogleIdentity(currentUserId)) {
+    const linked = await createGuestAccount(now, { subject: providerUserId, email: providerEmail });
+    return { sessionToken: linked.sessionToken, expiresAt: linked.expiresAt, userId: linked.account.id, switched: true };
+  }
   if (!identity) {
     try {
       const identityId = crypto.randomUUID();
-      await db.batch([
-        db.delete(identities).where(and(
-          eq(identities.userId, currentUserId),
-          eq(identities.provider, "google"),
-        )),
-        db.insert(identities).values({
-          id: identityId,
-          userId: currentUserId,
-          provider: "google",
-          providerUserId,
-          providerEmail,
-          createdAt: now,
-        }),
-      ]);
+      await db.insert(identities).values({
+        id: identityId,
+        userId: currentUserId,
+        provider: "google",
+        providerUserId,
+        providerEmail,
+        createdAt: now,
+      });
       identity = { id: identityId, userId: currentUserId };
     } catch {
       identity = await findGoogleIdentity(providerUserId);
@@ -223,6 +221,7 @@ export async function connectGoogleIdentity(
 
 export async function createGuestAccount(
   now = new Date(),
+  link?: { subject: string; email: string | null },
 ): Promise<CreatedGuestAccount> {
   const db = getDb();
   const userId = crypto.randomUUID();
@@ -249,6 +248,14 @@ export async function createGuestAccount(
           providerUserId: userId,
           createdAt: now,
         }),
+        ...(link ? [db.insert(identities).values({
+          id: crypto.randomUUID(),
+          userId,
+          provider: "google",
+          providerUserId: link.subject,
+          providerEmail: link.email,
+          createdAt: now,
+        })] : []),
         db.insert(profiles).values({
           userId,
           publicCode,

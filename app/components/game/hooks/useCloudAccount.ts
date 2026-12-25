@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { connectGoogleAccount, getGoogleAccountState, initializePlayerProgress, sendCloudProgressOperation } from "../../../game/player-progress-client";
-import { accountSelectionPending, readProgressOperations } from "../../../game/progress-operation-queue";
-import { flushProgressOperations } from "../../../game/progress-sync";
+import { accountSelectionPending, readProgressOperations, reviewOwner } from "../../../game/progress-operation-queue";
+import { flushProgressOperations, QueueConflict, type ProgressConflict } from "../../../game/progress-sync";
 import { classifyProgressError, ProgressRequestError, progressRetryDelay, type ProgressSyncState } from "../../../game/progress-request-error";
 import type { PlayerProgressSnapshot } from "../../../game/player-progress";
 import type { createAccountOperationGate } from "../../../game/account-operation-gate";
 
 type Gate = ReturnType<typeof createAccountOperationGate>;
 
-export function useCloudAccount(applyProgress: (progress: PlayerProgressSnapshot) => void, gate: Gate) {
+export function useCloudAccount(applyProgress: (progress: PlayerProgressSnapshot) => void, gate: Gate,
+  displayProgress: (progress: PlayerProgressSnapshot) => void = applyProgress) {
   const [syncState, setSyncState] = useState<ProgressSyncState>("restoring");
   const stateRef = useRef<ProgressSyncState>("restoring");
   const [retryAt, setRetryAt] = useState<number | null>(null);
@@ -22,8 +23,10 @@ export function useCloudAccount(applyProgress: (progress: PlayerProgressSnapshot
   const googleRetryAfter = useRef(0);
   const [googlePaused, setGooglePaused] = useState(false);
   const reconciliationState = useRef<"conflict" | "auth-required" | null>(null);
+  const pending = useRef<ProgressConflict | null>(null);
+  const [conflict, setConflict] = useState<ProgressConflict | null>(null);
   const [google, setGoogle] = useState<Awaited<ReturnType<typeof getGoogleAccountState>>>({ available: false, email: null, linked: false });
-  const [unconfirmed, setUnconfirmed] = useState(() => accountSelectionPending(window.localStorage));
+  const [unconfirmed, setUnconfirmed] = useState(() => accountSelectionPending(window.localStorage) || Boolean(reviewOwner(window.localStorage)));
   const [googlePending, setGooglePending] = useState(false);
   const [googleError, setGoogleError] = useState(false);
 
@@ -32,20 +35,30 @@ export function useCloudAccount(applyProgress: (progress: PlayerProgressSnapshot
     setSyncState(state);
   }, []);
 
-  const synchronize = useCallback((): Promise<boolean> => {
+  const runSync = useCallback((decision?: ProgressConflict): Promise<boolean> => {
     if (!active.current || Date.now() < retryAfter.current) return Promise.resolve(false);
     if (syncLock.current) return syncLock.current;
     const generation = lifecycle.current;
     const current = () => active.current && lifecycle.current === generation;
     const run = (async () => {
+      pending.current = null;
+      setConflict(null);
       if (stateRef.current === "ready" || stateRef.current === "restoring") updateState("syncing");
       try {
         let progress = await initializePlayerProgress();
         if (!current()) return false;
         const account = await getGoogleAccountState().catch(() => null);
+        if (!current()) return false;
+        const project = (snapshot: PlayerProgressSnapshot, blocked: boolean) => {
+          if (!current()) return;
+          displayProgress(snapshot);
+          setUnconfirmed(blocked);
+          if (!blocked) reconciliationState.current = null;
+        };
         do {
-          progress = await flushProgressOperations(window.localStorage, progress, sendCloudProgressOperation, current);
+          progress = await flushProgressOperations(window.localStorage, progress, sendCloudProgressOperation, current, decision, project);
           if (!current()) return false;
+          decision = undefined;
         } while (readProgressOperations(window.localStorage).length > 0);
         applyProgress(progress);
         setUnconfirmed(false);
@@ -61,6 +74,11 @@ export function useCloudAccount(applyProgress: (progress: PlayerProgressSnapshot
       } catch (error) {
         if (!current()) return false;
         const state = classifyProgressError(error);
+        if (error instanceof QueueConflict) {
+          accountRecoveryRequired.current = false;
+          pending.current = error.conflict;
+          setConflict(error.conflict);
+        }
         if (state === "conflict" || state === "auth-required") reconciliationState.current = state;
         updateState(reconciliationState.current ?? state);
         const delay = progressRetryDelay(error, retries.current++);
@@ -80,7 +98,24 @@ export function useCloudAccount(applyProgress: (progress: PlayerProgressSnapshot
     })();
     syncLock.current = run;
     return run;
-  }, [applyProgress, updateState]);
+  }, [applyProgress, displayProgress, updateState]);
+
+  const synchronize = useCallback(() => runSync(), [runSync]);
+  const keepCloud = useCallback(async (decision: ProgressConflict) => {
+    if (!active.current || !decision || pending.current !== decision || syncLock.current || stateRef.current !== "conflict" ||
+        accountRecoveryRequired.current || Date.now() < retryAfter.current) return false;
+    let release;
+    try { release = gate.beginTransition(); } catch { return false; }
+    try { return await runSync(decision); } finally { release(); }
+  }, [gate, runSync]);
+
+  const refreshAfterWrite = useCallback(async () => {
+    const generation = lifecycle.current;
+    if (syncLock.current) await syncLock.current;
+    if (!active.current || lifecycle.current !== generation || gate.transitioning ||
+        accountRecoveryRequired.current || ["conflict", "auth-required"].includes(stateRef.current)) return false;
+    return synchronize();
+  }, [gate, synchronize]);
 
   const refreshRecovery = useCallback(async () => {
     if (gate.transitioning || syncLock.current || Date.now() < retryAfter.current) return;
@@ -108,6 +143,7 @@ export function useCloudAccount(applyProgress: (progress: PlayerProgressSnapshot
       active.current = false;
       lifecycle.current = generation + 1;
       syncLock.current = null;
+      pending.current = null;
       window.removeEventListener("online", reconnect);
       document.removeEventListener("visibilitychange", foreground);
     };
@@ -139,6 +175,7 @@ export function useCloudAccount(applyProgress: (progress: PlayerProgressSnapshot
   const assertMutable = useCallback(() => {
     gate.assertMutable();
     if (accountSelectionPending(window.localStorage)) throw new Error("account-transition-pending");
+    if (reviewOwner(window.localStorage)) throw new Error("progress-reconciliation-required");
     if (["conflict", "auth-required", "rate-limited"].includes(stateRef.current)) throw new Error("progress-reconciliation-required");
   }, [gate]);
 
@@ -200,7 +237,7 @@ export function useCloudAccount(applyProgress: (progress: PlayerProgressSnapshot
   }, [applyProgress, gate, google.available, google.restore, synchronize, updateState]);
 
   return {
-    assertMutable, connectGoogle, requestSync, synchronize, syncState,
+    assertMutable, connectGoogle, requestSync, synchronize, refreshAfterWrite, syncState, conflict, keepCloud,
     cloudReady: syncState === "ready", googleAvailable: google.available,
     googleRestore: google.restore,
     googleEmail: google.email, googleLinked: google.linked, googlePending, googleError, googlePaused,

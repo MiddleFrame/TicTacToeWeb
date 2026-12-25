@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { duel, finishTurn, outcomes, play } from "../../app/game/duel/battle.ts";
+import { battleCollection, battlePresets } from "../../app/game/duel/catalog.ts";
 import { seededDecision } from "../../app/game/duel/bot.ts";
 import { groupOf, pool, replaceCard, ROUNDS, starter, validateBuild } from "../../app/game/duel/builds.ts";
 import { allowance, CARDS, current, dealt, deckList, hand, lockedCard, remaining } from "../../app/game/duel/cards.ts";
@@ -24,14 +25,14 @@ function playCard(table, card, at, to) {
   return next;
 }
 
-function position(deck, first, rows, second) {
+function position(deck, first, rows, second, offsetX = 0) {
   const buildX = starter(deck);
   for (const card of [second, first]) {
     if (!card) continue;
     const i = groupOf(deck, card) - 1;
     buildX[i] = [card, ...buildX[i].filter((c) => c !== card)].slice(0, 5);
   }
-  const t = duel({ x: deck, o: "basic", unlock: "split", buildX, size: rows.length });
+  const t = duel({ x: deck, o: "basic", unlock: "split", buildX, size: rows.length, offsetX });
   t.game.board = [...rows.join("")].map((s) => s === "X" ? 1 : s === "O" ? 2 : null);
   return t;
 }
@@ -158,8 +159,13 @@ test("each suggested build offers a playable second-tier opening in most deals w
 
 test("one second-tier swap changes how stone answers an intercepted square in the same round", () => {
   function intercepted(buildX) {
-    const start = duel({ x: "stone", o: "echo", size: 4, unlock: "split", offsetX: 2, buildX });
-    const answer = finishTurn(playCard(start, "slab", 2, 7));
+    const start = duel({ x: "stone", o: "echo", size: 4, unlock: "split", offsetX: 10, buildX });
+    const anchored = finishTurn(playCard(start, "slab", 12));
+    const before = finishTurn(playCard(anchored, "place", 15));
+    assert.equal(before.kits[1].anchor, 12);
+    const answer = finishTurn(playCard(before, "slab", 2, 7));
+    assert.equal(answer.kits[1].anchor, null);
+    assert.equal(answer.game.board[12], null);
     return finishTurn(playCard(answer, "place", 6));
   }
   const stone = starter("stone");
@@ -454,23 +460,53 @@ test("each stone build can arm its own anchor and a square can score intersectin
   const beam = position("stone", "truss", ["XX.", ".O.", "..."]);
   beam.burning = [1];
   const saved = playCard(beam, "truss", 1, 2);
-  assert.equal(saved.game.lastGain, 3);
+  assert.deepEqual([...saved.lastCells].sort(), [0, 1, 2]);
+  assert.equal(saved.game.lastGain, 2);
   assert.equal(saved.game.board[1], 1);
   assert.equal(current(saved).anchor, null);
   assert.deepEqual(saved.burning, []);
   const pillar = position("stone", "pillar", ["X..", "...", "..."]);
   assert.equal(current(playCard(pillar, "pillar", 0, 4)).anchor, 4);
   const slab = position("stone", "slab", ["...O", "....", "....", "...."]);
-  assert.deepEqual(playCard(slab, "slab", 0, 5).game.board.slice(0, 6), [1, null, null, 2, null, 1]);
+  const initial = playCard(slab, "slab", 0);
+  assert.equal(current(initial).anchor, 0);
+  assert.equal(initial.game.board[0], 1);
+  assert.equal(initial.game.board[5], null);
+  assert.equal(play(slab, { card: "slab", at: 0, to: 5 }), slab);
+  slab.game.board[15] = 1;
+  slab.kits[1].anchor = 15;
+  assert.equal(play(slab, { card: "slab", at: 0 }), slab);
+  const moved = playCard(slab, "slab", 0, 5);
+  assert.deepEqual(moved.game.board.slice(0, 6), [1, null, null, 2, null, 1]);
+  assert.equal(moved.game.board[15], null);
+  assert.equal(current(moved).anchor, null);
   assert.equal(play(slab, { card: "slab", at: 2, to: 7 }), slab);
   const corner = position("stone", "brace", ["X...", "....", "....", "...."]);
-  assert.deepEqual(playCard(corner, "brace", 0, 5).game.board.slice(0, 6), [1, 1, null, null, 1, null]);
+  corner.burning = [0];
+  const lifted = playCard(corner, "brace", 0, 5);
+  assert.deepEqual(lifted.game.board.slice(0, 6), [null, 1, null, null, 1, null]);
+  assert.deepEqual(lifted.burning, []);
+  corner.burning = [];
+  corner.kits[1].anchor = 0;
+  assert.equal(play(corner, { card: "brace", at: 0, to: 5 }), corner);
   const block = position("stone", "block", ["X.X.", ".X..", "....", "...."]);
   const square = playCard(block, "block", 0, 5);
   assert.deepEqual(square.lastCells.sort(), [0, 1, 2, 4, 5]);
   assert.equal(square.game.lastGain, 7);
   block.game.board[4] = 2;
-  assert.equal(play(block, { card: "block", at: 0, to: 5 }), block);
+  const action = { card: "block", at: 0, to: 5 };
+  assert.equal(play(block, action), block);
+  block.kits[1].anchor = 0;
+  const partial = playCard(block, "block", 0, 5);
+  assert.equal(partial.game.lastGain, 2);
+  assert.equal(current(partial).anchor, null);
+  assert.deepEqual(partial.game.board.slice(0, 6), [null, null, 1, null, 2, null]);
+  assert.deepEqual(playCard(block, "block", 5, 0).game.board, partial.game.board);
+  block.game.frozen[1] = { owner: 2, turns: 2 };
+  assert.equal(play(block, action), block);
+  block.game.frozen = {};
+  block.game.board[1] = 2;
+  assert.equal(play(block, action), block);
   const arch = position("stone", "lintel", ["OX..", "X...", "....", "...."]);
   const collected = playCard(arch, "lintel", 0, 5);
   assert.equal(collected.game.board[0], 2);
@@ -646,11 +682,135 @@ test("a beam can put out fire and retain its new support in the very same collec
   const next = playCard(t, "truss", 1, 2);
   assert.deepEqual(next.burning, []);
   assert.equal(next.game.board[1], 1);
-  assert.equal(next.game.lastGain, 3);
+  assert.deepEqual([...next.lastCells].sort(), [0, 1, 2]);
+  assert.equal(next.game.lastGain, 2);
   const log = survey("split");
   log.log(t, { move: { card: "truss", at: 1, to: 2 } }, next);
   const totals = {};
   log.finish(1, totals);
   assert.equal(totals[1].kept, 1);
   assert.equal(totals[1].extinguished, 1);
+});
+
+test("an anchor survives a normal collection at the price of its own damage, even on a finisher", () => {
+  const opening = position("stone", "aid", ["XX..", "....", "....", "...X"]);
+  opening.kits[1].anchor = 0;
+  opening.game.scores[1] = opening.game.scoreToWin - 3;
+  const hit = playCard(opening, "place", 2);
+  assert.equal(hit.game.lastGain, 2);
+  assert.equal(hit.game.board[0], 1);
+  assert.equal(current(hit).anchor, null);
+  assert.notEqual(hit.game.gameWinner, 1);
+  const win = playCard(opening, "aid", 2);
+  assert.equal(win.game.lastGain, 3);
+  assert.equal(win.bonusSource, "aid");
+  assert.equal(win.game.gameWinner, 1);
+  opening.kits[1].anchor = 15;
+  const other = playCard(opening, "place", 2);
+  assert.equal(other.game.lastGain, 3);
+  assert.equal(current(other).anchor, 15);
+  assert.equal(other.game.gameWinner, 1);
+  const wall = position("stone", "wall", ["XX.", "...", "..."]);
+  assert.equal(play(wall, { card: "wall", at: 2 }), wall);
+  wall.kits[1].anchor = 1;
+  assert.equal(playCard(wall, "wall", 2).game.lastGain, 2);
+});
+
+test("a slab prepares a full block from one friendly corner, an unanchored placement cannot", () => {
+  const start = position("stone", "slab", [".....", ".X...", ".....", ".....", "....."], "block", 20);
+  assert.ok(hand(start).includes("slab") && hand(start).includes("block"));
+  const placed = playCard(start, "place", 2);
+  assert.equal(play(placed, { card: "block", at: 2, to: 6 }), placed);
+  const prepared = playCard(start, "slab", 2);
+  assert.equal(current(prepared).anchor, 2);
+  const square = playCard(prepared, "block", 2, 6);
+  assert.equal(square.game.lastGain, 5);
+  assert.equal(square.game.board[2], 1);
+  assert.equal(current(square).anchor, null);
+  const blank = structuredClone(start);
+  blank.game.board[6] = null;
+  assert.deepEqual(legalMoves(playCard(blank, "slab", 2), "block"), []);
+});
+
+test("a diagonal push respects anchors and ice, wraps at the corner and never jumps across a row", () => {
+  const open = position("air", "push", ["....", ".X..", "..O.", "...."]);
+  const moved = playCard(open, "push", 10, 15);
+  assert.deepEqual([5, 10, 15].map((i) => moved.game.board[i]), [1, 1, 2]);
+  assert.equal(moved.game.lastGain, 0);
+  const action = { card: "push", at: 10, to: 15 };
+  open.kits[2].anchor = 10;
+  assert.equal(play(open, action), open);
+  open.kits[2].anchor = null;
+  open.game.frozen[15] = { owner: 2, turns: 2 };
+  assert.equal(play(open, action), open);
+  const wrapped = position("air", "push", ["O...", ".X..", "....", "...."]);
+  assert.equal(playCard(wrapped, "push", 0, 15).game.board[15], 2);
+  const separated = position("air", "push", ["...X", "O...", "....", "...."]);
+  assert.deepEqual(legalMoves(separated, "push"), []);
+});
+
+test("wind leaves a mark after moving a rival only if the vacated square stays empty", () => {
+  const slide = (row) => playCard(position("air", "wind", ["....", row, "....", "...."]), "wind", 5, 6)
+    .game.board.slice(4, 8);
+  assert.deepEqual(slide(".XO."), [null, 1, 1, 2]);
+  assert.deepEqual(slide("OX.."), [null, 2, 1, null]);
+  assert.deepEqual(slide(".X.."), [null, null, 1, null]);
+});
+
+test("a diagonal push before wind scores six while the reverse order only scores five", () => {
+  const start = position("air", "push", [".X...", "XO...", ".O...", ".X...", ".O..."], "wind", 20);
+  const setup = playCard(start, "push", 11, 17);
+  assert.equal(setup.game.lastGain, 0);
+  const finish = playCard(setup, "wind", 5, 6);
+  assert.deepEqual(finish.lastCells, [1, 6, 11, 16]);
+  assert.equal(finish.game.board[5], 1);
+  assert.equal(finish.game.lastGain, 6);
+  assert.equal(finish.bonusSource, "wind");
+  const reverse = playCard(playCard(start, "wind", 5, 6), "push", 11, 17);
+  assert.equal(reverse.game.scores[1], 5);
+  let ordinaryBest = 0;
+  for (const first of outcomes(start)) {
+    ordinaryBest = Math.max(ordinaryBest, first.next.game.scores[1]);
+    for (const second of outcomes(first.next)) {
+      if (first.move.card === "place" || second.move.card === "place") {
+        ordinaryBest = Math.max(ordinaryBest, second.next.game.scores[1]);
+      }
+    }
+  }
+  assert.equal(ordinaryBest, 4);
+});
+
+function stoneThreat(rows, needed, pin = null) {
+  const fresh = battleCollection([]);
+  const table = duel({ x: "stone", o: "basic", first: 2, offsetX: 0, offsetO: 0, unlock: "split", size: 4,
+    buildX: battlePresets(fresh, "x", "stone").choices[0], buildO: battlePresets(fresh, "o", "basic").choices[0] });
+  table.game.board = [...rows.join("")].map(c => c === "X" ? 1 : c === "O" ? 2 : null);
+  table.kits[1].anchor = pin;
+  table.game.scores[1] = table.game.scoreToWin - needed;
+  const wins = move => Array.from(outcomes(finishTurn(play(table, move))))
+    .filter(x => x.next.game.roundWinner === 1).map(x => x.move);
+  return { table, wins };
+}
+
+test("defend covers a lethal anchored diagonal even when the visible square is already contested", () => {
+  const { table, wins } = stoneThreat(["XO..", ".X..", "..O.", "OO.."], 2, 0);
+  assert.deepEqual(wins({ card: "place", at: 14 }), [{ card: "block", at: 0, to: 5 }, { card: "block", at: 5, to: 0 }]);
+  assert.deepEqual(wins({ card: "place", at: 4 }), []);
+  const answer = seededDecision(table, "defend", "5", false);
+  assert.ok(answer.move);
+  assert.deepEqual(wins(answer.move), []);
+  const hidden = structuredClone(table);
+  hidden.kits[1].pile.reverse();
+  assert.deepEqual(seededDecision(hidden, "defend", "5", false), answer);
+});
+
+test("defend counts a line crossing the block just once and prevents the combined seven-point finish", () => {
+  const { table, wins } = stoneThreat(["X.XO", ".XO.", "..OO", "O..."], 7);
+  const greedy = finishTurn(play(table, { card: "follow", at: 9 }));
+  const block = playCard(greedy, "block", 0, 5);
+  assert.equal(block.game.lastGain, 7);
+  assert.equal(block.game.roundWinner, 1);
+  assert.deepEqual(wins({ card: "place", at: 4 }), []);
+  const answer = seededDecision(table, "defend", "5", false);
+  assert.deepEqual(wins(answer.move), []);
 });

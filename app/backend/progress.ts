@@ -117,9 +117,10 @@ export async function purchaseCardPack(
   countValue: number,
   collectionId: string,
   version: ProgressionVersion,
+  reconcile?: unknown,
 ) {
   await getPlayerProgress(userId);
-  const result = await purchaseCollectionPack(getRawDb(), userId, operationId, countValue, collectionId, version);
+  const result = await purchaseCollectionPack(getRawDb(), userId, operationId, countValue, collectionId, version, reconcile);
   return { ...result, progress: await getPlayerProgress(userId) };
 }
 

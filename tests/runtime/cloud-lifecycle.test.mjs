@@ -5,13 +5,13 @@ import * as queue from "../../app/game/progress-operation-queue.ts";
 import * as sync from "../../app/game/progress-sync.ts";
 import * as errors from "../../app/game/progress-request-error.ts";
 import { initialLocalPlayerProgress } from "../../app/game/local-player-progress.ts";
+import { LOCAL_STATE_KEY, readLocalState } from "../../app/game/local-state.ts";
 import { createAccountOperationGate } from "../../app/game/account-operation-gate.ts";
 
 const tick = async () => { for (let index = 0; index < 8; index++) await Promise.resolve(); };
 
-function cloudFixture(overrides = {}) {
+function cloudFixture(overrides = {}, storage = memoryStorage()) {
   const harness = createHookRuntime();
-  const storage = memoryStorage();
   const timers = new Map();
   const listeners = new Map();
   let nextTimer = 0;
@@ -487,5 +487,230 @@ test("a single native read failure retries the same account without a prompt or 
   assert.equal(prompts, 0);
   assert.deepEqual(sent, [operation.id]);
   assert.equal(f.applied.at(-1).coins, 170);
+  f.harness.unmount();
+});
+
+test("cloud resolution needs a current explicit decision and a free account barrier, then restores purchases and Google", async () => {
+  const calls = [];
+  let switches = 0;
+  const wait = deferred();
+  const head = { id: crypto.randomUUID(), type: "progression", input: { type: "take-path", card: "cut", levels: [0], collectionId: "regular" } };
+  const tail = { id: crypto.randomUUID(), type: "progression", input: { type: "save-build" } };
+  const f = cloudFixture({
+    async sendCloudProgressOperation(op, policy) {
+      calls.push({ id: op.id, keep: policy?.keep });
+      if (op.id === head.id) {
+        if (!policy.keep) throw new errors.ProgressRequestError("reward-unavailable", 400);
+        await wait.promise;
+        return { progress: f.initial, operationId: op.id, resolution: { v: 1, action: "take-path", reason: "reward-unavailable" } };
+      }
+      return { progress: { ...f.initial, coins: 345 }, operationId: op.id };
+    },
+    async connectGoogleAccount() {
+      switches++;
+      return { linked: true, email: null, progress: { ...f.initial, accountId: "account-b" } };
+    },
+  });
+  assert.equal(await f.render().synchronize(), true);
+  queue.enqueueProgressOperation(f.storage, head);
+  queue.enqueueProgressOperation(f.storage, tail);
+  await f.render().synchronize();
+  const original = f.render().conflict;
+  assert.equal(original.action, "take-path");
+  assert.equal(f.render().mutationsBlocked, true);
+  await f.render().connectGoogle();
+  assert.equal(switches, 0);
+  assert.deepEqual(queue.readProgressOperations(f.storage), [head, tail]);
+  assert.equal(await f.render().keepCloud(original), false);
+  const conflict = f.render().conflict;
+  const reward = f.gate.beginReward(() => assert.fail("cancelled"));
+  assert.equal(await f.render().keepCloud(conflict), false);
+  reward.complete(false);
+  assert.equal(calls.length, 2);
+  const approved = f.render().keepCloud(conflict);
+  assert.equal(f.gate.transitioning, true);
+  assert.equal(await f.render().keepCloud(conflict), false);
+  await tick();
+  wait.resolve();
+  assert.equal(await approved, true);
+  assert.equal(f.gate.transitioning, false);
+  assert.deepEqual(calls.map(call => call.keep), [undefined, undefined, "reward-unavailable", undefined]);
+  assert.equal(f.applied.at(-1).coins, 345);
+  assert.equal(f.render().conflict, null);
+  assert.equal(f.render().mutationsBlocked, false);
+  assert.deepEqual(queue.readProgressOperations(f.storage), []);
+  await f.render().connectGoogle();
+  assert.equal(switches, 1);
+  assert.equal(f.applied.at(-1).accountId, "account-b");
+  f.harness.unmount();
+});
+
+test("a confirmed decision finishing after unmount never releases an operation on the next session", async () => {
+  const reply = deferred();
+  const f = cloudFixture({
+    async sendCloudProgressOperation(op, policy) {
+      if (!policy.keep) throw new errors.ProgressRequestError("invalid-build", 400);
+      return reply.promise;
+    },
+  });
+  const head = { type: "progression", id: crypto.randomUUID(), input: { type: "save-build" } };
+  queue.enqueueProgressOperation(f.storage, head);
+  await f.render().synchronize();
+  const cloud = f.render();
+  const confirming = cloud.keepCloud(cloud.conflict);
+  await tick();
+  f.harness.unmount();
+  reply.resolve({ progress: f.initial, operationId: head.id, resolution: { v: 1, action: "save-build", reason: "invalid-build" } });
+  assert.equal(await confirming, false);
+  assert.equal(f.gate.transitioning, false);
+  assert.deepEqual(f.applied, []);
+  assert.deepEqual(queue.readProgressOperations(f.storage), [head]);
+});
+
+test("superseding a profile preserves Retry-After and a later independent reward conflict can still resolve", async () => {
+  const pending = deferred();
+  const started = deferred();
+  const calls = [];
+  const profile = name => ({ type: "profile", id: crypto.randomUUID(), input: { nickname: name } });
+  const a = profile("one");
+  const b = profile("two");
+  const take = { id: crypto.randomUUID(), type: "progression", input: { type: "take-path", card: "cut", levels: [0], collectionId: "regular" } };
+  const f = cloudFixture({
+    async sendCloudProgressOperation(op, policy) {
+      calls.push(op.id);
+      if (op.id === a.id) { started.resolve(); return pending.promise; }
+      if (op.id === take.id && !policy.keep) throw new errors.ProgressRequestError("reward-unavailable", 400);
+      return { progress: { ...f.initial, nickname: "two" }, operationId: op.id };
+    },
+  });
+  const now = Date.now();
+  const clock = Date.now;
+  Date.now = () => now;
+  try {
+    queue.enqueueProgressOperation(f.storage, a);
+    queue.enqueueProgressOperation(f.storage, take);
+    const sending = f.render().synchronize();
+    await started.promise;
+    queue.enqueueProgressOperation(f.storage, b);
+    pending.reject(new errors.ProgressRequestError("not-ready", 503, 60_000));
+    await sending;
+    assert.equal(f.render().syncState, "offline");
+    assert.equal(await f.render().synchronize(), false);
+    assert.deepEqual(calls, [a.id]);
+    assert.equal(f.timers.size, 1);
+    assert.equal([...f.timers.values()][0].delay, 60_000);
+    Date.now = () => now + 60_001;
+    await f.render().synchronize();
+    const actual = f.render();
+    assert.equal(actual.conflict.id, take.id);
+    assert.equal(await actual.keepCloud(actual.conflict), true);
+    assert.deepEqual(calls, [a.id, take.id, take.id, b.id]);
+    assert.equal(f.applied.at(-1).nickname, "two");
+    assert.equal(f.render().syncState, "ready");
+  } finally { Date.now = clock; f.harness.unmount(); }
+});
+
+test("successful initialization of the correct owner enables a fresh conflict decision after interrupted recovery", async () => {
+  let blocked = true;
+  const f = cloudFixture({
+    async initializePlayerProgress() {
+      if (blocked) throw new errors.ProgressRequestError("account-progress-conflict", 409);
+      return f.initial;
+    },
+    async sendCloudProgressOperation(op, policy) {
+      if (!policy.keep) throw new errors.ProgressRequestError("invalid-build", 400);
+      return { progress: f.initial, operationId: op.id };
+    },
+  });
+  queue.enqueueProgressOperation(f.storage, { type: "progression", id: crypto.randomUUID(), input: { type: "save-build" } });
+  await f.render().synchronize();
+  blocked = false;
+  await f.render().synchronize();
+  const active = f.render();
+  assert.equal(active.conflict.action, "save-build");
+  assert.equal(await active.keepCloud(active.conflict), true);
+  assert.deepEqual(queue.readProgressOperations(f.storage), []);
+  f.harness.unmount();
+});
+
+test("offline boot after a skipped choice keeps an invalid dependent deck on hold, without storing approval", async () => {
+  const original = { type: "progression", id: crypto.randomUUID(), input: { type: "take-path", card: "cut", levels: [0], collectionId: "regular" } };
+  const dependent = { type: "progression", id: crypto.randomUUID(), input: { type: "save-build", change: { seat: "x", deck: "basic" } } };
+  const f = cloudFixture({
+    async sendCloudProgressOperation(op, policy) {
+      if (op.id === dependent.id) throw new errors.ProgressRequestError("unavailable", 503, 60_000);
+      if (!policy.keep) throw new errors.ProgressRequestError("reward-unavailable", 400);
+      return { progress: f.initial, operationId: op.id, resolution: { v: 1, action: "take-path", reason: "reward-unavailable" } };
+    },
+  });
+  queue.enqueueProgressOperation(f.storage, original);
+  queue.enqueueProgressOperation(f.storage, dependent);
+  await f.render().synchronize();
+  const cloud = f.render();
+  assert.equal(await cloud.keepCloud(cloud.conflict), false);
+  const saved = readLocalState(f.storage);
+  assert.deepEqual(saved.review, { v: 1, owner: "account-a" });
+  assert.deepEqual(saved.operations, [dependent]);
+  assert.equal(saved.snapshot.coins, f.initial.coins);
+  f.harness.unmount();
+  const other = { ...f.initial, accountId: "account-b" };
+  await assert.rejects(sync.flushProgressOperations(f.storage, other, () => assert.fail("wrong account")), /account-progress-conflict/);
+  const state = f.storage.getItem(LOCAL_STATE_KEY);
+  f.storage.setItem(LOCAL_STATE_KEY, JSON.stringify({ ...saved, review: { ...saved.review, v: 2 } }));
+  assert.throws(() => queue.readProgressOperations(f.storage), /invalid-pending-review/);
+  f.storage.setItem(LOCAL_STATE_KEY, state);
+  let online = false;
+  const attempts = [];
+  const restarted = cloudFixture({
+    async initializePlayerProgress() {
+      if (!online) throw new Error("offline");
+      return f.initial;
+    },
+    async sendCloudProgressOperation(op, policy) {
+      attempts.push(policy.keep);
+      if (!policy.keep) throw new errors.ProgressRequestError("invalid-build", 400);
+      return { progress: f.initial, operationId: op.id, resolution: { v: 1, action: "save-build", reason: "invalid-build" } };
+    },
+  }, f.storage);
+  assert.equal(restarted.render().mutationsBlocked, true);
+  await restarted.render().synchronize();
+  assert.equal(restarted.render().syncState, "offline");
+  assert.equal(restarted.render().mutationsBlocked, true);
+  assert.throws(() => restarted.render().assertMutable(), /progress-reconciliation-required/);
+  online = true;
+  await restarted.render().synchronize();
+  const fresh = restarted.render();
+  assert.equal(fresh.conflict.id, dependent.id);
+  assert.equal(await fresh.keepCloud(cloud.conflict), false);
+  assert.equal(await fresh.keepCloud(fresh.conflict), true);
+  assert.deepEqual(attempts, [undefined, "invalid-build"]);
+  assert.equal(queue.reviewOwner(f.storage), undefined);
+  assert.deepEqual(queue.readProgressOperations(f.storage), []);
+  assert.equal(restarted.render().mutationsBlocked, false);
+  restarted.harness.unmount();
+});
+
+test("a superseded legacy deck error never asks the user to cancel the newer command", async () => {
+  const pending = deferred();
+  const started = deferred();
+  const make = () => ({ type: "progression", id: crypto.randomUUID(), input: { type: "save-decks" } });
+  const a = make(), b = make();
+  const sent = [];
+  const f = cloudFixture({
+    async sendCloudProgressOperation(op, policy) {
+      sent.push([op.id, policy?.keep]);
+      if (op.id === a.id) { started.resolve(); return pending.promise; }
+      return { progress: f.initial, operationId: op.id };
+    },
+  });
+  queue.enqueueProgressOperation(f.storage, a);
+  const startedSync = f.render().synchronize();
+  await started.promise;
+  queue.enqueueProgressOperation(f.storage, b);
+  pending.reject(new errors.ProgressRequestError("invalid-deck-library", 400));
+  assert.equal(await startedSync, true);
+  assert.deepEqual(sent, [[a.id, undefined], [b.id, undefined]]);
+  assert.equal(f.render().conflict, null);
+  assert.deepEqual(queue.readProgressOperations(f.storage), []);
   f.harness.unmount();
 });

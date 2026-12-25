@@ -73,7 +73,7 @@ export function rays(table: Table, at: number, card: Card) {
   return ends;
 }
 
-export function squares(game: Table["game"], at: number, card: Card) {
+export function squares(game: Table["game"], at: number, card: Card, pin: number | null = null) {
   const { size, board, turn } = game;
   const origin = card === "lintel" ? other(turn) : turn;
   if (card === "slab" ? !vacant(game, at) : board[at] !== origin) return [];
@@ -83,7 +83,9 @@ export function squares(game: Table["game"], at: number, card: Card) {
     const others = square(size, at, to).slice(1, 3);
     const open = others.every((i) => card === "lintel" ? board[i] === turn
       : vacant(game, i) || (card === "block" && board[i] === turn));
-    return open ? [to] : [];
+    if (open) return [to];
+    if (card !== "block" || (pin !== at && pin !== to)) return [];
+    return others.some((i) => board[i] === other(turn)) && others.some((i) => vacant(game, i)) ? [to] : [];
   });
 }
 

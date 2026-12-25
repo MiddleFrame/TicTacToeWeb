@@ -122,7 +122,7 @@
   [data-motion-enter] .unity-menu-actions > :nth-child(4) { animation-delay: calc(505ms + var(--lead) * .65); }
 
   [data-motion-enter="menu"]:not([data-collection-morph],[data-motion-paired="passes"]) .pass-shortcuts > button {
-    animation: ink-down 260ms var(--draw) calc(475ms + var(--path-order) * 41ms) backwards;
+    animation: ink-down 260ms var(--draw) calc(605ms + var(--path-order) * 39ms) backwards;
   }
   [data-motion-enter] .roguelite-stats > div { animation: ink-down 255ms var(--draw) 345ms backwards; }
   [data-motion-enter] .roguelite-stats > :nth-child(2) { animation-delay: 420ms; }
@@ -131,6 +131,9 @@
   [data-motion-enter] .unity-menu-nav > button { animation: tab-in 295ms var(--land) 575ms backwards; }
   [data-motion-enter] .unity-menu-nav > :nth-child(2) { animation-delay: 655ms; }
   [data-motion-enter] .unity-menu-nav > :nth-child(3) { animation-delay: 735ms; }
+  [data-motion-enter="menu"] .unity-menu-nav > :first-child { animation-delay: 850ms; }
+  [data-motion-enter="menu"] .unity-menu-nav > :nth-child(2) { animation-delay: 925ms; }
+  [data-motion-enter="menu"] .unity-menu-nav > :nth-child(3) { animation-delay: 1000ms; }
   [data-motion-enter][data-deck-return] .unity-menu-nav > :first-child { animation: none; }
   [data-motion-enter][data-deck-return] .unity-menu-nav > :first-child span { animation: ink-line 185ms 845ms backwards; }
   [data-motion-enter].unity-menu-shell .world-switch { animation: ink-line 290ms var(--draw) 740ms backwards; }

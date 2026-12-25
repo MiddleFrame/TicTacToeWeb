@@ -7,7 +7,7 @@ import { progressionVersion } from "../../../game/progression-curve";
 export async function POST(request: Request): Promise<Response> {
   const authenticated = await authenticateRequest(request);
   if (!authenticated) return apiJson(request, { error: "unauthorized" }, { status: 401 });
-  let input: { operationId?: unknown; count?: unknown; collectionId?: unknown; progressionVersion?: unknown };
+  let input: { operationId?: unknown; count?: unknown; collectionId?: unknown; progressionVersion?: unknown; reconcile?: unknown };
   try {
     input = await request.json();
   } catch {
@@ -17,10 +17,9 @@ export async function POST(request: Request): Promise<Response> {
     return apiJson(request, { error: "invalid-purchase" }, { status: 400 });
   }
   try {
-    return apiJson(
-      request,
-      await purchaseCardPack(authenticated.account.id, input.operationId, input.count, input.collectionId, progressionVersion(input.progressionVersion)),
-    );
+    const result = await purchaseCardPack(authenticated.account.id, input.operationId, input.count, input.collectionId,
+      progressionVersion(input.progressionVersion), input.reconcile);
+    return apiJson(request, { ...result, operationId: input.operationId });
   } catch (error) {
     const code = error instanceof Error ? error.message : "purchase-failed";
     const status = code === "insufficient-coins" || code === "insufficient-locked-cards" ? 409 : 400;

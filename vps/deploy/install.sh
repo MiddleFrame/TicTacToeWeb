@@ -6,6 +6,7 @@ printf '%s\n' "$release" | grep -Eq '^[0-9a-f]{64}$'
 home=/opt/tttp
 target=$home/releases/$release
 unit=/etc/systemd/system/tttp.service
+play=$unit.d/50-tttp-play.conf
 site=/etc/nginx/conf.d/tttp.conf
 config=/etc/tttp/service.env
 domain=middleframe.duckdns.org
@@ -33,6 +34,9 @@ if test -f "$home/.tttp-releases"; then
   printf '%s\n' "$previous" | grep -Eq '^/opt/tttp/releases/[0-9a-f]{64}$'
   cmp -s "$previous/deploy/tttp.service" "$unit"
   cmp -s "$previous/deploy/tttp.conf" "$site"
+  if test -e "$play" || test -e "$previous/deploy/50-tttp-play.conf"; then
+    cmp -s "$previous/deploy/50-tttp-play.conf" "$play"
+  fi
   test -s "$config"
 elif test -f "$home/.tttp-initial"; then
   test ! -e "$unit" && test ! -e "$site" && test -s "$config" || exit 1
@@ -44,6 +48,16 @@ else
   if getent passwd tttp >/dev/null || systemctl cat tttp.service >/dev/null 2>&1; then echo status=existing-service; exit 1; fi
   if ss -H -ltn "sport = :$port" | grep -q .; then echo status=port-in-use; exit 1; fi
 fi
+if test -z "$previous"; then test ! -e "$play"; fi
+test ! -L "$play" && test ! -L "$unit.d" || exit 1
+with_play=0
+if test -d /etc/tttp/play || test -e "$play"; then
+  for key in /etc/tttp/play/publisher.pem /etc/tttp/play/receipts.key; do
+    test -s "$key" && test ! -L "$key" || exit 1
+    stat -c '%u:%a' "$key" | grep -Eq '^0:(400|600)$'
+  done
+  with_play=1
+fi
 echo status=preflight-ok
 
 activate() {
@@ -51,6 +65,12 @@ activate() {
   mv -Tf "$home/.new-$$" "$home/current"
   install -m 0644 "$1/deploy/tttp.service" "$unit"
   install -m 0644 "$1/deploy/tttp.conf" "$site"
+  if test -f "$1/deploy/50-tttp-play.conf"; then
+    install -d -m 0755 "$unit.d"
+    install -m 0644 "$1/deploy/50-tttp-play.conf" "$play"
+  elif test -f "$play"; then
+    rm -f -- "$play"
+  fi
   systemctl daemon-reload
 }
 
@@ -64,10 +84,15 @@ public() {
 
 verify() {
   public -f "$origin/healthz" | grep -Fq '"battleVersion":1' || return 1
+  if test "$with_play" = 1; then
+    public -f "$origin/healthz" | grep -Fq '"billingConfigured":true' || return 1
+  fi
   public -f "$origin/" | grep -Fq 'id="root"' || return 1
   public -f "$origin/privacy" | grep -Fq 'id="root"' || return 1
   public -f "$origin/delete-account" | grep -Fq 'id="root"' || return 1
   test "$(public -o /dev/null -w '%{http_code}' "$origin/api/progress")" = 401 || return 1
+  test "$(public -o /dev/null -w '%{http_code}' "$origin/api/billing/google")" = 401 || return 1
+  test "$(public -o /dev/null -w '%{http_code}' "$origin/api/league")" = 401 || return 1
   test "$(public -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://localhost' "$origin/api/account/transfer")" = 204 || return 1
 }
 
@@ -81,7 +106,7 @@ rollback() {
     activate "$previous" && systemctl restart tttp.service
   else
     systemctl disable --now tttp.service >/dev/null 2>&1
-    rm -f -- "$site" "$unit"
+    rm -f -- "$site" "$unit" "$play"
     systemctl daemon-reload
   fi
   if nginx -t >/dev/null 2>&1; then systemctl reload nginx; fi
@@ -90,6 +115,10 @@ rollback() {
 }
 
 if test "$previous" = "$target"; then
+  if test "$with_play" = 1 && ! test -s "$play"; then
+    echo status=play-redeploy-required
+    exit 1
+  fi
   healthy
   verify
   echo status=already-current
@@ -118,6 +147,14 @@ fi
 install -d -m 0755 "$target/api" "$target/web" "$target/deploy"
 install -m 0644 api/main.mjs "$target/api/main.mjs"
 install -m 0644 deploy/tttp.service deploy/tttp.conf "$target/deploy/"
+if test "$with_play" = 1; then
+  cat > "$target/deploy/50-tttp-play.conf" <<'UNIT'
+[Service]
+Environment=TTTP_PLAY_ISSUER=tttp-play-billing@tic-tac-toe-plus-507212.iam.gserviceaccount.com
+LoadCredential=tttp-publisher.pem:/etc/tttp/play/publisher.pem
+LoadCredential=tttp-receipts.key:/etc/tttp/play/receipts.key
+UNIT
+fi
 cp -R web/. "$target/web/"
 find "$target/web" -type d -exec chmod 0755 {} +
 find "$target/web" -type f -exec chmod 0644 {} +

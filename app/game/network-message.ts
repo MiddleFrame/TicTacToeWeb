@@ -3,7 +3,7 @@ import { isBattleCard, validLoadout, type Loadout } from "./duel/catalog.ts";
 import type { Move, Table } from "./duel/cards.ts";
 import { isLegal } from "./duel/targets.ts";
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export type Command = { move: Move } | { end: true };
 type Envelope = { v: typeof PROTOCOL; room: string; side: Player };
 export type Hello = Envelope & { type: "hello"; nonce: string; loadout: Loadout };
@@ -17,9 +17,9 @@ const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const bounded = (value: unknown, min: number, max: number) =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
-const nonce = (value: unknown) => typeof value === "string" && /^[a-f0-9-]{36}$/i.test(value);
+export const nonce = (value: unknown) => typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 
-function validCommand(value: unknown): value is Command {
+export function validCommand(value: unknown): value is Command {
   if (!record(value) || Object.keys(value).length !== 1) return false;
   if (Object.hasOwn(value, "end")) return value.end === true;
   const { move } = value;

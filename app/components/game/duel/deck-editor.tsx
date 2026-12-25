@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { useDuelUI } from "./presentation";
 import type { Deck, Table, Trick } from "../../../game/duel/cards";
-import { pool, replaceCard, ROUNDS, SLOTS, type Build, type Tier } from "../../../game/duel/builds";
+import { groupOf, pool, replaceCard, ROUNDS, SLOTS, type Build, type Tier } from "../../../game/duel/builds";
+import { firstCombo, puzzles } from "../../../game/duel/puzzles";
+import { roundExperience } from "../../../game/element-progression";
+import { collectionId } from "../../../game/duel/catalog";
 import { Sample } from "./ink";
 import type { Presets } from "../../../game/duel/presets";
 
@@ -14,11 +17,13 @@ type Props = {
   owned?: readonly Trick[];
   focus?: Trick;
   saving?: boolean;
+  changed?: () => void;
+  exit?: { cancel: () => void; discard: () => void };
   save: (next: Presets) => void;
 };
 
-export function DeckEditor({ deck, chill, initial, save, owned, focus, saving }: Props) {
-  const { en, name, info, group } = useDuelUI();
+export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, changed, exit }: Props) {
+  const { en, name, info, group, deckName } = useDuelUI();
   const [index, setIndex] = useState(initial.index);
   const [edits, setEdits] = useState<Partial<Record<0 | 1, Rows>>>({});
   const firstTier = focus && pool(deck, 2).includes(focus) ? 2 : 1;
@@ -37,8 +42,19 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving }:
   const other = pool(deck, tier).filter((card) => !picked.includes(card));
   const card = candidate ?? chosen;
   const shared = deck !== "basic" && ROUNDS.basic[tier - 1].cards.includes(card);
+  const combo = puzzles.slice(firstCombo).find(item => item.deck === deck);
+  const replacement = candidate && (!owned || owned.includes(candidate)) ? replaceCard(deck, build, tier, chosen, candidate) : null;
+  const cards = (replacement ?? build).flat();
+  const win = roundExperience(cards, "win");
+  const loss = roundExperience(cards, "loss");
+  function xp(group: Deck) {
+    const id = collectionId(group);
+    return deckName(group) + " +" + (win[id] ?? 0) + " / +" + (loss[id] ?? 0);
+  }
+  const commit = () => save({ index, choices });
 
   function switchPage(next: Presets["index"], level: Tier) {
+    if (next !== index) changed?.();
     setIndex(next);
     setTier(level);
     setSlot(0);
@@ -46,9 +62,9 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving }:
   }
 
   function replace() {
-    if (!candidate || (owned && !owned.includes(candidate))) return;
-    const updated = replaceCard(deck, build, tier, chosen, candidate);
-    setEdits({ ...edits, [index]: { ...edits[index], [tier - 1]: updated[tier - 1] } });
+    if (!replacement) return;
+    changed?.();
+    setEdits({ ...edits, [index]: { ...edits[index], [tier - 1]: replacement[tier - 1] } });
     preview(null);
   }
 
@@ -59,12 +75,28 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving }:
         aria-pressed={selected ? i === slot : item === candidate}
         onClick={() => {
           if (selected) setSlot(i);
-          preview(selected || item === candidate ? null : item);
+          preview(selected ? candidate : item === candidate ? null : item);
         }}>
         <Sample card={item} />
         <strong>{name(item)}</strong>
       </button>)}
     </div>;
+  }
+
+  if (exit) return <div className="lab-editor">
+    <p>{en ? "Save changes to your builds?" : "Сохранить изменения в сборках?"}</p>
+    <button className="primary-button" disabled={saving} onClick={commit}>{en ? "Save" : "Сохранить"}</button>
+    <button className="secondary-button" onClick={exit.cancel}>{en ? "Keep editing" : "Продолжить сборку"}</button>
+    <button className="lab-quiet" onClick={exit.discard}>{en ? "Discard changes" : "Закрыть без сохранения"}</button>
+  </div>;
+
+  function locate(item: Trick) {
+    const level = groupOf(deck, item);
+    if (level === null) return;
+    const at = build[level - 1].indexOf(item);
+    if (level !== tier || at !== -1) setSlot(Math.max(0, at));
+    setTier(level);
+    preview(at < 0 ? item : null);
   }
 
   return <div className="lab-editor">
@@ -76,7 +108,12 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving }:
       <div>{([1, 2] as const).map((n) => <button key={n} aria-pressed={n === tier}
         onClick={() => switchPage(index, n)}>{n === 1 ? "I" : "II"} · {group(deck, n)}</button>)}</div>
     </div>
-    <small>{en ? "Three fresh cards every turn." : "В начале хода игра сдаёт 3 случайные карты."}</small>
+    {combo && <div className="lab-pair" role="group" aria-label={en ? "Try this combo" : "Связка из тренировки"}>
+      <b>{en ? "Combo" : "Связка"}</b>
+      {combo.solution.map(({ card: item }) => item !== "place" && <button key={item}
+        onClick={() => locate(item)} data-missing={!build.flat().includes(item) || undefined}
+        aria-label={(en ? "Find " : "Найти ") + name(item)}>{name(item)}</button>)}
+    </div>}
     <div key={index + "-" + tier} className="lab-page">
       <div className="lab-label">{en ? "In deck" : "В колоде"} · {picked.length} / {SLOTS}</div>
       {row(picked, true)}
@@ -86,8 +123,11 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving }:
     <div className="lab-card-text" aria-live="polite">
       <strong>{name(card)}{shared && (en ? " · Base" : " · Основа")}</strong> {info(card, true, chill)}
     </div>
-    {candidate && owned && !owned.includes(candidate) ? <small>{en ? "Locked · Find this card in the store" : "Карта пока закрыта. Её можно открыть в магазине."}</small>
+    {candidate && owned && !owned.includes(candidate) ? <small>{en ? "Unlock in the collection path or the store." : "Откройте в пути коллекции или в магазине."}</small>
       : candidate ? <button className="primary-button" onClick={replace}>{en ? "Replace " + name(chosen) : "Взять вместо «" + name(chosen) + "»"}</button>
-      : <button className="primary-button" disabled={saving} onClick={() => save({ index, choices })}>{en ? "Done" : "Готово"}</button>}
+      : <button className="primary-button" disabled={saving} onClick={commit}>{en ? "Save build" : "Сохранить сборку"}</button>}
+    <small>{en ? "Round XP · win / loss" : "Опыт за раунд · победа / поражение"}<br />
+      {xp("basic")}{deck !== "basic" && " · " + xp(deck)}
+    </small>
   </div>;
 }

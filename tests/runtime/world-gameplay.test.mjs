@@ -97,7 +97,8 @@ for (const mode of ["bot", "local", "online"]) {
     const { Duel, splitDefaults } = loadFrontendModule("app/components/game/duel/Duel.tsx", {
       react: game.react, "react/jsx-runtime": jsxRuntime, "../../../game/duel/battle": battle,
       "../../../game/duel/presets": presets, "../../../game/duel/puzzles": puzzles,
-      "./play": { Play: "play" }, "./style.css": {}, "./ink.css": {}, "./mobile.css": {}, "./deck-editor.css": {},
+      "./presentation": { useDuelUI: () => ({ session }) }, "./play": { Play: "play" },
+      "./style.css": {}, "./ink.css": {}, "./mobile.css": {}, "./deck-editor.css": {},
     });
     const local = catalog.loadout(progression.battle, "x");
     const opponent = catalog.loadout(progression.battle, "o");

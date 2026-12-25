@@ -32,6 +32,8 @@ body:has(.game-viewport) {
 .game-viewport .unity-discord-link { width: 44px; height: 44px; }
 .game-viewport .unity-discord { width: 40px; height: 40px; }
 .game-viewport .unity-top-action img { height: 28px; width: 34px; }
+.game-viewport .rank-shortcut { color: var(--ink); cursor: pointer; min-width: 46px; min-height: 44px; padding: 0; font-size: 11px; }
+.rank-shortcut .rank-medal { width: 32px; height: clamp(24px, 4dvh, 31px); display: block; }
 .game-viewport .unity-menu-content {
   min-height: 0;
   padding: clamp(4px, 1dvh, 12px) 5% 0;
@@ -44,6 +46,10 @@ body:has(.game-viewport) {
 .game-viewport .unity-menu-button { min-height: clamp(30px, 5dvh, 38px); }
 .game-viewport .unity-menu-button-main { min-height: clamp(42px, 7dvh, 60px); }
 .game-viewport .unity-menu-content > .pass-shortcuts { margin: 0; padding-top: 0; }
+@media (max-width: 380px) {
+  .game-viewport .unity-menu-content { padding-inline: 0; }
+  .game-viewport .unity-menu-content > .pass-shortcuts { gap: 2px; }
+}
 .game-viewport .unity-menu-content > .unity-menu-nav { margin-top: 0; padding-top: 0; flex-shrink: 0; }
 .game-viewport .unity-menu-nav img { height: clamp(28px, 5.5dvh, 64px); }
 
@@ -95,9 +101,7 @@ body:has(.game-viewport) {
 .game-viewport .deck-filters button { padding: 4px; font-size: 10px; }
 .game-viewport .pass-shell > .pass-shortcuts { margin: 8px 0 0; padding-top: 0; align-self: center; }
 .game-viewport .pass-overview { margin-top: 10px; padding: 10px 12px; }
-.game-viewport .pass-overview-footer { margin-top: 6px; }
-.game-viewport .pass-rules { margin-block: 6px; font-size: 12px; }
-.game-viewport .pass-track-head { position: static; padding-block: 10px; scrollbar-gutter: stable; overflow: hidden; }
+.game-viewport .pass-track-head { padding-block: 4px; scrollbar-gutter: stable; overflow: hidden; }
 .game-viewport .settings-panel { margin-top: 12px; }
 .game-viewport .settings-content { margin-top: 10px; }
 .game-viewport .collection-banners { margin: 12px 0; align-content: start; grid-auto-rows: max-content; padding-right: 6px; }
@@ -172,8 +176,6 @@ body:has(.game-viewport) {
   .game-viewport .pass-shell > .pass-shortcuts { justify-self: center; }
   .game-viewport .pass-track-head { grid-area: 1 / 2; align-self: end; }
   .game-viewport .pass-levels { grid-area: 2 / 2 / 7 / 3; }
-  .game-viewport .pass-rules { font-size: 11px; margin-block: 4px; }
-  .game-viewport .pass-overview-footer p { font-size: 12px; }
   .game-viewport :is(.pass-track-head,.pass-level) { gap: 6px; grid-template-columns: 58px minmax(0,1fr) minmax(0,1fr); }
   .game-viewport .pass-track-head > * { font-size: 12px; }
 }

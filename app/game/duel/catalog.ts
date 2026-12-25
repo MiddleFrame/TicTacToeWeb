@@ -49,6 +49,16 @@ const grants: Record<Deck, Build> = {
   echo: [["trace", "ring"], ["mirror", "twins"]],
 };
 const startingCards = decks.flatMap((deck) => grants[deck].flat());
+export const isStartingCard = (card: Trick) => startingCards.includes(card);
+
+const starterAlternatives: Record<Exclude<Deck, "basic">, Build> = {
+  fire: [["brand", "center", "step", "corner", "flank"], ["ember", "flash", "swap", "exchange", "leap"]],
+  ice: [["frost", "corner", "center", "rim", "flank"], ["slide", "fall", "follow", "swap", "exchange"]],
+  storm: [["bolt", "arc", "rim", "corner", "flank"], ["bridge", "exchange", "follow", "chain", "leap"]],
+  air: [["sail", "step", "center", "corner", "flank"], ["wind", "push", "exchange", "leap", "follow"]],
+  stone: [["wall", "center", "anchor", "rim", "corner"], ["slab", "block", "exchange", "leap", "follow"]],
+  echo: [["ring", "step", "flank", "trace", "corner"], ["mirror", "swap", "leap", "aid", "twins"]],
+};
 
 const inherited: Partial<Record<CardKind, Trick>> = {
   "full-house": "cut", shortage: "cut", "place-more": "pivot",
@@ -87,7 +97,8 @@ export function battlePresets(collection: BattleCollection, seat: Seat, deck: De
   const saved = collection.lineup.presets?.[seat]?.[deck];
   if (saved) return saved;
   const [a, b] = defaultsFor(deck).choices;
-  return { index: 0, choices: [starterBuild(deck, a), starterBuild(deck, b)] };
+  const second = deck === "basic" ? b : starterAlternatives[deck];
+  return { index: 0, choices: [starterBuild(deck, a), starterBuild(deck, second)] };
 }
 
 export function loadout(collection: BattleCollection, seat: Seat): Loadout {

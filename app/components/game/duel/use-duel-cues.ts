@@ -1,21 +1,12 @@
 import { useEffect, useRef } from "react";
 import type { PlaySound } from "../hooks/useGameAudio";
-import { useTurnBanner } from "../hooks/useTurnBanner";
 import type { useRound } from "./use-round";
 
-type Round = ReturnType<typeof useRound>;
+type Round = Pick<ReturnType<typeof useRound>, "table" | "move">;
 
 export function useDuelCues(round: Round, running: boolean, lesson: boolean, play?: PlaySound) {
   const { table, move } = round;
-  const { turn, phase } = table.game;
-  const { show, hide, player } = useTurnBanner();
   const previous = useRef(table);
-
-  useEffect(() => {
-    if (!running || lesson || phase !== "playing") return;
-    show(turn, table.turnNumber === 1 ? "opening" : "turn");
-    return hide;
-  }, [show, hide, running, lesson, phase, turn, table.turnNumber]);
 
   useEffect(() => {
     const before = previous.current;
@@ -26,5 +17,5 @@ export function useDuelCues(round: Round, running: boolean, lesson: boolean, pla
     return () => window.clearTimeout(timer);
   }, [table, move, running, play]);
 
-  return !lesson && running && player === turn ? player : null;
+  return !lesson && table.game.phase === "playing" ? table.turnNumber === 1 ? "opening" : "turn" : undefined;
 }

@@ -1,6 +1,8 @@
 import { operationRandom } from "../card-purchase.ts";
+import { squares } from "./patterns.ts";
+import { buildSquare } from "./effects.ts";
 import type { GameState, Player } from "../engine.ts";
-import { finishTurn, outcomes } from "./battle.ts";
+import { extraDamage, finishTurn, outcomes } from "./battle.ts";
 import { other, type Move, type Table } from "./cards.ts";
 
 type Choice = { move: Move } | { end: true };
@@ -49,6 +51,23 @@ function stalled(table: Table) {
   return table.turnNumber - table.lastScoreTurn >= table.game.scoreToWin;
 }
 
+function blockThreat(table: Table, enemy: Player) {
+  const { game, kits } = table;
+  if (table.unlock !== "split" || table.round < 2 || kits[enemy].deck !== "stone" || game.turn !== enemy) return 0;
+  let worst = 0;
+  for (let at = 0; at < game.board.length; at++) {
+    if (game.board[at] !== enemy) continue;
+    for (const to of squares(game, at, "block", kits[enemy].anchor)) {
+      if (to < at) continue;
+      const count = buildSquare(table, "block", at, to).game.clearingCells.length;
+      const damage = count + (table.bonus ? extraDamage(count) : 0);
+      if (game.scores[enemy] + damage >= game.scoreToWin) return 800;
+      worst = Math.max(worst, 25 * damage);
+    }
+  }
+  return worst;
+}
+
 function value(table: Table, actor: Player, defend: boolean) {
   const { game, kits } = table;
   const enemy = other(actor);
@@ -74,6 +93,7 @@ function value(table: Table, actor: Player, defend: boolean) {
   if (kits[actor].loan) score += 2;
   if (kits[enemy].chilled) score += 1;
   if (defend) {
+    score -= blockThreat(table, enemy);
     for (const line of runs(game.size)) {
       let open = 0;
       let threats = 0;

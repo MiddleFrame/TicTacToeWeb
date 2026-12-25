@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { levelCost, levelProgress, levelThreshold, migrateLegacyXp, passLevel } from "../../app/game/progression-curve.ts";
-import { awardExperience, availableClaims, initialPasses, normalizePass, normalizePasses, PASS_REWARDS } from "../../app/game/element-progression.ts";
+import { awardExperience, availableClaims, initialPasses, normalizePass, normalizePasses } from "../../app/game/element-progression.ts";
 import { applyLocalProgressionAction, cacheLocalPlayerProgress, initialLocalPlayerProgress, readLocalPlayerProgress } from "../../app/game/local-player-progress.ts";
 import { enqueueProgressOperation, readProgressOperations } from "../../app/game/progress-operation-queue.ts";
 import { flushProgressOperations } from "../../app/game/progress-sync.ts";
@@ -76,7 +76,6 @@ test("new reward placeholders cannot be claimed, including premium cosmetic mile
     passes[id].premium = true;
     assert.deepEqual(availableClaims(passes[id]), []);
   }
-  assert.ok(PASS_REWARDS.every(level => level.rewards.free.length === 0 && level.rewards.premium.length === 0));
   const f = await fixture(0);
   try {
     const { state } = await readElementProgress(f.db, "owner");
@@ -120,7 +119,10 @@ test("a cached old round, claim and purchase queue converges after migration and
     await assert.rejects(flushProgressOperations(storage, local, send), /lost-ack/);
     assert.equal(readProgressOperations(storage).length, 2);
     const synced = await flushProgressOperations(storage, local, send);
-    assert.deepEqual(synced.passes, local.passes);
+    const accounted = structuredClone(local.passes);
+    accounted.ice.practiceXp = 4;
+    accounted.regular.practiceXp = 37;
+    assert.deepEqual(synced.passes, accounted);
     assert.equal(synced.coins, local.coins);
     assert.equal(synced.passes.ice.xp, migrateLegacyXp(1102, "ice") + 3);
     assert.equal(synced.passes.ice.legacyXp, 1102);

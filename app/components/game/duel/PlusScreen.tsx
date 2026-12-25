@@ -37,8 +37,8 @@ function Match({ props, x, o, peer }: { props: Props; x: Loadout; o: Loadout; pe
   const { progression, mode, onMenu, active, playSfx } = props;
   const viewer = peer?.match.side ?? 1;
   const session: MatchSession = {
-    mode, viewer, deck: viewer === 1 ? x : o, peer, record: progression.recordRound,
-    experience: (result, draw) => <RoundExperience result={result} progression={progression} draw={draw} />,
+    mode, viewer, deck: viewer === 1 ? x : o, opponent: viewer === 1 ? o : x, peer, record: progression.recordRound, passes: progression.passes,
+    experience: (result, draw, automatic) => <RoundExperience result={result} progression={progression} draw={draw} automatic={automatic} />,
   };
   return <DuelPresentation.Provider value={{ en: language === "en", active, playSfx, onMenu, session }}>
     <Duel options={options(x, o)} seed={peer?.match.id} Lobby={MatchMenu} />

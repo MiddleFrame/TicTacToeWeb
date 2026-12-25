@@ -1,3 +1,4 @@
+@import "../paper.css";
 .figure-x { --silhouette: url("../../../../public/game/figures/cross.png"); }
 .figure-o { --silhouette: url("../../../../public/game/figures/zero.png"); }
 .ink-fire { --paint: linear-gradient(155deg,#211712 16%,#321b12 34%,#9f4d2b 59%,#b86a3c 72%,#52261b); }

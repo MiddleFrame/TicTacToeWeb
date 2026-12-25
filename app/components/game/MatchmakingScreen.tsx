@@ -122,7 +122,7 @@ function BoardMark({
   );
 }
 
-function MatchmakingAnimation({ failed, matched }: { failed: boolean; matched: boolean }) {
+export function MatchmakingAnimation({ failed, matched }: { failed: boolean; matched: boolean }) {
   const { activeMark, board, drawing, resolution, tokenPoints } = useMatchmakingAnimation(failed, matched);
   const searching = !matched && !failed;
   return (

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as builds from "../../app/game/duel/builds.ts";
+import * as battleRules from "../../app/game/duel/battle.ts";
 import * as cards from "../../app/game/duel/cards.ts";
 import * as catalog from "../../app/game/duel/catalog.ts";
+import * as proofs from "../../app/game/round-progression.ts";
+import * as paths from "../../app/game/path-rewards.ts";
 import * as presets from "../../app/game/duel/presets.ts";
 import * as puzzles from "../../app/game/duel/puzzles.ts";
 import * as local from "../../app/game/local-player-progress.ts";
@@ -20,6 +23,7 @@ function fixture(focus = null) {
   let snapshot = local.initialLocalPlayerProgress();
   if (focus) snapshot.battle.owned.push(focus);
   const { useElementProgression } = loadFrontendModule("app/components/game/hooks/useElementProgression.ts", {
+    "../../../game/round-progression": proofs, "../../../game/path-rewards": paths,
     react: progress.react, "../../../game/element-progression": passes, "../../../game/saved-decks": saved,
     "../../../game/duel/catalog": catalog, "../../../game/local-player-progress": local,
   }, { crypto });
@@ -39,8 +43,10 @@ function fixture(focus = null) {
     "./ink": { Sample: "card" }, "../window-motion": { motionWindow: () => ({}) }, "../Primitives": {},
   };
   const dialogs = load("dialogs.tsx", { ...common, react: page.react, "../../../game/duel/presets": presets,
+    "../../../game/duel/battle": battleRules,
     "../GameOverlays": {}, "../../../game/round-transition": {}, "./text": { duelText } });
-  const editor = load("deck-editor.tsx", { ...common, react: modal.react });
+  const editor = load("deck-editor.tsx", { ...common, react: modal.react,
+    "../../../game/duel/catalog": catalog, "../../../game/element-progression": passes });
   const { Lineup } = load("Lineup.tsx", { ...common, react: page.react, "../Image": {}, "./dialogs": dialogs,
     "./deck-editor": editor, "../../../game/duel/catalog": catalog, "./Duel": { splitDefaults: { unlock: "split" } } });
   function render() {
@@ -55,6 +61,9 @@ function fixture(focus = null) {
     const props = element(render(), n => n.type === editor.DeckEditor).props;
     return modal.render(() => editor.DeckEditor(props));
   }
+  function back() {
+    element(render(), n => n.type === dialogs.Sheet).props.back();
+  }
   function refresh(seat, deck) {
     const presets = catalog.battlePresets(snapshot.battle, seat, deck);
     presets.choices[1][1].reverse();
@@ -65,12 +74,54 @@ function fixture(focus = null) {
     progression.sync(snapshot);
     return presets;
   }
-  return { render, picker, edit, refresh, visits, storage, restored: () => local.readLocalPlayerProgress(storage).battle };
+  return { render, picker, edit, back, refresh, visits, storage, restored: () => local.readLocalPlayerProgress(storage).battle };
 }
 
 function button(root, label) {
   return element(root, n => n.type === "button" && (n.props["aria-label"] ?? n.props.children) === label).props;
 }
+
+test("a focused reward survives slot selection and the back button offers a durable save", () => {
+  const f = fixture("cut");
+  button(f.edit(), "Шаг").onClick();
+  assert.equal(button(f.edit(), "Косая")["aria-pressed"], true);
+  button(f.edit(), "Взять вместо «Шаг»").onClick();
+  f.back();
+  button(f.edit(), "Продолжить сборку").onClick();
+  assert.equal(button(f.edit(), "Косая")["aria-pressed"], true);
+  f.back();
+  button(f.edit(), "Сохранить").onClick();
+  const saved = catalog.loadout(f.restored(), "x");
+  assert.ok(saved.build[0].includes("cut"));
+  assert.ok(!saved.build[0].includes("step"));
+  assert.equal(readProgressOperations(f.storage).length, 1);
+});
+
+test("tapping the deck opens its build and a combo can jump directly to the second tier", () => {
+  const f = fixture();
+  button(f.picker("x"), "Ваша колода · Основа").onClick();
+  button(f.edit(), "Найти Обмен").onClick();
+  assert.equal(button(f.edit(), "Обмен")["aria-pressed"], true);
+  assert.equal(readProgressOperations(f.storage).length, 0);
+});
+
+test("the builder previews both XP outcomes of a legal replacement, with no change until saved", () => {
+  const f = fixture();
+  assert.ok(button(f.render(), "Готово"));
+  button(f.picker("x"), "Ваша колода · Следующая колода").onClick();
+  button(f.picker("x"), "Ваша колода · Собрать колоду").onClick();
+  const earned = () => element(f.edit(), n => n.type === "small").props.children.filter(v => typeof v === "string").join("");
+  assert.match(earned(), /Основа \+18 \/ \+6 · Эхо \+12 \/ \+4/);
+  button(f.edit(), "След").onClick();
+  button(f.edit(), "Край").onClick();
+  assert.match(earned(), /Основа \+21 \/ \+7 · Эхо \+9 \/ \+3/);
+  assert.equal(readProgressOperations(f.storage).length, 0);
+  button(f.edit(), "Взять вместо «След»").onClick();
+  assert.match(earned(), /Основа \+21 \/ \+7 · Эхо \+9 \/ \+3/);
+  button(f.edit(), "Сохранить сборку").onClick();
+  assert.ok(button(f.render(), "Готово"));
+  assert.ok(!catalog.loadout(f.restored(), "x").build[0].includes("trace"));
+});
 
 test("changing both seats saves one operation and restores the chosen collections after restart", () => {
   const f = fixture();
@@ -100,12 +151,12 @@ test("inspecting a locked card cannot equip it, and an interrupted save keeps th
   button(f.edit(), "Взять вместо «Шаг»").onClick();
   const write = f.storage.setItem;
   f.storage.setItem = () => { throw Error("quota"); };
-  button(f.edit(), "Готово").onClick();
+  button(f.edit(), "Сохранить сборку").onClick();
   assert.equal(element(f.render(), n => n.props.role === "alert").type, "p");
   assert.equal(readProgressOperations(f.storage).length, 0);
   assert.equal(catalog.loadout(f.restored(), "x").deck, "basic");
   f.storage.setItem = write;
-  button(f.edit(), "Готово").onClick();
+  button(f.edit(), "Сохранить сборку").onClick();
   const restored = catalog.loadout(f.restored(), "x");
   assert.equal(restored.deck, "fire");
   assert.deepEqual(restored.build[0], ["spark", "brand", "corner", "center", "flank"]);
@@ -119,7 +170,7 @@ test("from a newly opened tier II card the editor previews its own element, requ
   assert.equal(element(preview, n => n.type === "strong").props.children[0], "Запал");
   assert.equal(readProgressOperations(f.storage).length, 0);
   element(f.edit(), n => n.props.className === "primary-button").props.onClick();
-  button(f.edit(), "Готово").onClick();
+  button(f.edit(), "Сохранить сборку").onClick();
   const { deck, build } = catalog.loadout(f.restored(), "x");
   assert.equal(deck, "fire");
   assert.equal(build[1][0], "fuse");
@@ -147,7 +198,7 @@ test("refreshing the other build while editing keeps the local card and the newl
   button(f.edit(), "Центр").onClick();
   button(f.edit(), "Взять вместо «Шаг»").onClick();
   const other = f.refresh("x", "fire");
-  button(f.edit(), "Готово").onClick();
+  button(f.edit(), "Сохранить сборку").onClick();
   const { choices } = catalog.battlePresets(f.restored(), "x", "fire");
   assert.equal(choices[0][0][3], "center");
   assert.deepEqual(choices[1], other.choices[1]);
@@ -160,6 +211,6 @@ test("a newly selected cloud deck cannot retarget an open local editor", () => {
   f.edit();
   f.refresh("x", "ice");
   assert.equal(elements(f.edit(), n => n.type === "button" && n.props.children?.includes?.("Постановка")).length, 1);
-  button(f.edit(), "Готово").onClick();
+  button(f.edit(), "Сохранить сборку").onClick();
   assert.equal(f.restored().lineup.x, "basic");
 });

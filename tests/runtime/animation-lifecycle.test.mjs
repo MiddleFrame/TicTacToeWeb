@@ -84,6 +84,7 @@ test("the first turn waits for the previous sheet and cannot outlive the turn or
   assert.equal(render().player, 2);
   hooks.unmount();
   assert.equal(clock.timers.size, 0);
+  assert.equal(hooks.writesAfterUnmount(), 0);
 });
 
 test("matchmaking retains only live timer handles across 10000 completed waits", async () => {
@@ -224,6 +225,7 @@ test("purchase refresh keeps transfer kinds identity for the same drops", () => 
     "../../game/progression-copy": { progressionCopy: { en: {} } },
     "./CardDeckTransfer": { CardDeckTransfer: "CardDeckTransfer" },
     "./CardPurchaseReveal": { CardPurchaseReveal: "CardPurchaseReveal" },
+    "./pass-material": { printFor: () => ({}) },
     "./DuplicateDust": { DuplicateDust: "DuplicateDust" },
   });
   const props = {

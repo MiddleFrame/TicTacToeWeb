@@ -111,7 +111,7 @@ test("purchase validation rejects malformed requests and always buys for the aut
   assert.deepEqual(calls, []);
   const id = crypto.randomUUID();
   assert.equal((await route.POST(request("/api/store/purchase", { operationId: id, count: 1, collectionId: "ice", userId: "victim", progressionVersion: 2 }))).status, 200);
-  assert.deepEqual(calls, [["owner", id, 1, "ice", 2]]);
+  assert.deepEqual(calls, [["owner", id, 1, "ice", 2, undefined]]);
 });
 
 test("disabled legacy import returns server progress without consuming a forged local wallet", async () => {

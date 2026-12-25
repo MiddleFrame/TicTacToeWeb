@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PlaySound } from "../hooks/useGameAudio";
-import { flightMs, hitMs, staggerMs } from "../damage-flight.ts";
+import { duelTiming, flyingCells, movesPiece } from "../damage-flight.ts";
 import { finishTurn, play } from "../../../game/duel/battle.ts";
 import { legalMoves } from "../../../game/duel/targets.ts";
 import { seededSearch, type Strategy } from "../../../game/duel/bot.ts";
@@ -10,7 +10,7 @@ import type { MatchSession } from "./presentation";
 import { other, type Move, type Table } from "../../../game/duel/cards.ts";
 
 type Frame = { table: Table; move?: Move };
-type Round = { frame: Frame; hits: number; previous: Frame[]; effect: "clear" | "grow" | "pass" | null };
+type Round = { frame: Frame; hits: number; previous: (Frame & { commandCount: number })[]; effect: "clear" | "grow" | "pass" | null; commands: Command[]; first: Table["game"]["turn"] };
 
 export function address(index: number, size: number) {
   return String.fromCharCode(65 + index % size) + (1 + Math.floor(index / size));
@@ -23,18 +23,23 @@ function advance(state: Round, command: Command, auto = false): Round {
   const growing = table.game.size < next.game.size;
   return {
     hits: 0,
-    previous: table.game.turn === 1 && !auto ? [...state.previous, state.frame] : state.previous,
+    first: state.first,
+    commands: [...state.commands, command],
+    previous: table.game.turn === 1 && !auto ? [...state.previous, { ...state.frame, commandCount: state.commands.length }] : state.previous,
     frame: { table: next, move: "move" in command && !growing ? command.move : undefined },
     effect: growing ? "grow" : next.lastCells.length ? "clear" : null,
   };
 }
 
 function initial(start: () => Table): Round {
-  return { frame: { table: start() }, hits: 0, previous: [], effect: null };
+  const table = start();
+  return { frame: { table }, hits: 0, previous: [], effect: null, first: table.game.turn, commands: [] };
 }
 
-export function requestBotChoice(table: Table, strategy: Strategy, seed: string, commit: (choice: Command) => void) {
-  const earliest = performance.now() + 740;
+const reactionMs = 410;
+
+export function requestBotChoice(table: Table, strategy: Strategy, seed: string, commit: (choice: Command) => void, wait = reactionMs) {
+  const earliest = performance.now() + wait;
   const search = seededSearch(table, strategy, seed, false);
   let cancelled = false;
   let timer = setTimeout(think, 0);
@@ -67,8 +72,30 @@ type Timeline = {
   impacts: number;
 };
 
-function playSequence(track: Timeline, finish: () => void, hit: (count: number) => void, playSfx?: PlaySound) {
-  const count = track.frame.table.lastCells.length;
+function moveDuration(move?: Move) {
+  return movesPiece(move) ? 255 : 230;
+}
+
+export function useMoveDelay(frame: Frame, active: boolean) {
+  const exposure = useRef({ frame, elapsed: 0, start: 0 });
+  useEffect(() => {
+    if (!active || !frame.move || frame.table.lastCells.length) return;
+    const elapsed = exposure.current.frame === frame ? exposure.current.elapsed : 0;
+    const visible = { frame, elapsed, start: performance.now() };
+    exposure.current = visible;
+    return () => { visible.elapsed += performance.now() - visible.start; };
+  }, [active, frame]);
+  return useCallback(() => {
+    const visible = exposure.current;
+    if (visible.frame !== frame || !frame.move || frame.table.lastCells.length) return 0;
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 80 : moveDuration(frame.move);
+    return Math.max(0, duration - visible.elapsed - (performance.now() - visible.start));
+  }, [frame]);
+}
+
+export function playSequence(track: Timeline, finish: () => void, hit: (count: number) => void, playSfx?: PlaySound, bot = false) {
+  const count = flyingCells(track.frame.table).length;
+  const motion = duelTiming(count, track.frame.move);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const started = performance.now();
   const timers = new Set<number>();
@@ -83,16 +110,17 @@ function playSequence(track: Timeline, finish: () => void, hit: (count: number) 
     if (!track.elapsed) playSfx?.("erase", .31);
     for (let i = track.impacts + 1; i <= count; i++) {
       if (reduced && i < count) continue;
-      schedule(reduced ? 60 : hitMs + (i - 1) * staggerMs, () => {
+      schedule(reduced ? 60 : motion.hit + (i - 1) * motion.gap, () => {
         track.impacts = i;
         playSfx?.("impact", .46);
         hit(i);
       });
     }
   }
-  const motion = track.effect === "grow" ? 560 : flightMs + 80 + (count - 1) * staggerMs;
-  const discard = track.effect === null || track.effect === "pass";
-  schedule(discard ? reduced ? 80 : 270 : reduced ? 180 : motion, finish);
+  const pass = bot && (count || !track.frame.move) ? 90 : moveDuration(track.frame.move);
+  const stage = track.effect === "grow" ? 560 : track.effect === "clear" ? motion.finish : pass;
+  const brief = track.effect === "clear" || track.effect === "grow" ? 180 : 80;
+  schedule(reduced ? brief : stage, finish);
   return () => {
     track.elapsed += performance.now() - started;
     timers.forEach((id) => window.clearTimeout(id));
@@ -102,6 +130,7 @@ function playSequence(track: Timeline, finish: () => void, hit: (count: number) 
 
 export function useRound(start: () => Table, active: boolean, strategy: Strategy, autoEnd: boolean, seed = "0", playSfx?: PlaySound, session?: MatchSession) {
   const progress = useRef<Timeline | null>(null);
+  const thinking = useRef<{ frame: Frame; elapsed: number } | null>(null);
   const [state, setState] = useState(() => initial(start));
   const { frame, effect: phase } = state;
   const { table } = frame;
@@ -111,15 +140,23 @@ export function useRound(start: () => Table, active: boolean, strategy: Strategy
   const waiting = table.game.turn !== viewing && table.game.phase === "playing";
   const botTurn = waiting && mode === "bot";
   const effect = state.effect === "pass" ? null : state.effect;
-  const passing = state.effect === "pass" || (autoEnd && table.game.phase === "playing" && !botTurn && table.played.length > 0 && !legalMoves(table).length);
+  const passing = state.effect === "pass" || ((autoEnd || botTurn) && table.game.phase === "playing" && table.played.length > 0 && !legalMoves(table).length);
 
   useEffect(() => {
     if (!effect && !passing) progress.current = null;
     if (!active || (!botTurn && !passing && !effect)) return;
-    if (!effect && botTurn) {
-      return requestBotChoice(table, strategy, seed, (choice) => {
+    if (!effect && botTurn && !passing) {
+      if (thinking.current?.frame !== frame) thinking.current = { frame, elapsed: 0 };
+      const current = thinking.current;
+      const started = performance.now();
+      const wait = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 260 : reactionMs;
+      const cancel = requestBotChoice(table, strategy, seed, (choice) => {
         setState((now) => now.frame === frame ? advance(now, choice) : now);
-      });
+      }, Math.max(0, wait - current.elapsed));
+      return () => {
+        current.elapsed += performance.now() - started;
+        cancel();
+      };
     }
     if (progress.current?.frame !== frame || progress.current.effect !== phase) {
       progress.current = { frame, effect: phase, elapsed: 0, impacts: 0 };
@@ -127,27 +164,28 @@ export function useRound(start: () => Table, active: boolean, strategy: Strategy
     const finish = () => setState((now) => now.frame !== frame || now.effect !== phase ? now
       : effect ? { ...now, effect: null } : advance(now, { end: true }, !practice || phase !== "pass"));
     const hit = (hits: number) => setState((now) => now.frame === frame && now.effect === "clear" ? { ...now, hits } : now);
-    return playSequence(progress.current, finish, hit, playSfx);
+    return playSequence(progress.current, finish, hit, playSfx, botTurn);
   }, [active, botTurn, passing, effect, table, frame, phase, strategy, seed, playSfx, practice]);
 
+  const delay = useMoveDelay(frame, active && !!peer);
+  const { incoming: action, consume, match } = peer ?? {};
   useEffect(() => {
-    const action = peer?.incoming;
-    if (!active || !peer || !action || effect || passing || table.game.phase !== "playing") return;
+    if (!active || !match || !consume || !action || effect || passing || table.game.phase !== "playing") return;
     let current = true;
     const timer = window.setTimeout(() => {
       if (!current) return;
       current = false;
-      if (waiting && accepts(peer.match, table, action, other(viewing))) {
+      if (waiting && accepts(match, table, action, other(viewing))) {
         setState((now) => now.frame !== frame || now.effect ? now : "end" in action.command
           ? { ...now, effect: "pass" } : advance(now, action.command, true));
       }
-      peer.consume(action);
-    }, 0);
+      consume(action);
+    }, waiting && "move" in action.command ? delay() : 0);
     return () => {
       current = false;
       window.clearTimeout(timer);
     };
-  }, [active, peer, effect, passing, table, frame, viewing, waiting]);
+  }, [active, action, consume, match, delay, effect, passing, table, frame, viewing, waiting]);
 
   function send(command: Command) {
     if (!active || effect || waiting || passing || table.game.phase !== "playing") return;
@@ -164,11 +202,12 @@ export function useRound(start: () => Table, active: boolean, strategy: Strategy
     setState((now) => {
       if (now.effect === "pass") return { ...now, effect: null };
       const frame = now.previous.at(-1);
-      return frame ? { frame, hits: 0, previous: now.previous.slice(0, -1), effect: null } : now;
+      return frame ? { ...now, frame, hits: 0, commands: now.commands.slice(0, frame.commandCount), previous: now.previous.slice(0, -1), effect: null } : now;
     });
   }, [practice]);
 
   return {
+    first: state.first, commands: state.commands,
     ...state.frame, hits: state.hits, send, undo, waiting, viewing, passing, collecting: effect === "clear", growing: effect === "grow",
     canUndo: state.previous.length > 0, reset: () => setState(initial(start)),
   };

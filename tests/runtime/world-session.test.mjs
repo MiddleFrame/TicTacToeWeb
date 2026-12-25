@@ -1,5 +1,8 @@
 import * as savedDecks from "../../app/game/saved-decks.ts";
 import * as catalog from "../../app/game/duel/catalog.ts";
+import * as records from "../../app/game/round-progression.ts";
+import * as proofs from "../../app/game/duel/record.ts";
+import * as paths from "../../app/game/path-rewards.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as collections from "../../app/game/collections.ts";
@@ -25,6 +28,9 @@ function sessionFixture(client, storage = memoryStorage()) {
   let restoreCloud;
   const react = { ...hooks.react, createContext: () => ({ Provider: "session-provider" }) };
   const progression = loadFrontendModule("app/components/game/hooks/useElementProgression.ts", {
+    "../../../game/round-progression": records,
+    "../../../game/duel/record": proofs,
+    "../../../game/path-rewards": paths,
     react, "../../../game/element-progression": elementProgress, "../../../game/saved-decks": savedDecks,
     "../../../game/duel/catalog": catalog, "../../../game/local-player-progress": localProgress,
   }, { crypto });
@@ -50,6 +56,7 @@ function sessionFixture(client, storage = memoryStorage()) {
     "../../../game/element-progression": elementProgress,
     "../../../game/local-progress-commit": localCommit,
     "./useElementProgression": progression,
+    "./usePlayBilling": { usePlayBilling: () => ({ android: false }) },
   }, { ...clock.globals, crypto });
   const { GameSessionProvider } = loadFrontendModule("app/components/game/GameSessionProvider.tsx", {
     react, "react/jsx-runtime": jsxRuntime,
@@ -156,6 +163,21 @@ test("an unreadable newer save is preserved before starting a local session or a
   assert.equal(localStorage.getItem(LOCAL_STATE_KEY), raw);
   hooks.unmount();
   assert.equal(clock.timers.size, 0);
+});
+
+test("an unrecordable round cannot credit XP or trap later operations in FIFO", async () => {
+  const f = sessionFixture();
+  f.render("tttp");
+  await f.clock.tickTimer();
+  const { progression } = f.render("tttp").collection;
+  const deck = catalog.loadout(progression.battle, "x");
+  const proof = { v: 1, seed: crypto.randomUUID(), first: 1, round: 1, viewer: 1,
+    opponent: catalog.loadout(progression.battle, "o"), commands: Array.from({ length: 2050 }, () => ({ end: true })) };
+  await assert.rejects(progression.recordRound(crypto.randomUUID(), deck, "win", "bot", proof), /invalid-round-record/);
+  assert.equal(localProgress.readLocalPlayerProgress(f.storage).passes.regular.xp, 0);
+  assert.ok(progression.saveBuild({ seat: "x", deck: "fire" }));
+  assert.deepEqual(queue.readProgressOperations(f.storage).map(op => op.input.type), ["save-build"]);
+  f.hooks.unmount();
 });
 
 test("a saved build and both results use one profile, the played cards and the original operation order", async () => {

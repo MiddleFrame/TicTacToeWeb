@@ -624,3 +624,24 @@ test("lost Google rotation replies permit an explicit retry but never move a que
     }
   }
 });
+
+test("only the current sync decision goes on the wire, never a stored instruction to skip", async () => {
+  const f = clientFixture(true);
+  const sent = [];
+  f.respond(async (url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push([new URL(url).pathname, body.operationId, body.reconcile]);
+    return Response.json({ progress: f.server, operationId: body.operationId });
+  });
+  const a = crypto.randomUUID();
+  const b = crypto.randomUUID();
+  const cmd = { type: "progression", id: a, input: { type: "take-path", reconcile: { keep: "reward-unavailable" } } };
+  const decision = { owner: f.server.accountId, id: a, v: 1, keep: "reward-unavailable" };
+  const pack = { type: "purchase", id: b, count: 5, collectionId: "tiers-v1/ice", progressionVersion: 2 };
+  const skip = { ...decision, id: b, keep: "insufficient-coins" };
+  await f.client.sendCloudProgressOperation(cmd);
+  const result = await f.client.sendCloudProgressOperation(cmd, decision);
+  assert.equal(result.operationId, a);
+  await f.client.sendCloudProgressOperation(pack, skip);
+  assert.deepEqual(sent, [["/api/progression", a, undefined], ["/api/progression", a, decision], ["/api/store/purchase", b, skip]]);
+});

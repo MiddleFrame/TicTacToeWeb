@@ -46,8 +46,8 @@ async function signIn(current, input) {
   if (!session) {
     if (!current || accountId || protectedOwner) throw new TransferConflict();
     const linked = await connectGoogleIdentity(owner, subject, email);
-    if (linked.userId !== owner) throw new TransferConflict();
-    return { progress: await getPlayerProgress(owner), sessionToken: linked.sessionToken, email, restore: false };
+    if ((await findAccountByUserId(linked.userId))?.status !== "active") throw new TransferConflict();
+    return { progress: await getPlayerProgress(linked.userId), sessionToken: linked.sessionToken, email, restore: false };
   }
   if (pending) {
     if (await previousImport(env.DB, session.owner)) throw new TransferConflict();

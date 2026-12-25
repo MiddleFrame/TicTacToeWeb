@@ -44,6 +44,79 @@ function choice(table, card) {
   return selected;
 }
 
+test("the anchor that stays on the board never flies to the health bar or sounds a third hit", async () => {
+  const index = puzzles.findIndex(p => p.trick === "anchor");
+  const [pin, finish] = puzzles[index].solution;
+  const start = battle.play(startPuzzle(index), pin);
+  const g = game(start, { lesson: true });
+  g.render().send({ move: finish });
+  const frame = g.render();
+  assert.equal(frame.table.game.lastGain, 2);
+  assert.deepEqual(timing.flyingCells(frame.table), [3, 5]);
+  assert.equal(frame.table.game.board[4], 1);
+  assert.equal((await g.step()).hits, 1);
+  assert.equal((await g.step()).hits, 2);
+  assert.equal((await g.step()).collecting, false);
+  assert.deepEqual(g.audio.filter(sound => sound === "impact"), ["impact", "impact"]);
+  g.hooks.unmount();
+  assert.equal(g.clock.timers.size, 0);
+});
+
+test("hits follow the moving edge of the health bar and the final one carries every bonus", () => {
+  const rect = left => ({ getBoundingClientRect: () => ({ top: 100, left, width: 100, height: 20 }) });
+  const flights = timing.buildFlights([0, 1, 2, 3], 1, 6, [rect(0), rect(20), rect(40), rect(60)], rect(100),
+    hits => (4 + timing.pendingDamage(6, 4, hits)) / 10);
+  assert.deepEqual(flights.map((flight, i) => flight.dx + i * 20 + 50), [190, 180, 170, 140]);
+  assert.equal(timing.pendingDamage(6, 4, 0), 6);
+  assert.equal(timing.pendingDamage(6, 4, 5), 0);
+  assert.equal(timing.pendingDamage(0, 4, 1), 0);
+  const simple = timing.duelTiming(3, { card: "place", at: 1 });
+  const shift = timing.duelTiming(3, { card: "wind", at: 2, to: 1 });
+  const longest = timing.duelTiming(18 * 18, { card: "step", at: 1, to: 0 });
+  assert.ok(simple.last < shift.last && shift.last <= longest.finish);
+  assert.ok(longest.finish < 1100);
+});
+
+test("the bot considers a forced finish once and returns a fresh hand within a simple turn", async () => {
+  const start = battle.duel({ x: "basic", o: "basic", unlock: "split", deal: { seed: "3" } });
+  const g = game(start);
+  g.render().send({ move: { card: "place", at: 4 } });
+  let round = g.render();
+  const frames = [];
+  for (let i=0; (round.waiting || round.passing) && i<15; i++) {
+    round = await g.step();
+    frames.push(round);
+  }
+  assert.equal(round.table.turnNumber, 3);
+  assert.equal(round.waiting, false);
+  assert.equal(dealt(round.table.kits[1]).length, 3);
+  assert.ok(frames.some(r => r.waiting && r.table.played.length === 1 && r.passing));
+  assert.deepEqual(Array.from(round.commands, c => Object.keys(c)[0]), ["move","end","move","end"]);
+  const elapsed = g.clock.globals.performance.now();
+  assert.ok(elapsed >= 800 && elapsed <= 950, String(elapsed));
+  g.hooks.unmount();
+  assert.equal(g.clock.timers.size, 0);
+});
+
+test("a pause in bot thinking spends only the unfinished part of the reaction", async () => {
+  const start = battle.duel({ x: "basic", o: "basic", unlock: "split", deal: { seed: "3" } });
+  const g = game(start);
+  g.render().send({ move: { card: "place", at: 4 } });
+  g.render();
+  await g.step();
+  await g.step();
+  const wait = [...g.clock.timers.values()][0].duration;
+  assert.ok(wait > 220);
+  await g.clock.tickFrame(220);
+  g.render(false);
+  await g.clock.tickFrame(9000);
+  g.render();
+  await g.step();
+  assert.equal([...g.clock.timers.values()][0].duration, wait - 220);
+  g.hooks.unmount();
+  assert.equal(g.hooks.writesAfterUnmount(), 0);
+});
+
 test("complete a human turn, pause and exit during bot search without any queued move changing the hand", async () => {
   const start = battle.duel({ x: "stone", o: "echo", unlock: "split", deal: { seed: "3" } });
   const g = game(start);
@@ -356,4 +429,42 @@ test("cancelled remote move processing cannot consume a queued action on pause o
   assert.equal(o.hooks.writesAfterUnmount(), 0);
   assert.equal(queues[1].length, 1);
   x.hooks.unmount();
+});
+
+test("Photon orders queued during sleep play the two steps of a slide in sequence without resetting on render", async () => {
+  const index = puzzles.findIndex(p => p.solution[0].card === "sail");
+  const opening = startPuzzle(index);
+  const [sail, wind] = puzzles[index].solution;
+  const match = { room: "test", id: crypto.randomUUID() + "/" + crypto.randomUUID(), side: 1 };
+  const actions = [network.actionFor(match, opening, { move: sail }),
+    network.actionFor(match, battle.play(opening, sail), { move: wind })];
+  for (const reduced of [false, true]) {
+    const queue = [...actions];
+    const consume = a => assert.equal(queue.shift(), a);
+    const remote = { ...match, side: 2 };
+    const session = { mode: "online", viewer: 2, get peer() { return { match: remote, consume, incoming: queue[0] }; } };
+    const g = game(opening, { session, reduced });
+    g.render(false);
+    assert.equal(g.clock.timers.size, 0);
+    g.render();
+    assert.equal((await g.step()).move.card, "sail");
+    const [timer] = g.clock.timers.values();
+    assert.ok(reduced ? timer.duration > 0 && timer.duration < 100 : timer.duration >= 235 && timer.duration <= 300);
+    await g.clock.tickFrame(22);
+    g.render();
+    assert.equal([...g.clock.timers.values()][0], timer);
+    g.render(false);
+    assert.equal(g.clock.timers.size, 0);
+    timer.callback();
+    assert.equal(queue.length, 1);
+    await g.clock.tickFrame(350);
+    g.render();
+    assert.equal([...g.clock.timers.values()][0].duration, timer.duration - 22);
+    const end = await g.step();
+    assert.equal(end.move.card, "wind");
+    assert.equal(end.collecting, true);
+    assert.equal(queue.length, 0);
+    g.hooks.unmount();
+    assert.equal(g.clock.timers.size, 0);
+  }
 });

@@ -20,6 +20,8 @@ const sharedRoutes: Record<string, readonly string[]> = {
   "result:battle": ["duel-card-0", "duel-card-1", "duel-card-2"],
   "menu:lineup": ["deck-art"],
   "lineup:menu": ["deck-art"],
+  "league:menu": ["rank-medal"],
+  "menu:league": ["rank-medal"],
   "lineup:collection": ["deck-art"],
   "collection:lineup": ["deck-art"],
   "menu:passes": ["paths"],
@@ -280,7 +282,7 @@ export function motionWindow(name: string) {
           delete node.dataset.motionPaired;
           delete node.dataset.deckReturn;
           delete node.dataset.collectionMorph;
-        }, 1100);
+        }, name === "menu" ? 1350 : 1100);
       });
       return () => {
         active = false;

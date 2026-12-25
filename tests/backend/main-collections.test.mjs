@@ -57,6 +57,49 @@ test("seven collections cover 60 distinct cards and both starting builds are leg
   assert.throws(() => cardsInCollection("basic"), /unknown-collection/);
 });
 
+test("new elemental alternatives differ from the first build without replacing saved builds on either seat", () => {
+  const fresh = battleCollection([]);
+  const firstBuilds = {
+    fire: [["spark", "brand", "corner", "step", "flank"], ["ember", "flash", "leap", "follow", "swap"]],
+    ice: [["frost", "thaw", "center", "flank", "corner"], ["slide", "fall", "aid", "exchange", "swap"]],
+    storm: [["arc", "bolt", "step", "corner", "flank"], ["chain", "bridge", "leap", "aid", "swap"]],
+    air: [["crossing", "sail", "flank", "rim", "corner"], ["wind", "push", "follow", "leap", "swap"]],
+    stone: [["anchor", "wall", "corner", "center", "flank"], ["slab", "block", "leap", "aid", "swap"]],
+    echo: [["trace", "ring", "center", "corner", "flank"], ["mirror", "twins", "exchange", "follow", "swap"]],
+  };
+  const previous = {
+    fire: [["brand", "center", "rim", "corner", "flank"], ["ember", "flash", "swap", "exchange", "leap"]],
+    ice: [["frost", "corner", "step", "rim", "flank"], ["slide", "fall", "follow", "swap", "leap"]],
+    storm: [["bolt", "center", "rim", "corner", "flank"], ["bridge", "exchange", "follow", "swap", "leap"]],
+    air: [["sail", "step", "center", "corner", "flank"], ["wind", "swap", "exchange", "leap", "follow"]],
+    stone: [["wall", "step", "anchor", "rim", "corner"], ["slab", "swap", "exchange", "leap", "follow"]],
+    echo: [["ring", "step", "flank", "rim", "corner"], ["mirror", "swap", "leap", "aid", "follow"]],
+  };
+  for (const [deck, original] of Object.entries(previous)) for (const seat of ["x", "o"]) {
+    const defaults = battlePresets(fresh, seat, deck);
+    const [first, second] = defaults.choices;
+    assert.equal(defaults.index, 0);
+    assert.deepEqual(first, firstBuilds[deck], deck);
+    assert.notDeepEqual(second, original, deck);
+    assert.ok(second.flat().filter(card => cardCollection(card) === deck).length >= 3, deck);
+    assert.ok(second.flat().filter(card => !first.flat().includes(card)).length >= 2, deck);
+    const saved = { index: 1, choices: [first, original] };
+    const lineup = { x: deck, o: deck, presets: { [seat]: { [deck]: saved } } };
+    const restored = storedBattle([], { version: 1, lineup });
+    assert.deepEqual(battlePresets(restored, seat, deck), saved);
+    assert.deepEqual(loadout(restored, seat), { deck, build: original });
+    assert.deepEqual(battlePresets(restored, seat === "x" ? "o" : "x", deck), defaults);
+  }
+  for (const seat of ["x", "o"]) {
+    assert.deepEqual(battlePresets(fresh, seat, "stone").choices[1],
+      [["wall", "center", "anchor", "rim", "corner"], ["slab", "block", "exchange", "leap", "follow"]]);
+    assert.deepEqual(battlePresets(fresh, seat, "basic"), { index: 0, choices: [
+      [["corner", "flank", "step", "center", "rim"], ["swap", "leap", "follow", "exchange", "aid"]],
+      [["flank", "center", "corner", "step", "rim"], ["swap", "exchange", "leap", "follow", "aid"]],
+    ] });
+  }
+});
+
 test("only legacy IDs and correctly namespaced inventory grant ownership", () => {
   const clean = storedBattle([]);
   assert.deepEqual(storedBattle(["bonfire", BATTLE_PACK + "full-house", BATTLE_PACK + "freeze-cell", "tiers-v2/fuse"]), clean);
@@ -227,7 +270,12 @@ test("a previous offline purchase survives the update, lost acknowledgements and
   assert.deepEqual(done.deckLibrary, old.deckLibrary);
   assert.equal(done.coins, 1700);
   assert.equal(done.coins, local.coins);
-  assert.deepEqual(done.passes, local.passes);
+  const confirmed = structuredClone(local.passes);
+  for (const id of ["regular", "ice"]) {
+    assert.equal(confirmed[id].pendingPath, true);
+    delete confirmed[id].pendingPath;
+  }
+  assert.deepEqual(done.passes, confirmed);
   assert.equal(done.passes.fire.xp, 135);
   assert.deepEqual(done.battle, local.battle);
   assert.deepEqual(items().sort(), ["place-around-freeze", BATTLE_PACK + "fuse"]);

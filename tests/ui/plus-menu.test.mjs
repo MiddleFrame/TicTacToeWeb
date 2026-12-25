@@ -13,6 +13,7 @@ test("Plus starts standard matches with no separate mode or extra primary button
     "react/jsx-runtime": jsxRuntime,
     "../../game/localization": { useLocalization: () => ({ t: (key) => key }) },
     "./MenuFrame": { MenuFrame: "menu", PlusLogo: "logo" },
+    "./hooks/useMenuRank": { useMenuRank: () => undefined },
     "./ElementProgress": { PassShortcuts: "passes" },
     "./Image": { Image: "image" },
   });

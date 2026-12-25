@@ -1,0 +1,120 @@
+import { validLoadout, storedBattle } from "../../app/game/duel/catalog.ts";
+import { MATCH_LIMIT_MS, RULESET } from "../../app/game/league/match.ts";
+import { distance, DAY } from "../../app/game/league/season.ts";
+import { RequestError, requireSession } from "../player.mjs";
+import { cooldown, standing } from "./ranking.mjs";
+import { active, startGame } from "./games.mjs";
+
+const TICKET_LIFE = 18_000;
+const LIMIT = 96;
+const MAX_WAITING = 160;
+
+export function available(season, now) {
+  return now >= season.start && now < season.end - MATCH_LIMIT_MS;
+}
+
+function permitted(db, player, deck) {
+  const items = db.prepare("SELECT item_id FROM inventory WHERE user_id=? AND quantity>0").all(player);
+  return validLoadout(deck, storedBattle(items.map(r => r.item_id)).owned);
+}
+
+function recent(db, player, now) {
+  const rows = db.prepare(`SELECT b.player FROM rank_seats a JOIN rank_seats b
+    ON a.match=b.match AND a.side!=b.side WHERE a.player=? AND a.finished>?
+    ORDER BY a.finished DESC,a.match`).all(player, now - DAY);
+  const met = new Map();
+  for (const [index, row] of rows.entries()) {
+    const entry = met.get(row.player) ?? { count: 0, recent: index < 2 };
+    entry.count++;
+    met.set(row.player, entry);
+  }
+  return met;
+}
+
+function candidate(a, others, now, opponents) {
+  const met = opponents(a.player);
+  let nearest = Infinity;
+  let found = null;
+  for (const b of others) {
+    if (b.player === a.player) continue;
+    const past = met.get(b.player);
+    if (past?.count >= 3) continue;
+    const repeat = past && (past.recent || opponents(b.player).get(a.player)?.recent);
+    const gap = distance(a, b, now, repeat);
+    if (gap >= nearest) continue;
+    nearest = gap;
+    found = b;
+  }
+  return found;
+}
+
+function validTicket(db, ticket, now) {
+  try {
+    const { player, login } = ticket;
+    return requireSession(db, { user: player, hash: login }, now).binding &&
+      permitted(db, player, JSON.parse(ticket.deck)) && !active(db, player);
+  } catch (error) {
+    if (error instanceof RequestError) return false;
+    throw error;
+  }
+}
+
+export function prune(db, season, now) {
+  db.prepare("DELETE FROM rank_queue WHERE season!=? OR rules!=? OR seen<=? OR ?=0")
+    .run(season.id, RULESET, now - TICKET_LIFE, Number(available(season, now)));
+}
+
+export function pairQueue(db, season, now) {
+  prune(db, season, now);
+  const queue = db.prepare("SELECT * FROM rank_queue ORDER BY joined,ticket").all();
+  if (queue.length < 2) return;
+  let room = LIMIT - db.prepare("SELECT COUNT(*) AS n FROM rank_matches WHERE finished IS NULL").get().n;
+  const waiting = new Map(queue.map(ticket => [ticket.player, ticket]));
+  const cache = new Map();
+  function opponents(id) {
+    if (!cache.has(id)) cache.set(id, recent(db, id, now));
+    return cache.get(id);
+  }
+  for (const a of queue) {
+    if (room <= 0 || waiting.size < 2) return;
+    if (!waiting.has(a.player)) continue;
+    const b = candidate(a, waiting.values(), now, opponents);
+    if (!b) continue;
+    const invalid = [a,b].filter(t => !validTicket(db, t, now));
+    if (!invalid.length) {
+      startGame(db, season, a, b, now);
+      waiting.delete(a.player);
+      waiting.delete(b.player);
+      room--;
+    }
+    for (const ticket of invalid) {
+      db.prepare("DELETE FROM rank_queue WHERE player=?").run(ticket.player);
+      waiting.delete(ticket.player);
+    }
+  }
+}
+
+export function queueStatus(db, season, player, ticket, now) {
+  const row = db.prepare("SELECT ticket,joined,deck,seen,season,rules FROM rank_queue WHERE player=?").get(player);
+  if (!row || row.seen <= now - TICKET_LIFE || row.season !== season.id || row.rules !== RULESET || !available(season, now)) return null;
+  if (ticket === row.ticket && row.seen <= now - 3_000) {
+    db.prepare("UPDATE rank_queue SET seen=? WHERE player=? AND ticket=?").run(now, player, ticket);
+  }
+  return { ticket: row.ticket, joined: row.joined, deck: JSON.parse(row.deck) };
+}
+
+export function enqueue(db, season, session, body, now) {
+  if (body.season !== season.id || !available(season, now)) throw new RequestError("season-closed", 409);
+  if (body.rules !== RULESET) throw new RequestError("update-required", 409);
+  if (typeof body.region !== "string" || !/^[a-z]{2,6}$/.test(body.region) ||
+    !Number.isInteger(body.ping) || body.ping < 0 || body.ping > 10_000 ||
+    !permitted(db, session.user, body.deck)) throw new RequestError("invalid-build");
+  const { user, hash } = session;
+  const rank = standing(db, season, user);
+  if (rank.excluded || cooldown(db, user)?.until > now) throw new RequestError("rank-suspended", 409);
+  prune(db, season, now);
+  if (active(db, user) || queueStatus(db, season, user, null, now)) throw new RequestError("already-playing", 409);
+  if (db.prepare("SELECT COUNT(*) AS n FROM rank_queue").get().n >= MAX_WAITING) throw new RequestError("queue-full", 503);
+  db.prepare("INSERT INTO rank_queue VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+    .run(user, body.id, hash, season.id, RULESET, JSON.stringify(body.deck), body.region, body.ping, rank.rating, now, now);
+}

@@ -7,6 +7,7 @@ export type PlusMode = Exclude<import("../../game/game-mode").GameMode, "rogueli
 export type GameScreen =
   | "menu"
   | "lineup"
+  | "league"
   | "guide"
   | "collection"
   | "settings"

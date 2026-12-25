@@ -42,6 +42,11 @@ export async function isLoginGuest(db, owner) {
   return Boolean(await db.prepare("SELECT 1 FROM migration_login_guests WHERE source_hash=?").bind(await digest(owner)).first());
 }
 
+export async function deletedImport(db, owner) {
+  return Boolean(await db.prepare("SELECT 1 FROM profile_transfers WHERE source_hash=? AND user_id IS NULL")
+    .bind(await digest(owner)).first());
+}
+
 export async function previousImport(db, owner, batchId) {
   const row = await db.prepare(`SELECT t.user_id, u.status, t.google_pending, t.batch_id FROM profile_transfers t
     LEFT JOIN users u ON t.user_id=u.id WHERE t.source_hash=?`).bind(await digest(owner)).first();

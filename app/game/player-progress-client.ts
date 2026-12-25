@@ -7,6 +7,7 @@ import type { LegacySource } from "./local-state";
 import type { XpAward } from "./element-progression";
 import { PROGRESSION_VERSION } from "./progression-curve";
 import type { PlayerProgressSnapshot } from "./player-progress";
+import type { Reconciliation } from "./progress-reconciliation";
 import { adoptCloudAccount, clearAccountCache } from "./account-cache";
 import { readProgressOperations, type ProgressOperation } from "./progress-operation-queue";
 import { parseRetryAfter, ProgressRequestError } from "./progress-request-error";
@@ -182,18 +183,18 @@ function post(input: object): RequestInit {
   return { method: "POST", body: JSON.stringify(input) };
 }
 
-function submitOperation(operation: ProgressOperation, origin: string): Promise<ProgressResponse & { awards?: XpAward[] }> {
+function submitOperation(operation: ProgressOperation, origin: string, reconcile?: Reconciliation): Promise<ProgressResponse & { awards?: XpAward[] }> {
   const operationId = operation.id;
   switch (operation.type) {
     case "purchase":
       return requestAt(origin, "/api/store/purchase", post({
-        count: operation.count, collectionId: operation.collectionId, operationId,
+        count: operation.count, collectionId: operation.collectionId, operationId, reconcile,
         progressionVersion: operation.progressionVersion ?? 1,
       }));
     case "reward-ad":
       return requestAt(origin, "/api/rewards/ad", post({ operationId }));
     case "progression":
-      return requestAt(origin, "/api/progression", post({ ...operation.input, operationId }));
+      return requestAt(origin, "/api/progression", post({ ...operation.input, operationId, reconcile }));
     case "profile":
       return requestAt(origin, "/api/progress", { method: "PATCH", body: JSON.stringify(operation.input) });
   }
@@ -207,8 +208,8 @@ export async function grantCloudAdReward(operationId: string): Promise<PlayerPro
   return (await submitOperation({ type: "reward-ad", id: operationId }, apiOrigin)).progress;
 }
 
-export function sendCloudProgressOperation(operation: ProgressOperation): Promise<ProgressResponse> {
-  return submitOperation(operation, apiOrigin);
+export function sendCloudProgressOperation(operation: ProgressOperation, reconcile?: Reconciliation): Promise<ProgressResponse> {
+  return submitOperation(operation, apiOrigin, reconcile);
 }
 
 export async function getGoogleAccountState(): Promise<GoogleAccountState> {

@@ -112,7 +112,8 @@ function resolve(before: GameState, table: Table, card?: Card): Table {
   ].includes(card) ? card : null;
   const bonus = Number(bonusSource !== null) + (table.bonus ? extraDamage(cells.length) : 0);
   const scores = { ...game.scores, [actor]: game.scores[actor] + bonus };
-  game = settleClear({ ...game, scores });
+  const clearingCells = card === "block" || anchor === null ? cells : cells.filter((at) => at !== anchor);
+  game = settleClear({ ...game, scores, clearingCells });
   if (bonus) {
     const lastGain = game.scores[actor] - table.game.scores[actor];
     game = { ...game, lastGain, lastAction: "Сбор +" + lastGain };

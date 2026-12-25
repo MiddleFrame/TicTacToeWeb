@@ -1,6 +1,6 @@
 import { googleSessionNonce, verifyGoogleIdToken } from "../app/backend/google-identity.ts";
 import { createSessionToken, hashSessionToken } from "../app/backend/session.ts";
-import { isLoginGuest, rememberLoginGuest, TransferConflict, validId } from "./import-profile.mjs";
+import { deletedImport, isLoginGuest, rememberLoginGuest, TransferConflict, validId } from "./import-profile.mjs";
 import { parseRetryAfter } from "../app/game/progress-request-error.ts";
 import { LEGACY_ORIGIN as origin } from "../app/game/server-origins.ts";
 
@@ -82,6 +82,10 @@ export function legacyService(fetcher = fetch, verify = verifyGoogleIdToken) {
         connected.switched !== (owner !== source.owner)) throw new TransferConflict();
     if (!connected.switched || await isLoginGuest(db, owner)) return null;
     if (expected && owner !== expected) throw new TransferConflict();
+    if (await deletedImport(db, owner)) {
+      if (expected) throw new TransferConflict();
+      return null;
+    }
     remember(proofs, await hashSessionToken(connected.sessionToken), { owner, identity });
     return { owner, token: connected.sessionToken };
   }

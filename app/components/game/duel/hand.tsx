@@ -4,20 +4,23 @@ import { useDuelUI } from "./presentation";
 import { groupOf } from "../../../game/duel/builds";
 import { Face, Sample } from "./ink";
 import type { useHand } from "./use-hand";
+import { printFor } from "../pass-material";
+import { cardCollection } from "../../../game/duel/catalog";
 
 type Input = ReturnType<typeof useHand>;
 
-export function Hand({ viewing = 1, deck, deal, discarding, opening, spent, cards, picked, hot, input, allowed, locked, frozen, describe }: {
+export function Hand({ viewing = 1, deck, deal, discarding, opening, spent, cards, picked, hot, input, allowed, locked, frozen, describe, hint }: {
+  hint?: Card | null;
   viewing?: 1 | 2;
   deck?: Deck;
-  deal?: number;
+  deal?: number | string;
   opening: boolean;
   discarding: boolean;
   spent: Card[];
   frozen: Card | null; describe: (card: Card) => string;
   cards: Card[]; picked: Card | null; hot: boolean; input: Input; allowed: (card: Card) => boolean; locked: boolean;
 }) {
-  const { en, name } = useDuelUI();
+  const { en, name, session, league } = useDuelUI();
   const level = en ? "Tier " : "Уровень ";
   function tier(card: Card) {
     return deck && groupOf(deck, card) === 1 ? "I" : "II";
@@ -39,7 +42,8 @@ export function Hand({ viewing = 1, deck, deal, discarding, opening, spent, card
           data-motion-anchor={opening && deck ? "duel-card-" + i : undefined} style={{
             "--fan-center": center, "--fan-index": i, "--fan-depth": Math.abs(i - center),
           } as CSSProperties}>
-          <button {...(used ? {} : input.bind(card))} aria-label={name(card)} aria-describedby={"note-" + card}
+          <button {...(used ? {} : input.bind(card))} {...((session || league) && card !== "place" ? printFor(session?.passes ?? league, cardCollection(card)) : {})}
+            aria-label={name(card)} aria-describedby={"note-" + card} data-hint={card === hint || undefined}
             disabled={locked || used} aria-pressed={chosen} className={classes.filter(Boolean).join(" ")}>
             {deck && <span className="lab-tier">{tier(card)}</span>}
             <Face viewing={viewing} card={card} hot={primed} />

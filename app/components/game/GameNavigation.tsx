@@ -9,6 +9,7 @@ import type { useGameAudio } from "./hooks/useGameAudio";
 import type { usePlayerCollection } from "./hooks/usePlayerCollection";
 
 const PlusScreen = lazy(() => import("./duel/PlusScreen").then((module) => ({ default: module.PlusScreen })));
+const LeagueScreen = lazy(() => import("./league/LeagueScreen").then(module => ({ default: module.LeagueScreen })));
 const PassScreen = lazy(() => import("./PassScreen").then((module) => ({ default: module.PassScreen })));
 const DeckScreen = lazy(() => import("./DeckScreen").then((module) => ({ default: module.DeckScreen })));
 const SettingsScreen = lazy(() => import("./SettingsScreen").then((module) => ({ default: module.SettingsScreen })));
@@ -34,17 +35,37 @@ export type GameNavigationProps = {
 
 export function GameNavigation(props: GameNavigationProps) {
   const [passId, setPassId] = useState<string | undefined>();
+  const [leagueEntry, chooseEntry] = useState<"lobby" | "ladder">("lobby");
+  const [editingForLeague, editing] = useState(false);
   const { active, audio, collection, mode, onMenu, onNavigate, onStart, photonAvailable, screen } = props;
+  const sync = { conflict: collection.conflict, keepCloud: collection.keepCloud, onRetrySync: () => void collection.synchronize() };
+
+  function league(entry: "lobby" | "ladder") {
+    audio.playSfx("click", .38);
+    chooseEntry(entry);
+    editing(false);
+    onNavigate("league");
+  }
+
+  if (screen === "league") return <DeferredScreen key={screen} onBack={onMenu}>
+    <LeagueScreen active={active} account={collection} initial={leagueEntry} playSfx={audio.playSfx}
+      casual={photonAvailable ? () => onStart("online") : undefined}
+      onMenu={onMenu} edit={() => { editing(true); props.onFocus(null); onNavigate("lineup"); }} />
+  </DeferredScreen>;
 
   if (screen === "game" || screen === "lineup" || screen === "guide") {
     return <DeferredScreen key={screen} onBack={onMenu}>
       <PlusScreen key={mode} entry={screen} mode={mode} active={active} focus={props.focus}
-        playSfx={audio.playSfx} progression={collection.progression} onMenu={onMenu}
+        playSfx={audio.playSfx} progression={collection.progression} onMenu={editingForLeague && screen === "lineup" ? () => league("lobby") : onMenu}
         onArchive={() => { props.onFocus(null); onNavigate("collection"); }} onBot={() => onStart("bot")} />
     </DeferredScreen>;
   }
 
-  if (screen === "passes") return <DeferredScreen key={screen} onBack={onMenu}><PassScreen progression={collection.progression} initialId={passId} onBack={() => onNavigate("menu")} /></DeferredScreen>;
+  if (screen === "passes") return <DeferredScreen key={screen} onBack={onMenu}>
+    <PassScreen key={collection.owner} progression={collection.progression} initialId={passId} account={collection} coins={collection.coins}
+      onResolve={collection.conflict ? () => onNavigate("settings") : undefined}
+      onBack={() => onNavigate("menu")} onDeck={card => { props.onFocus(card); onNavigate("lineup"); }} />
+  </DeferredScreen>;
 
   if (screen === "collection") {
     return (
@@ -66,6 +87,7 @@ export function GameNavigation(props: GameNavigationProps) {
     return (
       <DeferredScreen key={screen} onBack={onMenu}>
       <SettingsScreen
+        {...sync}
         googleAvailable={collection.googleAvailable}
         googleEmail={collection.googleEmail}
         googleError={collection.googleError}
@@ -109,9 +131,10 @@ export function GameNavigation(props: GameNavigationProps) {
           onNavigate("menu");
         }}
         onBuy={collection.buyCards}
+        onStudy={collection.progression.study}
         beginRewardAd={collection.beginRewardAd}
         syncState={collection.syncState}
-        onRetrySync={() => void collection.synchronize()}
+        {...sync}
         onCompleteReveal={(lastKind) => {
           collection.setPurchasedKinds([]);
           props.onFocus(isBattleCard(lastKind) ? lastKind : null);
@@ -128,14 +151,15 @@ export function GameNavigation(props: GameNavigationProps) {
   return (
     <MenuScreen
       worldControls={<WorldControls {...props.worldControls} />}
+      linkedOwner={active && collection.googleLinked && collection.cloudReady ? collection.accountId : undefined}
       passes={collection.progression.passes}
       onPass={(id) => { setPassId(id); onNavigate("passes"); }}
       coins={collection.coins}
-      photonAvailable={photonAvailable}
       onStart={onStart}
-      onStartOnline={() => onStart("online")}
+      onStartOnline={() => league("lobby")} onRanking={() => league("ladder")}
       onDeck={() => {
         audio.playSfx("click", 0.38);
+        editing(false);
         props.onFocus(null);
         onNavigate("lineup");
       }}

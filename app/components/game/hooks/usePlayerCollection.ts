@@ -17,6 +17,7 @@ import {
 } from "../../../game/progress-operation-queue";
 import { createAccountOperationGate } from "../../../game/account-operation-gate";
 import { useCloudAccount } from "./useCloudAccount";
+import { usePlayBilling } from "./usePlayBilling";
 import { CARD_PRICE, type CardDrop } from "../../../game/card-purchase";
 import { PROGRESSION_VERSION } from "../../../game/element-progression";
 import { commitLocalProgressOperation } from "../../../game/local-progress-commit";
@@ -38,6 +39,7 @@ export function usePlayerCollection(playSfx: PlaySound) {
   const purchaseLock = useRef(false);
   const [purchasedKinds, setPurchasedKinds] = useState<Collectible[]>([]);
   const [owner, setOwner] = useState(0);
+  const [accountId, setAccountId] = useState(initial.accountId);
   const [profileName, setProfileName] = useState(initial.nickname);
   const [transactionPending, setTransactionPending] = useState(false);
 
@@ -49,6 +51,7 @@ export function usePlayerCollection(playSfx: PlaySound) {
       setDrops([]);
     }
     progressRef.current = progress;
+    setAccountId(progress.accountId);
     setSelectedKinds(progress.selectedKinds);
     setUnlockedKinds(progress.unlockedKinds);
     setCoins(progress.coins);
@@ -65,11 +68,13 @@ export function usePlayerCollection(playSfx: PlaySound) {
     displayProgress(progress);
     requestSync.current();
   }, [displayProgress]);
-  const cloud = useCloudAccount(applyProgress, accountGate);
+  const cloud = useCloudAccount(applyProgress, accountGate, displayProgress);
+  const readProgress = useCallback(() => progressRef.current, []);
+  const billing = usePlayBilling(accountId, accountGate, readProgress, cloud);
 
   const progression = useElementProgression(
     commitProgress,
-    useCallback(() => progressRef.current, []),
+    readProgress,
     cloud.assertMutable,
     initial,
   );
@@ -155,7 +160,7 @@ export function usePlayerCollection(playSfx: PlaySound) {
   };
 
   return {
-    ...cloud, owner, progression, drops, purchaseError, beginRewardAd,
+    ...cloud, owner, accountId, billing, progression, drops, purchaseError, beginRewardAd,
     buyCards,
     changeName,
     coins,

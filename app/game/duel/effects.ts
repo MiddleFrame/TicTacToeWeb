@@ -28,6 +28,7 @@ function movePiece(game: GameState, move: Move, to: number) {
   if (card === "wind" || card === "gale") {
     const row = lane(game.size, at, to);
     row.forEach((cell, i) => { board[row[(i + 1) % row.length]] = game.board[cell]; });
+    if (card === "wind" && board[at] === null && row.some((i) => game.board[i] === other(game.turn))) board[at] = game.turn;
     return clearLines({ ...game, board });
   }
   board[at] = ["swap", "crossing", "pivot", "exchange"].includes(card) ? board[to] : null;
@@ -69,15 +70,20 @@ function conduct(table: Table, at: number, to?: number): Table {
   return { ...table, game: clearLines({ ...game, board, frozen }, own) };
 }
 
-function buildSquare(table: Table, move: Move, to: number): Table {
+export function buildSquare(table: Table, card: "block" | "brace" | "lintel", at: number, to: number): Table {
   const { game } = table;
-  const board = [...game.board];
-  const cells = square(game.size, move.at, to);
-  if (move.card === "brace") {
-    board[cells[1]] = game.turn;
-    return { ...table, game: placeFigure({ ...game, board }, cells[2]) };
+  const cells = square(game.size, at, to);
+  if (card === "block" && cells.some(i => game.board[i] === other(game.turn))) {
+    return withKit({ ...table, game: clearLines(game, [at, to]) }, { anchor: null });
   }
-  const own = move.card === "lintel" ? cells.slice(1) : cells;
+  const board = [...game.board];
+  if (card === "brace") {
+    board[at] = null;
+    board[cells[1]] = game.turn;
+    const burning = table.burning.filter((i) => i !== at);
+    return { ...table, game: placeFigure({ ...game, board }, cells[2]), burning };
+  }
+  const own = card === "lintel" ? cells.slice(1) : cells;
   for (const cell of own) board[cell] = game.turn;
   return { ...table, game: clearLines({ ...game, board }, own) };
 }
@@ -123,7 +129,7 @@ function directedMove(table: Table, move: Move, to: number): Table {
     case "short": return { ...table, game: { ...game, phase: "clearing", clearingCells: [at, to] } };
     case "lintel":
     case "brace":
-    case "block": return buildSquare(table, move, to);
+    case "block": return buildSquare(table, card, at, to);
     case "sleet":
     case "hail":
     case "drift": return icePair(table, move, to);
@@ -148,6 +154,15 @@ export function changeBoard(table: Table, move: Move): Table {
   if (["trace", "ring", "chord", "note", "mirror", "twins", "copy", "axis"].includes(card)) return echo(table, move);
   if (card === "socket") return conduct(table, at, at);
   if (card === "chain" || card === "bridge") return conduct(table, at, to);
+  if (card === "slab") {
+    if (to === undefined) return withKit({ ...table, game: placeFigure(game, at) }, { anchor: at });
+    const pin = current(table).anchor;
+    if (pin === null) return table;
+    const board = [...game.board];
+    board[pin] = null;
+    const lifted = { ...table, game: { ...game, board }, burning: table.burning.filter((at) => at !== pin) };
+    return withKit(directedMove(lifted, move, to), { anchor: null });
+  }
   if (to !== undefined) return directedMove(table, move, to);
   if (card === "bonfire") return { ...table, game: placeFigure(game, at), burning: ignite(table, besideEnemies(table, at)) };
   if (card === "brand") return { ...table, burning: [...table.burning, at] };

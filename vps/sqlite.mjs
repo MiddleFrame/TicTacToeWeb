@@ -1,13 +1,28 @@
-function transaction(store, run) {
+export function transaction(store, run) {
   store.exec("BEGIN IMMEDIATE");
   try {
     const result = run();
+    if (result && typeof result.then === "function") throw new Error("async-transaction");
     store.exec("COMMIT");
     return result;
   } catch (error) {
     if (store.isTransaction) store.exec("ROLLBACK");
     throw error;
   }
+}
+
+export function extendSchema(store, name, versions) {
+  transaction(store, () => {
+    store.exec("CREATE TABLE IF NOT EXISTS tttp_extensions (name TEXT PRIMARY KEY, version INTEGER NOT NULL)");
+    const current = store.prepare("SELECT version FROM tttp_extensions WHERE name=?").get(name)?.version ?? 0;
+    if (!Number.isSafeInteger(current) || current < 0 || current > versions.length) throw new Error("unsupported-extension");
+    for (const sql of versions.slice(current)) store.exec(sql);
+    if (current !== versions.length) {
+      if (store.prepare("PRAGMA foreign_key_check").get()) throw new Error("foreign-key-check");
+      store.prepare("INSERT INTO tttp_extensions VALUES (?,?) ON CONFLICT(name) DO UPDATE SET version=excluded.version")
+        .run(name, versions.length);
+    }
+  });
 }
 
 export function migrate(store, migrations) {

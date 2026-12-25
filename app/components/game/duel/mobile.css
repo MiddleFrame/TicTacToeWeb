@@ -11,6 +11,7 @@
 .lab-sheet.wide { width: min(374px,100%); padding: 22px 15px; gap: 14px; }
 .lab-sheet .lab-back { top: 15px; left: 8px; }
 .lab-sheet h2 { font-size: 25px; margin: 0 0 5px; }
+.lab-sheet h2:has(.lab-back) { padding-inline: 25px; font-size: clamp(18px, 5.85vw, 23px); text-wrap: balance; }
 .lab-sheet .primary-button { margin-top: 0; }
 .lab-sheet .figure { justify-self: center; }
 .lab-sheet .lab-quiet { font-size: 14px; min-height: 35px; }
@@ -87,7 +88,7 @@
   .lab-reading { bottom: auto; top: 46%; translate: -50% -50%; }
 }
 
-.lab-sheet:has(.result-animation) {
+.lab-sheet:has(.result-animation,.lab-round-mark) {
   gap: clamp(6px, 1.15dvh, 12px);
   width: min(328px, 100%);
   padding: clamp(12px, 2dvh, 22px) 18px;
@@ -107,20 +108,36 @@
 .lab-sheet .result-progress-player > div:not(.result-win-marks) { display: none; }
 .lab-sheet .result-win-marks { justify-self: center; }
 .lab-sheet .result-win-marks .won { display: block; }
-.lab-sheet .result-animation + h2 { margin: 0; }
+.lab-round-mark { display: flex; justify-content: center; gap: 12px; }
+.lab-sheet .figure.lab-solved { width: clamp(42px, 10dvh, 68px); }
+.lab-sheet .lab-round-mark .figure { width: clamp(32px, 7dvh, 46px); }
+.lab-sheet :is(.lab-round-mark,.result-animation) + h2 { margin: 0; }
 .lab-sheet .lab-upcoming > span { background: var(--paper); }
 @media (prefers-reduced-motion: no-preference) {
   [data-motion-enter="result"] .lab-sheet .result-animation + h2 { animation: ink-line .25s var(--draw) .48s backwards; }
-  [data-motion-enter="result"] .lab-sheet .lab-upcoming > span { animation-delay: .46s; }
-  [data-motion-enter="result"] .lab-sheet .lab-upcoming > span:nth-child(2) { animation-delay: .52s; }
-  [data-motion-enter="result"] .lab-sheet .lab-upcoming > span:last-child { animation-delay: .58s; }
+  [data-motion-enter="result"].modal-backdrop > .lab-sheet:has(.lab-round-mark) { animation-duration: .30s; }
+  [data-motion-enter="result"] .lab-round-mark .figure-x { animation: cross-ink .19s linear .08s backwards; }
+  [data-motion-enter="result"] .lab-round-mark .figure-o { animation: circle-ink .19s linear .08s backwards; }
+  [data-motion-enter="result"] .lab-round-mark .figure + .figure { animation-delay: .15s; }
+  [data-motion-enter="result"] .lab-round-mark + h2 { animation: ink-line .19s var(--draw) .11s backwards; }
+  [data-motion-enter="result"] .lab-round-mark ~ .result-progress .result-progress-player { animation-delay: .175s; animation-duration: .19s; }
+  [data-motion-enter="result"] .lab-round-mark ~ .result-progress .result-progress-player + .result-progress-player { animation-delay: .22s; }
+  [data-motion-enter="result"] .lab-round-mark ~ .result-progress .latest-winner .result-win-marks i.won:not(:has(+ .won)) { animation-delay: .28s; }
+  [data-motion-enter="result"] .lab-round-mark ~ :is(.round-experience,strong,p,small) { animation: ink-line .235s var(--draw) .3s backwards; }
+  [data-motion-enter="result"] .lab-sheet .lab-upcoming > span { animation-duration: .28s; animation-delay: .33s; }
+  [data-motion-enter="result"] .lab-sheet .lab-upcoming > span:nth-child(2) { animation-delay: .388s; }
+  [data-motion-enter="result"] .lab-sheet .lab-upcoming > span:last-child { animation-delay: .446s; }
+  [data-motion-enter="result"].modal-backdrop .lab-sheet:has(.lab-round-mark) > button { animation-duration: .21s; animation-delay: .49s; }
+  [data-motion-enter="result"].modal-backdrop .lab-sheet:has(.lab-round-mark) > button + button { animation-delay: .54s; }
   [data-motion-enter="result"].modal-backdrop .lab-sheet:has(.result-animation) > button { animation-delay: .61s; }
   [data-motion-enter="result"].modal-backdrop .lab-sheet:has(.result-animation) > button + button { animation-delay: .69s; }
   [data-motion-enter="result"].modal-backdrop .lab-sheet:has(.result-animation) > button:last-child { animation-delay: .77s; }
 }
 @media (max-height: 600px) {
-  .lab-sheet:has(.result-animation) { padding: 10px 12px; }
+  .lab-cover .lab-sheet:has(.lab-solved) { padding: 12px 15px; gap: 8px; }
+  .lab-sheet:has(.lab-solved) h2 { margin: 0; }
+  .lab-sheet:has(.result-animation,.lab-round-mark) { padding: 10px 12px; }
   .lab-sheet .result-animation { height: 66px; --winner-size: 46px; }
   .lab-sheet .result-rays { transform: scale(.64); }
-  .lab-sheet:has(.result-animation) > button { min-height: 35px; padding-block: 4px; }
+  .lab-sheet:has(.result-animation,.lab-round-mark) > button { min-height: 35px; padding-block: 4px; }
 }

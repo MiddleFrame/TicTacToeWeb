@@ -21,6 +21,12 @@ export function apiRatePolicy(pathname: string, method: string): RatePolicy | nu
   if (path.startsWith("/api/admin/")) {
     return { name: "admin", limit: 60, windowMs: MINUTE };
   }
+  if (path.startsWith("/api/billing/")) {
+    return { name: "play", limit: 36, windowMs: MINUTE };
+  }
+  if (path === "/api/league" && method === "GET") {
+    return { name: "league-poll", limit: 540, windowMs: MINUTE };
+  }
   return method === "GET" || method === "HEAD"
     ? { name: "read", limit: 240, windowMs: MINUTE }
     : { name: "write", limit: 90, windowMs: MINUTE };

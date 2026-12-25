@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { BackIcon, Figure } from "../Primitives";
+import { flyingCells } from "../damage-flight";
 import { motionWindow } from "../window-motion";
 import { other, allowance, availableCards, dealt, hand, lockedCard, remaining, turnLimit, type Card, type Deck, type Table } from "../../../game/duel/cards";
 import { Board } from "./board";
@@ -8,7 +9,7 @@ import { Hand } from "./hand";
 import { legalMoves } from "../../../game/duel/targets";
 import { useHand } from "./use-hand";
 import { useRound } from "./use-round";
-import { useRoundProgression } from "../hooks/useRoundProgression";
+import { useRoundProgression, type RoundProgressResult } from "../hooks/useRoundProgression";
 import { useDuelUI } from "./presentation";
 import { useDuelCues } from "./use-duel-cues";
 import { lessonRange, nextClue, solved } from "../../../game/duel/puzzles";
@@ -29,13 +30,31 @@ type PlayProps = {
   rematch?: () => void;
 };
 
-export function Play({ start, visible, paused, strategy, seed, index, open, swapMode, prepare, advance, rematch, previewLooks }: PlayProps) {
-  const { active: foreground, en, name, info, deckName, direct, lesson, playSfx, session } = useDuelUI();
+export function Play({ start, visible, paused, strategy, seed, index, ...props }: PlayProps) {
+  const { active: foreground, playSfx, session } = useDuelUI();
   const running = foreground && visible && !paused;
   const round = useRound(start, running, strategy, index === undefined, seed, playSfx, session);
+  const { table } = round;
+  const progress = useRoundProgression(table.game, session, session && seed ? {
+    v: 1, seed, round: table.round, first: round.first, viewer: session.viewer, opponent: session.opponent, commands: round.commands,
+  } : undefined);
+  return <PlaySurface {...props} visible={visible} paused={paused} round={round} index={index} progress={progress} />;
+}
+
+export type RoundPort = Omit<ReturnType<typeof useRound>, "first" | "commands">;
+type SurfaceProps = Omit<PlayProps, "start" | "strategy" | "seed"> & {
+  round: RoundPort;
+  progress?: RoundProgressResult;
+  clock?: ReactNode;
+  blocked?: boolean;
+};
+
+export function PlaySurface({ round, progress, visible, paused, index, open, swapMode, prepare, advance, rematch,
+  previewLooks, clock, blocked }: SurfaceProps) {
+  const { active: foreground, en, name, info, deckName, direct, lesson, playSfx, session, league } = useDuelUI();
+  const running = foreground && visible && !paused;
   const { table, waiting, passing, collecting, growing, move } = round;
   const viewing = round.viewing ?? 1;
-  const progress = useRoundProgression(table.game, session);
   const local = session?.mode === "local";
   const mark = (text: string) => viewing === 1 ? text : text.replace(/\b[XO]\b/g, (letter) => letter === "X" ? "O" : "X");
   const [picked, pick] = useState<Card | null>(null);
@@ -48,8 +67,9 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   const success = index !== undefined && solved(index, table);
   const done = table.game.phase !== "playing" || (!!puzzle && legalMoves(table).length === 0);
   const peer = session?.peer;
-  const locked = !running || done || waiting || passing || collecting || growing || !!peer?.closed;
-  const banner = useDuelCues(round, running, !!puzzle, playSfx);
+  const locked = !running || done || waiting || passing || collecting || growing || !!peer?.closed || !!blocked;
+  const cue = useDuelCues(round, running, !!puzzle, playSfx);
+  const wins = (side: 1 | 2) => table.game.roundWins[side] - Number(collecting && round.hits < flyingCells(table).length && table.game.roundWinner === side);
   const available = availableCards(table);
   const mine = table.kits[viewing];
   const opponent = table.kits[other(viewing)];
@@ -71,8 +91,9 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   const choosing = dragging ?? picked;
   const active = choosing ?? (!locked && mine.hot && available.includes("place") ? "place" : null);
   const moves = active ? legalMoves(table, active) : [];
+  const askCard = hint && clue && clue.card !== "place" && !choosing ? clue.card : null;
   const suggested = source === null ? clue?.at : source === clue?.at ? clue.to : undefined;
-  const targets = hint && suggested !== undefined && suggested >= 0 ? [suggested]
+  const targets = askCard ? [] : hint && suggested !== undefined && suggested >= 0 ? [suggested]
       : moves.flatMap((m) => source === null || dragging ? [m.at] : m.at === source && m.to !== undefined ? [m.to] : []);
   const cards: Card[] = split || table.game.turn === 2 ? dealt(mine) : hand(table);
   if (!split && (table.game.turn === 2 || !table.played.includes("place"))) cards.unshift("place");
@@ -85,8 +106,8 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   function describe(card: Card) {
     const note = frozen === card ? en ? "Frozen until the end of your turn. " : "Карта во льду до конца вашего хода. " : "";
     const text = note + info(card, split, table.chill);
-    if (card === "place" && mine.hot) return text + " Теперь можно заменить чужой знак или лёд рядом с X по прямой.";
-    if (card === "corner" && mine.find) return text + " В следующий ход получите случайную сложную карту.";
+    if (card === "place" && mine.hot) return text + (en ? " Replace an adjacent O or ice." : " Теперь можно заменить чужой знак или лёд рядом с X по прямой.");
+    if (card === "corner" && mine.find) return text + (en ? " Get a random advanced card next turn." : " В следующий ход получите случайную сложную карту.");
     return text;
   }
 
@@ -100,6 +121,11 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
 
   function unavailable(card: Card) {
     if (card === frozen) return en ? "Frozen until the end of your turn." : "Карта во льду до конца вашего хода.";
+    if (card === "slab") return en ? "Find a completely empty 2 × 2 square." : "Нужен целиком свободный квадрат 2 × 2.";
+    if (card === "block") return after
+      ? en ? "Your second action needs an anchor inside the square." : "Вторым действием нужна опора внутри квадрата."
+      : en ? "Start with two X marks diagonally across a 2 × 2 square." : "Для начала нужны два X на диагонали квадрата 2 × 2.";
+    if (card === "wall" && split && mine.anchor === null) return en ? "Start beside X without completing a line." : "Начните рядом со своим X, не завершая линию.";
     return card === "fuse" && !mine.hot ? direct("fuse") : en ? "No target for this card yet." : "Сейчас для этой карты нет цели.";
   }
 
@@ -127,7 +153,10 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
       return;
     }
     clear();
-    if (match.to === undefined || directed) round.send({ move: match });
+    if (match.to === undefined || directed) {
+      showHint(hint && card === clue?.card && match.at === clue.at && match.to === clue.to);
+      round.send({ move: match });
+    }
     else {
       pick(card);
       setSource(at === source ? null : at);
@@ -136,6 +165,7 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
   }
 
   function tap(at: number) {
+    if (askCard) return;
     if (split && !picked && table.played.includes("place")) return tell(en ? "You placed X already. Choose a card." : "X уже поставлен. Выберите карту.");
     act(picked ?? "place", at);
   }
@@ -147,11 +177,15 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
     if (waiting) return move ? name(move.card) : "";
     if (passing) return table.repeated !== null ? en ? "Echo restored a mark." : "Эхо вернуло фигуру." : "";
     if (notice) return notice;
+    if (askCard) return en ? "First, choose " + name(askCard) + "." : "Сначала выберите карту «" + name(askCard) + "».";
     if (source !== null) {
       if (picked === "spark") return en ? "Take the adjacent empty corner." : "Поставьте X в соседний свободный угол.";
       if (picked === "arc") return en ? "Choose the cell beyond O or ice." : "Выберите клетку за O или льдом.";
       if (picked === "twins") return en ? "Pick one cell. The other fills automatically." : "Выберите клетку. Парная займётся автоматически.";
-      if (picked === "brace") return en ? "Pick an empty corner to fill the other two." : "Укажите пустой угол. Два других займут X.";
+      if (picked === "brace") return en ? "Pick the opposite corner. X splits to both sides." : "Выберите угол напротив. X разделится на два по бокам.";
+      if (picked === "slab") return en ? "Choose the opposite corner. Both marks lose protection." : "Выберите угол напротив. Оба X останутся без защиты.";
+      if (picked === "push") return en ? "Choose where O lands. X takes its place." : "Куда толкнуть O? Его место займёт X.";
+      if (picked === "wind") return en ? "Pick a direction. Moving O can leave an extra X." : "Выберите направление. Сдвиг O может оставить ещё один X.";
       return en ? "Choose the second cell." : "Выберите вторую клетку.";
     }
     if (stuck) return en ? "One move is not enough. Undo and try again." : "Одним действием уже не успеть. Верните ход.";
@@ -160,11 +194,14 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
       return puzzle.tip;
     }
     if (active && !moves.length) return unavailable(active);
-    if (active === "wall" && split && mine.anchor === null) return en ? "Place X beside your mark. It becomes an anchor." : "Поставьте X рядом со своим. Новый X станет опорой.";
+    if (active === "wall" && split && mine.anchor === null) return en ? "Anchor beside X without completing a line." : "Поставьте опору рядом с X, не завершая линию.";
+    if (active === "slab") return mine.anchor === null
+      ? en ? "Anchor one corner of an empty 2 × 2 square." : "Поставьте опору в углу пустого квадрата 2 × 2."
+      : en ? "Move the anchor to an empty 2 × 2 square." : "Перенесите опору в пустой квадрат 2 × 2.";
     if (active === "place" && mine.hot) return en ? "Take O or ice beside X." : "Можно занять O или лёд рядом с X.";
-    if (active === "corner" && mine.find) return "Займите угол и получите сложную карту на следующий ход.";
+    if (active === "corner" && mine.find) return en ? "Take the corner to draw an advanced card next turn." : "Займите угол и получите сложную карту на следующий ход.";
     if (active) return direct(active);
-    if (puzzle?.expand && after && clue) return "Сыграйте карту «" + name(clue.card) + "» в правом нижнем углу.";
+    if (puzzle?.expand && after && clue) return en ? "Play " + name(clue.card) + " in the bottom right corner." : "Сыграйте карту «" + name(clue.card) + "» в правом нижнем углу.";
     if (puzzle) return after && clue ? direct(clue.card) : puzzle.guide;
     if (after && split) {
       if (table.played.includes("place")) return en ? "You can play one more card." : "Можно сыграть ещё карту.";
@@ -207,22 +244,24 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
 
   const title = puzzle ? <button className="lab-quiet" onClick={() => menu("lessons")}>
     {puzzle.title} <small>{(index ?? 0) - range.start + 1} / {range.end - range.start}</small>
-  </button> : <span>{deckName(opponent.deck)}{opponent.hot ? en ? " · Fuse" : " · Запал" : ""}</span>;
+  </button> : <span>{deckName(opponent.deck)}{opponent.hot ? en ? " · Fuse" : " · Запал" : ""}{clock}</span>;
 
   return <>
     <main {...motionWindow("battle")} data-looks={previewLooks.join(" ")} data-resting={!running || undefined} inert={!running || (done && !collecting)}
       className={"unity-game-shell lab-game" + (waiting ? " opponent-turn" : "")}>
       <section className="unity-game-stage">
         <button className="lab-undo" aria-label={en ? "Undo" : "Отменить"} disabled={!round.canUndo && !selecting} onClick={undo}><BackIcon /></button>
-        <button className="unity-pause-button" aria-label={en ? "Pause and menu" : "Пауза и меню"} onClick={() => menu("pause")} />
-        <Board viewing={viewing} table={table} targets={targets} source={source} hover={input.drag?.hoverIndex} card={active} move={move}
+        <button className="unity-pause-button" aria-label={league ? en ? "Match menu" : "Меню матча" : en ? "Pause and menu" : "Пауза и меню"} onClick={() => menu("pause")} />
+        <Board viewing={viewing} table={table} targets={targets} source={source} hover={input.drag?.hoverIndex} card={active} move={move} cue={cue}
           collecting={collecting} hits={round.hits} growing={growing} disabled={locked} onCell={tap} heading={title} text={mark(message())} />
         <section className="unity-controls">
           <div className="lab-round">
             {puzzle ? <strong>{deckName(mine.deck)}</strong> : <>
               <strong>{en ? "Round" : "Раунд"} {table.round}</strong>
-              {!table.game.singleRound && <span>{table.game.roundWins[1]} — {table.game.roundWins[2]}</span>}
-              {split && !session ? <button className="lab-quiet" onClick={() => menu("options")}>{deckName(mine.deck)}</button>
+              {!table.game.singleRound && <span className="lab-score" aria-label={"X " + wins(1) + ", O " + wins(2)}>
+                <Figure small player={1} />{wins(1)} – {wins(2)}<Figure small player={2} />
+              </span>}
+              {split && !session && !league ? <button className="lab-quiet" onClick={() => menu("options")}>{deckName(mine.deck)}</button>
                 : <span>{local && (viewing === 1 ? "X · " : "O · ")}{deckName(mine.deck)}</span>}
             </>}
           </div>
@@ -230,20 +269,17 @@ export function Play({ start, visible, paused, strategy, seed, index, open, swap
             ? <button className="unity-end-turn" disabled={locked} aria-pressed={hint}
               onClick={() => { clear(); showHint(!hint); }}>{hint ? en ? "Hide hint" : "Скрыть подсказку" : en ? "Hint" : "Подсказка"}</button>
             : optional ? <button className="unity-end-turn" onClick={end}>{en ? "End turn" : "Конец хода"}</button>
-              : <span className="lab-action">{done || passing ? "" : waiting ? session?.peer ? en ? "Their turn" : "Ход соперника" : en ? "Bot turn" : "Ход бота"
+              : <span className="lab-action">{done || passing ? "" : waiting ? session?.peer || league ? en ? "Their turn" : "Ход соперника" : en ? "Bot turn" : "Ход бота"
                 : left === 0 ? "" : en ? left + (left === 1 ? " action" : " actions") : split ? left + (left === 1 ? " действие" : " действия")
                   : left === 1 ? "Одна карта" : "До " + left + " карт"}</span>}
         </section>
-        <Hand key={viewing} viewing={viewing} discarding={!waiting && passing && !collecting && !growing} opening={table.turnNumber === 1}
-          deal={mine.draw?.choice} spent={split && table.game.turn === viewing ? table.played : []}
+        <Hand key={viewing} viewing={viewing} hint={askCard} discarding={!waiting && passing && !collecting && !growing} opening={table.turnNumber === 1}
+          deal={league ? cards.join("-") : mine.draw?.choice} spent={split && table.game.turn === viewing ? table.played : []}
           deck={split ? mine.deck : undefined} cards={cards} hot={mine.hot} input={input} picked={active} describe={(card) => mark(describe(card))} frozen={frozen}
           allowed={(card) => usable.has(card)} locked={locked} />
-        {banner && <div className="unity-turn-banner" key={"turn-" + table.turnNumber}>
-          <span>{en ? "Turn" : "Ход"}</span><Figure player={banner} />
-        </div>}
       </section>
     </main>
-    {done && !collecting && !paused && <Finish table={table} progress={progress} next={next} index={index} success={success} advance={() => advance(next)}
+    {!league && done && !collecting && !paused && <Finish table={table} progress={progress} next={next} index={index} success={success} advance={() => advance(next)}
       rematch={rematch} swapMode={swapMode} retry={() => { clear(); round.reset(); }}
       choose={() => menu(puzzle ? "lessons" : "options")} />}
   </>;

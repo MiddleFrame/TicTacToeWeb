@@ -3,7 +3,8 @@ import { STARTER_SELECTED_KINDS, type CardKind } from "../game/cards.ts";
 import { initialPasses, normalizePasses, type ElementPasses } from "../game/element-progression.ts";
 import { initialDeckLibrary, type DeckLibrary } from "../game/saved-decks.ts";
 import { normalizeUnlockedKinds, parseStoredKinds } from "../game/player-progress.ts";
-import { storedBattle, type BattleCollection } from "../game/duel/catalog.ts";
+import { isResolution } from "../game/progress-reconciliation.ts";
+import { storedBattle, BATTLE_PACK, isBattleCard, type BattleCollection, type Collectible } from "../game/duel/catalog.ts";
 
 export type ProgressionState = { passes: ElementPasses; deckLibrary: DeckLibrary; battle?: Pick<BattleCollection, "version" | "lineup"> };
 export type ProgressionContext = {
@@ -18,10 +19,14 @@ export type ProgressionContext = {
   now: number;
 };
 
+export function initialElementState(selected: string | null): ProgressionState {
+  const kinds = parseStoredKinds(selected);
+  return { passes: initialPasses(), deckLibrary: initialDeckLibrary(kinds.length >= 5 ? kinds : STARTER_SELECTED_KINDS) };
+}
+
 export async function readElementProgress(db: D1Database, userId: string): Promise<{ state: ProgressionState; revision: number }> {
   const legacy = await db.prepare("SELECT selected_kinds FROM player_progress WHERE user_id = ?").bind(userId).first<{ selected_kinds: string }>();
-  const kinds = parseStoredKinds(legacy?.selected_kinds ?? null);
-  const initial: ProgressionState = { passes: initialPasses(), deckLibrary: initialDeckLibrary(kinds.length >= 5 ? kinds : STARTER_SELECTED_KINDS) };
+  const initial = initialElementState(legacy?.selected_kinds ?? null);
   await db.prepare("INSERT INTO element_progress (user_id, state, revision) VALUES (?, ?, 0) ON CONFLICT DO NOTHING")
     .bind(userId, JSON.stringify(initial)).run();
   const row = await db.prepare("SELECT state, revision FROM element_progress WHERE user_id = ?").bind(userId).first<{ state: string; revision: number }>();
@@ -34,7 +39,10 @@ export async function readElementProgress(db: D1Database, userId: string): Promi
 async function previousOperation<T>(db: D1Database, userId: string, operationId: string): Promise<T | null> {
   const row = await db.prepare("SELECT result FROM progression_operations WHERE user_id = ? AND operation_id = ?")
     .bind(userId, operationId).first<{ result: string }>();
-  return row ? JSON.parse(row.result) as T : null;
+  if (!row) return null;
+  const result = JSON.parse(row.result);
+  if (result?.resolution !== undefined && !isResolution(result.resolution)) throw new Error("unsupported-progression-version");
+  return result as T;
 }
 
 async function operationContext(db: D1Database, userId: string, operationId: string, state: ProgressionState): Promise<ProgressionContext> {
@@ -83,4 +91,10 @@ export function changeCoins(context: ProgressionContext, amount: number, reason:
       .bind(crypto.randomUUID(), operationId, userId, amount, reason, now, userId),
   );
   context.coins += amount;
+}
+
+export function grantCard(context: ProgressionContext, kind: Collectible) {
+  const item = isBattleCard(kind) ? BATTLE_PACK + kind : kind;
+  context.statements.push(context.db.prepare("INSERT INTO inventory (user_id, item_id, quantity, acquired_at) VALUES (?, ?, 1, ?) ON CONFLICT DO NOTHING")
+    .bind(context.userId, item, context.now));
 }

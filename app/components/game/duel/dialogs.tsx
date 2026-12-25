@@ -1,5 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { extraDamage } from "../../../game/duel/battle";
 import { RESULT_PRESENTATION_MS, ONLINE_ROUND_ADVANCE_MS } from "../../../game/round-transition";
+import type { Player } from "../../../game/engine";
 import type { RoundProgressResult } from "../hooks/useRoundProgression";
 import { ResultAnimation, RoundProgress } from "../GameOverlays";
 import { BackIcon, Figure } from "../Primitives";
@@ -15,16 +17,17 @@ export type Page = "pause" | "options" | "lessons" | "rules" | "variants" | "loo
 
 export function damageText(table: Table, en: boolean, total = false) {
   const { name } = duelText(en);
-  const cells = table.lastCells.length;
   const card = table.bonusSource;
   const gain = table.game.lastGain;
-  const extra = gain - cells - Number(card !== null);
+  const extra = table.bonus ? extraDamage(table.lastCells.length) : 0;
+  const cells = gain - extra - Number(card !== null);
+  const survived = cells < table.lastCells.length ? en ? " · Anchor held" : " · Опора уцелела" : "";
   if (total) {
     const parts = [cells, extra, Number(card !== null)].filter(Boolean);
-    return gain + (en ? " damage" : " урона") + (parts.length > 1 ? " (" + parts.join(" + ") + ")" : "");
+    return gain + (en ? " damage" : " урона") + (parts.length > 1 ? " (" + parts.join(" + ") + ")" : "") + survived;
   }
-  if (en) return cells + (extra ? " + " + extra + " for the group" : " damage") + (card ? " + 1 for " + name(card) : "");
-  return cells + (extra ? " + " + extra + " за сбор" : " урона") + (card ? " + 1 за «" + name(card) + "»" : "");
+  if (en) return cells + (extra ? " + " + extra + " for the group" : " damage") + (card ? " + 1 for " + name(card) : "") + survived;
+  return cells + (extra ? " + " + extra + " за сбор" : " урона") + (card ? " + 1 за «" + name(card) + "»" : "") + survived;
 }
 
 export function Sheet({ title, children, back, wide = false, result = false, onClick, intro }: {
@@ -64,7 +67,8 @@ export function DeckChoice({ seat, options, select, edit, emblem, label }: {
     <b>{side}</b>
     <div>
       <button aria-label={side + (en ? " · Previous deck" : " · Предыдущая колода")} onClick={() => change(-1)}>‹</button>
-      <button key={value} className="lab-pack" onClick={() => change(1)} aria-label={side + " · " + deckName(value)}>
+      <button key={value} className="lab-pack" onClick={emblem && split ? edit : () => change(1)}
+        aria-label={side + " · " + deckName(value)}>
         {emblem ? <Sign side={seat === "x" ? 1 : 2} ink={value === "basic" ? "" : value} /> : <Sample card={sample} />}
         {deckName(value)}
       </button>
@@ -107,6 +111,13 @@ function NextHand({ next }: { next: Table }) {
   </>;
 }
 
+export function RoundMark({ winner }: { winner: Player | null }) {
+  return <div className="lab-round-mark" aria-hidden="true">
+    {winner !== 2 && <Figure player={1} />}
+    {winner !== 1 && <Figure player={2} />}
+  </div>;
+}
+
 export function Finish({ table, progress, next, index, success, advance, rematch, swapMode, retry, choose }: {
   progress?: RoundProgressResult; table: Table; next?: Table; index?: number; success: boolean; advance: () => void; rematch?: () => void; swapMode: () => void;
   retry: () => void; choose: () => void;
@@ -135,6 +146,7 @@ export function Finish({ table, progress, next, index, success, advance, rematch
     };
   }, [online, more, closed, canAdvance]);
   const last = index !== undefined && index + 1 === lessonRange(index).end;
+  const leaveLesson = onMenu ? en ? "All combos" : "Все связки" : en ? "Back" : "Назад";
   const winner = more ? roundWinner : gameWinner;
   const title = puzzle
     ? success ? en ? "Well played!" : "Получилось!" : en ? "Try again" : "Ещё попытка"
@@ -143,21 +155,22 @@ export function Finish({ table, progress, next, index, success, advance, rematch
     : winner === viewer ? more ? en ? "Round won!" : "Раунд за вами!" : en ? "Victory!" : "Победа!"
     : online ? more ? en ? "Round lost" : "Раунд за соперником" : en ? "Defeat" : "Поражение"
     : more ? en ? "Round lost" : "Раунд за ботом" : en ? "Bot wins" : "Бот победил";
-  const intro = puzzle ? null : <ResultAnimation tone={!winner ? "draw" : local || winner === viewer ? "victory" : "defeat"} winner={winner} />;
+  const intro = puzzle ? null : more ? <RoundMark winner={winner} />
+    : <ResultAnimation tone={!winner ? "draw" : local || winner === viewer ? "victory" : "defeat"} winner={winner} />;
   return <Sheet title={title} result intro={intro} onClick={() => playSfx?.("click", .38)}>
-    {puzzle && winner && <Figure player={winner} />}
+    {puzzle && winner && <Figure player={winner} className="lab-solved" />}
     {!singleRound && (onMenu ? <RoundProgress game={table.game} /> : <strong>Счёт матча {roundWins[1]} — {roundWins[2]}</strong>)}
-    {progress && session?.experience(progress, roundWinner === null)}
+    {progress && session?.experience(progress, roundWinner === null, online && more)}
     {lastGain > 0 && <strong>{puzzle && success && lastGain < puzzle.health
       ? puzzle.health + (en ? " damage this turn" : " урона за ход") : damageText(table, en, true)}</strong>}
     {puzzle ? <p>{success ? puzzle.lesson : puzzle.tip}</p> : !lastGain && <p>{en
       ? "The board is full. Remaining health decides the outcome." : "Поле заполнено. Исход определило оставшееся здоровье."}</p>}
     {puzzle ? <>
       <button className="primary-button" onClick={success ? advance : retry}>
-        {success ? last ? en ? "Back" : "Назад" : en ? "Next" : "Дальше" : en ? "Retry" : "Повторить"}
+        {success ? last ? leaveLesson : en ? "Next" : "Дальше" : en ? "Retry" : "Повторить"}
       </button>
-      {(!success || !last) && <button className="secondary-button" onClick={swapMode}>{en ? "Back" : "Назад"}</button>}
-      <button className="lab-quiet" onClick={choose}>{en ? "Choose combo" : "Выбрать приём"}</button>
+      {(!success || !last) && <button className="secondary-button" onClick={swapMode}>{leaveLesson}</button>}
+      {!onMenu && <button className="lab-quiet" onClick={choose}>{en ? "Choose combo" : "Выбрать приём"}</button>}
     </> : more && closed ? <p>{closedTitle(closed, en)}</p> : more ? <>
       {next?.unlock === "split" && <NextHand next={next} />}
       {progress?.failed ? <button className="secondary-button" onClick={advance}>{en ? "Continue without XP" : "Продолжить без опыта"}</button>
@@ -166,7 +179,8 @@ export function Finish({ table, progress, next, index, success, advance, rematch
       {!session && <button className="lab-quiet" onClick={choose}>{en ? "New match" : "Новый матч"}</button>}
     </> : !online && <>
       <button className="primary-button" onClick={rematch}>{en ? "Rematch" : "Реванш"}</button>
-      <small>{en ? "Same deals, other player goes first" : "Те же раздачи, первым начинает другой игрок"}</small>
+      <small>{session ? en ? "New deal, other player goes first" : "Новая раздача, первым ходит другой игрок"
+        : en ? "Same deals, other player goes first" : "Те же раздачи, первым ходит другой игрок"}</small>
       <button className="secondary-button" onClick={advance}>{en ? "Play again" : "Сыграть ещё"}</button>
       {!session && <>
         <button className="secondary-button" onClick={choose}>{en ? "New match" : "Новый матч"}</button>

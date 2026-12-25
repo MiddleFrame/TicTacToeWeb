@@ -4,8 +4,9 @@ import { useLocalization } from "../../game/localization";
 import { Image } from "./Image";
 import { BackIcon, SoundIcon } from "./Primitives";
 import { AccountDeletionPanel } from "../account/AccountDeletionPanel";
+import { ProgressSyncNotice, type SyncActions } from "./ProgressSyncNotice";
 
-type SettingsScreenProps = {
+type SettingsScreenProps = SyncActions & {
   googleAvailable: boolean;
   googleEmail: string | null;
   googleError: boolean;
@@ -33,10 +34,12 @@ export function SettingsScreen(props: SettingsScreenProps) {
         </div>
       </header>
       <div className="settings-content" role="region" aria-label={t("settings")} tabIndex={0}>
+      {props.conflict && <ProgressSyncNotice state="conflict" conflict={props.conflict}
+        keepCloud={props.keepCloud} onRetrySync={props.onRetrySync} />}
       <section className="settings-panel">
         <label className="settings-row settings-name-row">
           <span>{t("playerName")}</span>
-          <input disabled={props.googlePending} value={props.playerName} maxLength={20} onChange={(event) => props.onNameChange(event.target.value)} />
+          <input disabled={props.googlePending || Boolean(props.conflict)} value={props.playerName} maxLength={20} onChange={(event) => props.onNameChange(event.target.value)} />
         </label>
         <button className="settings-row settings-toggle" onClick={() => setLanguage(language === "ru" ? "en" : "ru")}>
           <span>{t("language")}</span>
@@ -56,7 +59,7 @@ export function SettingsScreen(props: SettingsScreenProps) {
         {props.googleAvailable && (
           <button
             className="settings-row settings-toggle settings-google"
-            disabled={props.googlePending || props.googlePaused}
+            disabled={props.googlePending || props.googlePaused || Boolean(props.conflict)}
             onClick={props.onConnectGoogle}
           >
             <span>{t("googleAccount")}</span>

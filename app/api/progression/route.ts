@@ -13,11 +13,12 @@ export async function POST(request: Request): Promise<Response> {
     const userId = authenticated.account.id;
     if (input.accountId !== undefined && input.accountId !== userId) throw new Error("account-changed");
     const result = await applyProgressionAction(getRawDb(), userId, input.operationId, input);
-    return apiJson(request, { ...result, progress: await getPlayerProgress(userId) });
+    return apiJson(request, { ...result, operationId: input.operationId, progress: await getPlayerProgress(userId) });
   } catch (error) {
     const message = error instanceof Error ? error.message : "progression-failed";
     const publicErrors = ["account-changed", "invalid-operation", "input-too-large", "unknown-collection", "reward-unavailable", "invalid-deck-library", "invalid-build", "invalid-round-outcome", "invalid-round-deck", "invalid-round-mode", "unknown-progression-action", "progress-busy", "unsupported-progression-version"];
-    return apiJson(request, { error: publicErrors.includes(message) ? message : "progression-failed" }, { status: 400 });
+    const known = publicErrors.includes(message) || ["invalid-round-record", "invalid-path", "study-unavailable", "insufficient-coins"].includes(message);
+    return apiJson(request, { error: known ? message : "progression-failed" }, { status: 400 });
   }
 }
 

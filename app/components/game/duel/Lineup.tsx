@@ -25,7 +25,11 @@ export function Lineup({ progression, focus, onArchive }: Props) {
   const [changes, select] = useState<Partial<Record<Seat, Deck>>>(() => isDeck(id) ? { x: id } : {});
   const seats = { x: changes.x ?? lineup.x, o: changes.o ?? lineup.o };
   const [editing, edit] = useState<{ seat: Seat; deck: Deck } | null>(focus ? { seat: "x", deck: seats.x } : null);
+  const [dirty, mark] = useState(false);
+  const [leaving, confirm] = useState(false);
   const draft = { ...splitDefaults, ...lineup, ...seats };
+  const x = seats.x !== lineup.x;
+  const o = seats.o !== lineup.o;
 
   function pick(seat: Seat, deck: Deck) {
     select((current) => ({ ...current, [seat]: deck === lineup[seat] ? undefined : deck }));
@@ -36,14 +40,18 @@ export function Lineup({ progression, focus, onArchive }: Props) {
   }
 
   function apply() {
-    const x = seats.x !== lineup.x;
-    const o = seats.o !== lineup.o;
     if ((!x && !o) || saveBuild(x && o ? [choice("x"), choice("o")] : choice(x ? "x" : "o"))) onMenu?.();
   }
 
   function save(presets: Presets) {
     if (!editing || !saveBuild({ ...editing, presets })) return;
     select((current) => ({ ...current, [editing.seat]: undefined }));
+    close();
+  }
+
+  function close() {
+    confirm(false);
+    mark(false);
     edit(null);
   }
 
@@ -71,14 +79,17 @@ export function Lineup({ progression, focus, onArchive }: Props) {
         </div>
         <footer>
           {!editing && warning}
-          <button className="primary-button" disabled={busy} onClick={apply}>{en ? "Save" : "Сохранить"}</button>
+          <button className="primary-button" disabled={busy} onClick={apply}>
+            {x || o ? en ? "Save" : "Сохранить" : en ? "Done" : "Готово"}
+          </button>
           <button className="lab-quiet" onClick={onArchive}>{en ? "Original cards" : "Архив прежних карт"}</button>
         </footer>
       </div>
     </main>
-    {editing && <Sheet title={deckName(editing.deck)} wide back={() => edit(null)}>
+    {editing && <Sheet title={deckName(editing.deck)} wide back={() => dirty ? confirm(!leaving) : close()}>
       <DeckEditor deck={editing.deck} chill="card" initial={battlePresets(battle, editing.seat, editing.deck)} owned={owned} saving={busy}
         focus={editing.seat === "x" && focus && (id === "regular" || id === editing.deck) ? focus : undefined}
+        changed={() => mark(true)} exit={leaving ? { cancel: () => confirm(false), discard: close } : undefined}
         save={save} />
       {warning}
     </Sheet>}

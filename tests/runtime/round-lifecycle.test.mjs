@@ -12,11 +12,12 @@ function result(mode, viewer = 1) {
   table.game = { ...table.game, phase: "round-over", roundWinner: 1, completedRounds: 1, roundWins: { 1: 1, 2: 0 } };
   const next = battle.duel(options, table.game);
   const peer = mode === "online" ? {} : undefined;
-  const { Finish } = loadFrontendModule("app/components/game/duel/dialogs.tsx", {
-    react: hooks.react, "react/jsx-runtime": jsxRuntime, "../Primitives": {}, "../GameOverlays": {},
+  const { Finish, RoundMark, damageText } = loadFrontendModule("app/components/game/duel/dialogs.tsx", {
+    react: hooks.react, "react/jsx-runtime": jsxRuntime, "../Primitives": {}, "../GameOverlays": { ResultAnimation: "match-art" },
     "../window-motion": {}, "../../../game/round-transition": transition, "../../../game/duel/presets": {},
+    "../../../game/duel/battle": battle,
     "../../../game/duel/cards": {}, "./presentation": { useDuelUI: () => ({ en: false, onMenu() {}, session: { mode, viewer, peer, experience: () => null } }) },
-    "./text": {}, "./ink": {}, "../../../game/duel/puzzles": {},
+    "./text": { duelText: () => ({ name: () => "Центр" }) }, "./ink": {}, "../../../game/duel/puzzles": {},
   }, clock.globals);
   const rounds = [];
   function render(closed, progress) {
@@ -25,8 +26,32 @@ function result(mode, viewer = 1) {
     hooks.commit();
     return sheet;
   }
-  return { clock, hooks, render, rounds, table };
+  return { clock, hooks, render, rounds, table, RoundMark, damageText };
 }
+
+test("a round stamps its winner and only a finished match plays the full duel", () => {
+  const f = result("bot");
+  const round = f.render().props.intro;
+  assert.equal(round.type, f.RoundMark);
+  assert.equal(round.props.winner, 1);
+  Object.assign(f.table.game, { phase: "game-over", gameWinner: 1 });
+  const final = f.render().props.intro;
+  assert.equal(final.type, "match-art");
+  assert.equal(final.props.tone, "victory");
+  f.hooks.unmount();
+});
+
+test("a surviving anchor reduces base damage but preserves the large group bonus", () => {
+  const f = result("bot");
+  const table = { ...f.table, bonus: true, bonusSource: null, lastCells: [0,1,2], game: { lastGain: 2 } };
+  assert.equal(f.damageText(table, false), "2 урона · Опора уцелела");
+  assert.equal(f.damageText(table, true, true), "2 damage · Anchor held");
+  table.lastCells.push(3);
+  table.game.lastGain = 5;
+  table.bonusSource = "center";
+  assert.equal(f.damageText(table, false, true), "5 урона (3 + 1 + 1) · Опора уцелела");
+  f.hooks.unmount();
+});
 
 test("both online players advance once to the same round after the result, offline players choose when to continue", async () => {
   const clients = [result("online", 1), result("online", 2)];

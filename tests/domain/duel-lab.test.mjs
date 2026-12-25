@@ -316,7 +316,7 @@ test("wall transfers the support to the newly built figure and consumes it on a 
   const secured = turn(stone, "anchor", 1);
   assert.equal(play(secured, { card: "step", at: 1, to: 2 }), secured);
   const built = turn(secured, "wall", 2);
-  assert.equal(built.game.lastGain, 3);
+  assert.equal(built.game.lastGain, 2);
   assert.deepEqual(built.game.board.slice(0, 3), [null, null, 1]);
   assert.equal(current(built).anchor, null);
   const pair = position("stone", ["X..", ".O.", "..."]);
@@ -329,7 +329,7 @@ test("wind wraps enemy figures and respects frozen lanes and supports; a push fo
   const t = position("air", ["XO.", ".XO", "O.."]);
   t.kits[1].pile = ["wind", "push", "breeze", "step", "reply"];
   const next = turn(t, "wind", 0, 1);
-  assert.deepEqual(next.game.board.slice(0, 3), [null, 1, 2]);
+  assert.deepEqual(next.game.board.slice(0, 3), [1, 1, 2]);
   const back = turn(t, "wind", 0, 3);
   assert.deepEqual([0, 3, 6].map((at) => back.game.board[at]), [2, 1, null]);
   assert.equal(play(t, { card: "push", at: 1, to: 4 }), t);
@@ -875,7 +875,7 @@ test("the interactive bot can pause while thinking or before showing its move, t
   const queued = new Map();
   const played = [];
   let time = 0;
-  t.mock.method(performance, "now", () => time += 10);
+  t.mock.method(performance, "now", () => time += 6);
   t.mock.method(globalThis, "setTimeout", (run, delay) => {
     queued.set(run, delay);
     return run;
@@ -903,7 +903,7 @@ test("the interactive bot can pause while thinking or before showing its move, t
   const before = time;
   start();
   while (queued.size) runNext();
-  assert.ok(time - before >= 740);
+  assert.ok(time - before >= 410);
   assert.deepEqual(played, [expected]);
 });
 

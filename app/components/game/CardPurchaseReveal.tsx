@@ -9,6 +9,7 @@ import type { StartCardRevealAudio } from "./hooks/useGameAudio";
 import { CardRevealCover } from "./CardRevealCover";
 
 type CardPurchaseRevealProps = {
+  print?: ReturnType<typeof import("./pass-material").printFor>;
   acceptLabel: string;
   current: number;
   kind: Collectible;
@@ -18,7 +19,7 @@ type CardPurchaseRevealProps = {
   total: number;
 };
 
-export function CardPurchaseReveal({ acceptLabel, current, kind, onAccept, onRevealed, startAudio, total }: CardPurchaseRevealProps) {
+export function CardPurchaseReveal({ acceptLabel, current, kind, onAccept, onRevealed, startAudio, total, print }: CardPurchaseRevealProps) {
   const [complete, setComplete] = useState(false);
   const revealRef = useRef<HTMLElement | null>(null);
   const audioRef = useRef<CardRevealAudioController | null>(null);
@@ -87,7 +88,7 @@ export function CardPurchaseReveal({ acceptLabel, current, kind, onAccept, onRev
         <div className="purchase-reveal-stage">
           <span className="purchase-reveal-orbit orbit-one" aria-hidden="true" />
           <span className="purchase-reveal-orbit orbit-two" aria-hidden="true" />
-          <article className="purchase-card">
+          <article className="purchase-card" {...print}>
             <CardRevealCover variant={profile.accent} />
             <span className="purchase-card-cost">{localized.label}</span>
             <CollectibleArt className="purchase-card-art" kind={kind} />

@@ -1,11 +1,14 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { applyBuild } from "../game/duel/catalog.ts";
+import { applyBuild, type Loadout } from "../game/duel/catalog.ts";
 import { roundCards } from "../game/round-progression.ts";
+import { replayRound } from "../game/duel/record.ts";
+import { applyPath } from "../game/path-rewards.ts";
+import { reconciliation } from "../game/progress-reconciliation.ts";
 import { collectionById } from "../game/collections.ts";
 import { awardExperience, canClaim, claimableRewards, claimKey, PROGRESSION_VERSION, rewardsFor, roundExperience, type RewardTrack } from "../game/element-progression.ts";
 import { progressionVersion } from "../game/progression-curve.ts";
 import { validateLibrary } from "../game/saved-decks.ts";
-import { changeCoins, mutateElementProgress, type ProgressionContext } from "./element-progress.ts";
+import { changeCoins, grantCard, mutateElementProgress, type ProgressionContext } from "./element-progress.ts";
 
 type ActionInput = Record<string, unknown>;
 type ActionHandler = (context: ProgressionContext, input: ActionInput) => object;
@@ -36,12 +39,6 @@ const claimAll: ActionHandler = (context, input) => {
   return { claimed: rewards.keys };
 };
 
-const activatePremium: ActionHandler = (context, input) => {
-  const id = collectionById(String(input.collectionId)).id;
-  context.state.passes[id].premium = true;
-  return { activated: id };
-};
-
 const saveDecks: ActionHandler = (context, input) => {
   if (!validateLibrary(input.library, context.unlockedKinds)) throw new Error("invalid-deck-library");
   const library = input.library;
@@ -60,13 +57,26 @@ const saveBuild: ActionHandler = (context, input) => {
 
 const recordRound: ActionHandler = (context, input) => {
   const { cards, outcome } = roundCards(input, context.unlockedKinds, context.battle);
-  return { awards: awardExperience(context.state.passes, roundExperience(cards, outcome), progressionVersion(input.progressionVersion)) };
+  const practice = input.proof === undefined;
+  if (!practice && replayRound(input.proof, input.loadout as Loadout, input.mode === "online", context.operationId) !== outcome) {
+    throw new Error("invalid-round-record");
+  }
+  return { awards: awardExperience(context.state.passes, roundExperience(cards, outcome), progressionVersion(input.progressionVersion), practice) };
+};
+
+const pathAction: ActionHandler = (context, input) => {
+  const result = applyPath(context.state.passes, context.battle.owned, input, input.reconcile !== undefined);
+  if (result.coins) changeCoins(context, result.coins, input.type === "study" ? "collection-study" : "path-reward");
+  for (const entry of result.earned) if (entry.card) grantCard(context, entry.card);
+  return { ...result, pathId: input.pathId, table: input.table };
 };
 
 const actions: Record<string, ActionHandler> = {
+  "take-path": pathAction,
+  study: pathAction,
+  equip: pathAction,
   claim,
   "claim-all": claimAll,
-  "activate-test-premium": activatePremium,
   "save-decks": saveDecks,
   "save-build": saveBuild,
   "record-round": recordRound,
@@ -74,7 +84,27 @@ const actions: Record<string, ActionHandler> = {
 
 export async function applyProgressionAction(db: D1Database, userId: string, operationId: string, input: ActionInput) {
   progressionVersion(input.progressionVersion);
+  const reconcile = reconciliation(input.reconcile, userId, operationId, input.type);
+  if (input.type === "activate-test-premium") {
+    return mutateElementProgress(db, userId, operationId, () => { throw new Error("unknown-progression-action"); });
+  }
   const handler = actions[String(input.type)];
   if (!Object.hasOwn(actions, String(input.type))) throw new Error("unknown-progression-action");
-  return mutateElementProgress(db, userId, operationId, (context) => ({ ...handler(context, input), progressionVersion: PROGRESSION_VERSION }));
+  return mutateElementProgress(db, userId, operationId, context => {
+    const result = reconcile?.keep ? tryReconcile(context, handler, input, reconcile.keep) : handler(context, input);
+    return { ...result, progressionVersion: PROGRESSION_VERSION };
+  });
+}
+
+function tryReconcile(context: ProgressionContext, handler: ActionHandler, input: ActionInput, reason: string) {
+  const trial = { ...context, state: structuredClone(context.state), statements: [] };
+  try {
+    const result = handler(trial, input);
+    Object.assign(context.state, trial.state);
+    context.statements.push(...trial.statements);
+    return result;
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== reason) throw error;
+    return { resolution: { v: 1, action: input.type, reason } };
+  }
 }

@@ -1,4 +1,5 @@
 import * as catalog from "../../app/game/duel/catalog.ts";
+import * as paths from "../../app/game/path-rewards.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as collections from "../../app/game/collections.ts";
@@ -19,6 +20,7 @@ test("offline store permits affordable packs and disables only unaffordable or p
   const Privacy = () => null;
   const ad = { supported: true, privacyConfigured: false, loaded: false, privacyOpen: false, showing: false, show: () => calls.push("ad") };
   const { StoreScreen } = loadFrontendModule("app/components/game/StoreScreen.tsx", {
+    "../../game/path-rewards": paths,
     ...shared, react: hooks.react, "../../game/duel/catalog": catalog, "../../game/collections": collections, "../../game/element-progression": progression,
     "../../game/card-purchase": purchase, "../../game/progression-copy": { progressionCopy },
     "./ElementProgress": { ElementProgress: noop, CollectionArt: noop }, "./CardPurchaseFlow": { CardPurchaseFlow: noop },
@@ -26,7 +28,7 @@ test("offline store permits affordable packs and disables only unaffordable or p
     "./hooks/useRewardedAd": { useRewardedAd: () => ad },
   });
   const props = { cloudReady: false, syncState: "offline", coins: 50, transactionPending: false,
-    unlockedKinds: ["place"], passes: progression.initialPasses(), purchasedKinds: [],
+    unlockedKinds: ["place"], passes: progression.initialPasses(), purchasedKinds: [], drops: [],
     onBuy: (...args) => calls.push(args), beginRewardAd: noop };
   const render = () => hooks.render(() => StoreScreen(props));
   const buyButtons = view => elements(element(view, n => n.props.className === "collection-banners"), n => n.type === "button");
@@ -57,7 +59,7 @@ test("offline store permits affordable packs and disables only unaffordable or p
 test("settings dispatch profile and account intentions and block edits during Google transition", () => {
   const calls = [];
   const { SettingsScreen } = loadFrontendModule("app/components/game/SettingsScreen.tsx", {
-    ...shared, "../account/AccountDeletionPanel": { AccountDeletionPanel: noop },
+    ...shared, "../account/AccountDeletionPanel": { AccountDeletionPanel: noop }, "./ProgressSyncNotice": { ProgressSyncNotice: noop },
   });
   const props = { googleAvailable: true, googlePending: false, googleLinked: false, muted: false, playerName: "Player",
     onBack: () => calls.push("back"), onNameChange: name => calls.push(name), onConnectGoogle: () => calls.push("google"), onToggleSound: () => calls.push("sound") };
@@ -80,9 +82,42 @@ test("settings dispatch profile and account intentions and block edits during Go
 });
 
 test("background cloud work never opens a progress or connection prompt", () => {
-  const { ProgressSyncNotice } = loadFrontendModule("app/components/game/ProgressSyncNotice.tsx", shared);
+  const { ProgressSyncNotice } = loadFrontendModule("app/components/game/ProgressSyncNotice.tsx", {
+    ...shared, react: {}, "./duel/text": {},
+  });
   for (const state of ["restoring", "syncing", "offline", "ready"]) {
-    assert.equal(ProgressSyncNotice({ state, onRetry: noop }), null);
+    assert.equal(ProgressSyncNotice({ state, onRetrySync: noop }), null);
   }
-  assert.equal(ProgressSyncNotice({ state: "conflict", onRetry: noop }).props.role, "status");
+  assert.equal(ProgressSyncNotice({ state: "conflict", onRetrySync: noop }).props.role, "status");
+});
+
+test("the two menu saves show both card names and never carry consent into the next conflict", () => {
+  const hooks = createHookRuntime();
+  const calls = [];
+  const { ProgressSyncNotice } = loadFrontendModule("app/components/game/ProgressSyncNotice.tsx", {
+    ...shared, react: hooks.react, "./duel/text": { duelText: () => ({ name: key => key === "pivot" ? "Ось" : "Срез" }) },
+  });
+  const props = { state: "conflict", conflict: { id: "one", action: "take-path", card: "cut", cloudCard: "pivot" },
+    onRetrySync: () => calls.push("retry"), keepCloud: value => calls.push(value.id) };
+  const render = () => {
+    const view = ProgressSyncNotice(props);
+    return hooks.render(() => view.type(view.props));
+  };
+  const click = label => element(render(), item => item.type === "button" && item.props.children === label).props.onClick();
+  const text = JSON.stringify(render().props.children);
+  assert.match(text, /Ось/);
+  assert.match(text, /Срез/);
+  click("Проверить ещё раз");
+  click("Сверить");
+  click("Назад");
+  click("Сверить");
+  assert.deepEqual(calls, ["retry"]);
+  click("Оставить облачную версию");
+  props.conflict = { id: "two", action: "record-round" };
+  assert.match(JSON.stringify(render().props.children), /без опыта/);
+  click("Сверить");
+  assert.deepEqual(calls, ["retry", "one"]);
+  click("Оставить облачную версию");
+  assert.deepEqual(calls, ["retry", "one", "two"]);
+  hooks.unmount();
 });

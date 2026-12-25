@@ -5,6 +5,7 @@ import { matchSetup, type Options } from "../../../game/duel/presets";
 import { firstCombo, lessonRange, puzzles, startPuzzle } from "../../../game/duel/puzzles";
 import type { Page } from "./dialogs";
 import { Play } from "./play";
+import { useDuelUI } from "./presentation";
 import "./style.css";
 import "./ink.css";
 import "./mobile.css";
@@ -27,7 +28,7 @@ export type LobbyProps = {
   close: () => void;
 };
 
-function deal(options: Options, id: number, seed = String(Math.random())) {
+function deal(options: Options, id: number, seed: string = crypto.randomUUID()) {
   return { options, seed, id, firstTable: duel({ ...matchSetup(options), deal: { seed } }) };
 }
 
@@ -49,6 +50,7 @@ type DuelProps = {
 };
 
 export function Duel({ Lobby, options, seed, configure, onBack, onChange = () => undefined, initialLesson }: DuelProps) {
+  const { session } = useDuelUI();
   const [lesson, setLesson] = useState(initialLesson !== undefined);
   const [index, setIndex] = useState(initialLesson ?? (options.unlock === "split" ? firstCombo : 0));
   const [lessonId, resetLesson] = useState(0);
@@ -75,7 +77,7 @@ export function Duel({ Lobby, options, seed, configure, onBack, onChange = () =>
   function rematch() {
     if (!match) return;
     const first = current.first === 1 ? 2 : 1;
-    setMatch(deal({ ...current, first }, match.id + 1, match.seed));
+    setMatch(deal({ ...current, first }, match.id + 1, session ? undefined : match.seed));
   }
 
   function advance(firstTable?: Table) {

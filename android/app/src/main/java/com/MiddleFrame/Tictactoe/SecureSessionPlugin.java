@@ -28,8 +28,7 @@ public class SecureSessionPlugin extends Plugin {
     public void getToken(PluginCall call) {
         JSObject result = new JSObject();
         try {
-            String encoded = preferences().getString(TOKEN, null);
-            result.put("value", encoded == null ? null : decrypt(encoded));
+            result.put("value", readToken(getContext()));
         } catch (Exception error) {
             call.reject("Session token could not be read");
             return;
@@ -73,7 +72,12 @@ public class SecureSessionPlugin extends Plugin {
         return getContext().getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
     }
 
-    private SecretKey key() throws Exception {
+    static String readToken(Context context) throws Exception {
+        String encoded = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(TOKEN, null);
+        return encoded == null ? null : decrypt(encoded);
+    }
+
+    private static SecretKey key() throws Exception {
         KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
         keyStore.load(null);
         if (keyStore.containsAlias(KEY_ALIAS)) {
@@ -105,7 +109,7 @@ public class SecureSessionPlugin extends Plugin {
         return Base64.encodeToString(buffer.array(), Base64.NO_WRAP);
     }
 
-    private String decrypt(String encoded) throws Exception {
+    private static String decrypt(String encoded) throws Exception {
         ByteBuffer buffer = ByteBuffer.wrap(Base64.decode(encoded, Base64.NO_WRAP));
         int ivLength = buffer.getInt();
         if (ivLength < 12 || ivLength > 16) throw new IllegalArgumentException();

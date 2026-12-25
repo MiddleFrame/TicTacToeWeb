@@ -8,6 +8,7 @@ import { useDuelUI } from "./presentation";
 function Rules({ back, practice }: { back: () => void; practice?: () => void }) {
   const { en } = useDuelUI();
   return <Sheet title={en ? "How to play" : "Как играть"} back={back} wide>
+    {practice && <button className="primary-button" onClick={practice}>{en ? "Practice combos" : "Попробовать связки"}</button>}
     <div className="lab-manual">
       <p>{en ? "Line up at least three marks to damage your opponent. Three deal 3 damage, four deal 5, five deal 7. Win two rounds to win the match."
         : "Соберите линию из трёх или больше фигур. Три фигуры наносят 3 урона, четыре — 5, пять — 7. Для победы нужны два раунда."}</p>
@@ -22,7 +23,6 @@ function Rules({ back, practice }: { back: () => void; practice?: () => void }) 
       <p>{en ? "Each card in your ten-card deck earns its collection 3 XP for a round win or 1 for a loss. In a local game the profile plays X. Practice does not grant XP."
         : "Каждая из десяти карт даёт своей коллекции 3 опыта за выигранный раунд или 1 за проигранный. В игре с другом на одном устройстве профиль играет за X. За тренировку опыт не начисляется."}</p>
     </div>
-    {practice && <button className="primary-button" onClick={practice}>{en ? "Practice combos" : "Попробовать связки"}</button>}
     <button className="secondary-button" onClick={back}>{en ? "Back" : "Назад"}</button>
   </Sheet>;
 }

@@ -1,8 +1,24 @@
 import { CARD_COUNTS, DECK_BUILDING_KINDS, type CardKind } from "./cards.ts";
 import type { GameMode } from "./game-mode.ts";
-import { validLoadout, type BattleCollection, type Collectible } from "./duel/catalog.ts";
+import { validLoadout, type BattleCollection, type Collectible, type Loadout } from "./duel/catalog.ts";
+import type { Player } from "./engine.ts";
+import type { Command } from "./network-message.ts";
 import { PROGRESSION_VERSION, ROUND_XP, type RoundOutcome } from "./element-progression.ts";
 import { validateDeck } from "./saved-decks.ts";
+
+export type RoundRecord = {
+  v: 1;
+  seed: string;
+  round: number;
+  first: Player;
+  viewer: Player;
+  opponent: Loadout;
+  commands: Command[];
+};
+
+export function roundId({ seed, round, viewer }: RoundRecord) {
+  return seed.split("/")[viewer - 1] + "-55-" + round;
+}
 
 type RoundDeckRule = {
   cards: (kinds: readonly CardKind[]) => CardKind[];

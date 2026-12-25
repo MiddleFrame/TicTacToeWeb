@@ -3,7 +3,7 @@ import test from "node:test";
 import { CARD_COUNTS, DECK_BUILDING_KINDS, STARTER_SELECTED_KINDS } from "../../app/game/cards.ts";
 import { CARD_COLLECTION, COLLECTIONS, collectionCards, compatibleDeck, compatibleElements } from "../../app/game/collections.ts";
 import { drawCollectionPack, operationRandom } from "../../app/game/card-purchase.ts";
-import { availableClaims, awardExperience, canClaim, claimableRewards, initialPasses, PASS_REWARDS, passLevel, roundExperience } from "../../app/game/element-progression.ts";
+import { availableClaims, awardExperience, canClaim, claimableRewards, initialPasses, PATH_LEVELS, passLevel, roundExperience } from "../../app/game/element-progression.ts";
 import { initialDeckLibrary, validateLibrary } from "../../app/game/saved-decks.ts";
 import { validRoundCards } from "../../app/game/round-progression.ts";
 import { purchaseCollectionPack } from "../../app/backend/collection-store.ts";
@@ -64,7 +64,7 @@ test("experience counts actual copies, separates paths, handles defeat and caps 
   assert.equal(awardExperience(passes, { ice: 100 })[0].amount, 50);
   assert.equal(passLevel(passes.ice.xp, "ice"), 100);
   assert.equal(awardExperience(passes, { ice: 100 })[0].amount, 0);
-  assert.equal(PASS_REWARDS.length, 100);
+  assert.equal(PATH_LEVELS.length, 100);
   assert.equal(CARD_COUNTS.place, 5);
 });
 
@@ -168,12 +168,14 @@ test("claim all grants available tiers in one ledger operation and remains idemp
   sqlite.close();
 });
 
-test("premium is separate for each collection and activates earlier unlocked rewards", async () => {
+test("a client cannot activate test premium and existing separate rights keep earlier rewards", async () => {
   const { db, sqlite } = fixture();
   await setPass(db, sqlite, "ice", 1000);
   const claim = { type: "claim", collectionId: "ice", level: 1, track: "premium" };
   await assert.rejects(action(db, claim), /reward-unavailable/);
-  await action(db, { type: "activate-test-premium", collectionId: "ice" });
+  await assert.rejects(action(db, { type: "activate-test-premium", collectionId: "ice" }), /unknown-progression-action/);
+  assert.equal((await readElementProgress(db, "owner")).state.passes.ice.premium, false);
+  await setPass(db, sqlite, "ice", 1000, true);
   const id = crypto.randomUUID();
   await action(db, claim, id);
   await action(db, claim, id);
@@ -201,7 +203,8 @@ test("round retries grant once and multiple deck saves preserve each selection",
 
 test("account deletion cascades to passes, decks and operation receipts", async () => {
   const { db, sqlite } = fixture();
-  await action(db, { type: "activate-test-premium", collectionId: "ice" });
+  await setPass(db, sqlite, "ice", 1000, true);
+  await action(db, { type: "claim-all", collectionId: "ice" });
   sqlite.prepare("DELETE FROM users WHERE id = 'owner'").run();
   for (const table of ["element_progress", "progression_operations"]) assert.equal(sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0);
   sqlite.close();

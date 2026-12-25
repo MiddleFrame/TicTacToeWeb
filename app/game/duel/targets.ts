@@ -1,7 +1,7 @@
-import { orthogonalNeighbours } from "../board-rules.ts";
+import { findScoringCells, orthogonalNeighbours } from "../board-rules.ts";
 import { availableCards, current, other, type Card, type Move, type Table } from "./cards.ts";
 import {
-  across, anchored, besideAlly, besideEnemies, edgeCount, group, jumps, landing, lane, neighbours, rays, squares, vacant,
+  across, anchored, besideAlly, besideEnemies, edgeCount, group, jumps, landing, lane, neighbours, rays, square, squares, vacant,
 } from "./patterns.ts";
 
 function touchesPair(game: Table["game"], at: number) {
@@ -39,7 +39,12 @@ function singleTarget(table: Table, card: Card, at: number): boolean {
     case "corner": return empty && edgeCount(at, size) === 2;
     case "wall": {
       const pin = current(table).anchor;
-      return empty && (pin === null && table.unlock === "split" ? besideAlly(table.game, at) : orthogonalNeighbours(at, size).some((i) => pin === i));
+      if (!empty) return false;
+      if (pin !== null) return orthogonalNeighbours(at, size).includes(pin);
+      if (table.unlock !== "split" || !besideAlly(table.game, at)) return false;
+      const after = [...board];
+      after[at] = turn;
+      return !findScoringCells(after, size, turn, frozen).length;
     }
     case "note":
     case "follow":
@@ -60,9 +65,15 @@ function near(table: Table, card: Card, at: number) {
   const { board, size, turn, frozen } = table.game;
   const adjacent = orthogonalNeighbours(at, size);
   if (card === "push") {
-    return adjacent.filter((i) => board[i] === turn)
-      .map((i) => adjacent.includes(2 * at - i) ? 2 * at - i : at - (at - i) * (size - 1))
-      .filter((to) => vacant(table.game, to));
+    const x = at % size;
+    const y = Math.floor(at / size);
+    const diagonals = board.flatMap((_, i) =>
+      Math.abs(i % size - x) === 1 && Math.abs(Math.floor(i / size) - y) === 1 ? [i] : []);
+    return [...adjacent, ...diagonals].filter((i) => board[i] === turn).map((i) => {
+      const column = (2 * x - i % size + size) % size;
+      const row = (2 * y - Math.floor(i / size) + size) % size;
+      return row * size + column;
+    }).filter((to) => vacant(table.game, to));
   }
   return adjacent.filter((to) => {
     if (card === "short") return board[to] === turn;
@@ -99,7 +110,14 @@ function directions(table: Table, card: Card, at: number) {
     const free = neighbours(table, at, card);
     return free.filter((to) => free.includes(2 * at - to));
   }
-  if (["slab", "block", "lintel", "brace"].includes(card)) return squares(table.game, at, card);
+  if (card === "block") {
+    const pin = current(table).anchor;
+    const options = squares(table.game, at, card, pin);
+    if (!table.played.length) return options;
+    return pin === null ? [] : options.filter((to) => square(size, at, to).includes(pin));
+  }
+  if (card === "brace" && anchored(table, at)) return [];
+  if (["slab", "lintel", "brace"].includes(card)) return squares(table.game, at, card);
   if (card === "sleet") return edgeIce(table, at);
   if (card === "span") return vacant(table.game, at) ? across(table, at, card) : [];
   if (card === "slide" && frozen[at]?.owner === turn) return rays(table, at, card);
@@ -119,6 +137,9 @@ function directions(table: Table, card: Card, at: number) {
 
 function cardMoves(table: Table, card: Card): Move[] {
   if (card === "fuse") return current(table).hot || !table.game.board.includes(table.game.turn) ? [] : [{ card, at: -1 }];
+  if (card === "slab" && current(table).anchor === null) {
+    return table.game.board.flatMap((_, at) => squares(table.game, at, card).length ? [{ card, at }] : []);
+  }
   const directed = [
     "step", "ring", "chord", "breeze", "leap", "push", "swap", "wind", "spark", "arc",
     "wisp", "burnout", "sleet", "hail", "drift", "ram", "surge", "skip", "short", "span", "draft", "pull", "gale",

@@ -22,6 +22,7 @@ public class GameActivity extends BridgeActivity {
         registerPlugin(RewardedAdsPlugin.class);
         registerPlugin(SecureSessionPlugin.class);
         registerPlugin(GoogleAuthPlugin.class);
+        registerPlugin(PlayBillingPlugin.class);
         registerPlugin(WorldPreferencesPlugin.class);
         super.onCreate(savedInstanceState);
         if (getBridge() != null && getBridge().getWebView() != null) {

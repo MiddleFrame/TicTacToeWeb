@@ -26,6 +26,7 @@ import {
   type PlayerProgressSnapshot,
 } from "./player-progress.ts";
 import { roundCards } from "./round-progression.ts";
+import { applyPath } from "./path-rewards.ts";
 import { initialDeckLibrary, validateLibrary, type DeckLibrary } from "./saved-decks.ts";
 
 const DECK_KEY = "tttp-deck";
@@ -94,7 +95,7 @@ export function cacheLocalPlayerProgress(storage: Pick<Storage, "setItem" | "get
     if (progress.accountId !== storage.getItem("tttp-cloud-account")) throw new Error("unconfirmed-progress-owner");
     delete state.cloud.selecting;
   }
-  writeLocalState(storage, { ...state, snapshot: { ...progress, battle: playerBattle(progress) } });
+  writeLocalState(storage, { ...state, snapshot: { ...progress, pathQueueVersion: 1, battle: playerBattle(progress) } });
 }
 
 export function purchaseLocalCardPack(
@@ -147,6 +148,14 @@ export function applyLocalProgressionAction(
   const type = String(input.type);
   const passes = normalizePasses(progress.passes);
   const version = progressionVersion(input.progressionVersion ?? PROGRESSION_VERSION);
+  if (type === "take-path" || type === "study" || type === "equip") {
+    const battle = playerBattle(progress);
+    const result = applyPath(passes, battle.owned, input);
+    const coins = progress.coins + result.coins;
+    if (coins < 0) throw new Error("insufficient-coins");
+    for (const entry of result.earned) if (entry.card) battle.owned.push(entry.card);
+    return { progress: { ...progress, coins, passes, battle }, awards: result.awards };
+  }
   if (type === "save-build") {
     const battle = playerBattle(progress);
     const lineup = applyBuild(battle, input);
@@ -178,15 +187,9 @@ export function applyLocalProgressionAction(
     pass.claimed.push(...rewards.keys);
     return { progress: { ...progress, coins: progress.coins + rewards.coins, passes }, awards: [] };
   }
-  if (type === "activate-test-premium") {
-    const collectionId = String(input.collectionId);
-    if (!passes[collectionId]) throw new Error("unknown-collection");
-    passes[collectionId].premium = true;
-    return { progress: { ...progress, passes }, awards: [] };
-  }
   if (type === "record-round") {
     const { cards, outcome } = roundCards(input, progress.unlockedKinds, playerBattle(progress));
-    const awards = awardExperience(passes, roundExperience(cards, outcome), version);
+    const awards = awardExperience(passes, roundExperience(cards, outcome), version, input.proof === undefined);
     return { progress: { ...progress, passes }, awards };
   }
   throw new Error("unknown-progression-action");
