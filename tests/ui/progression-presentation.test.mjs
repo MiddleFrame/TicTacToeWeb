@@ -115,3 +115,48 @@ test("historical rewards remain a separate claim-all action, not replacement cos
   assert.equal((html.match(/class="pass-reward claimable"/g) ?? []).length, 41);
   assert.ok(html.includes(progressionCopy.ru.claimCoins));
 });
+
+test("a round reward opens above the result and releases its controls on defer, claim or unmount", () => {
+  const hooks = createHookRuntime();
+  const viewport = {};
+  const cover = { parentElement: viewport };
+  const sheet = { parentElement: cover, inert: false };
+  const trigger = { closest: selector => selector === ".game-viewport" ? viewport : selector === '[role="dialog"]' ? sheet : null };
+  let portal;
+  const { RoundExperience } = loadFrontendModule("app/components/game/RoundExperience.tsx", {
+    react: { ...hooks.react, useLayoutEffect: hooks.react.useEffect }, "react/jsx-runtime": jsxRuntime,
+    "react-dom": { createPortal: (element, host) => { portal = { host, ...element.props }; return null; } },
+    "../../game/collections": collections, "../../game/element-progression": progression,
+    "../../game/path-rewards": paths, "../../game/progression-copy": { progressionCopy },
+    "../../game/localization": { useLocalization: () => ({ language: "ru" }) },
+    "./ElementProgress": { ElementProgress: () => null }, "./PathChoice": { PathChoice: () => null },
+  });
+  const passes = progression.initialPasses();
+  passes.regular.xp = 7;
+  const render = (automatic = false) => {
+    portal = null;
+    const element = hooks.render(RoundExperience, {
+      result: { awards: [{ collectionId: "regular", before: 0, after: 7, amount: 7 }] },
+      progression: { passes, battle: catalog.battleCollection([]) }, automatic,
+    });
+    hooks.commit();
+    return React.Children.toArray(element.props.children).flatMap(row => React.Children.toArray(row.props.children))
+      .find(child => child.type === "button");
+  };
+  assert.equal(render(true), undefined);
+  for (const action of ["close", "received", "unmount"]) {
+    render().props.onClick({ currentTarget: trigger });
+    render();
+    assert.equal(portal.host, cover);
+    assert.equal(sheet.inert, true);
+    assert.equal(portal.id, "regular");
+    assert.equal(portal.level, 0);
+    if (action === "unmount") hooks.unmount();
+    else {
+      portal[action]("cut");
+      render();
+      assert.equal(portal, null);
+    }
+    assert.equal(sheet.inert, false);
+  }
+});
