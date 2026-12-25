@@ -8,6 +8,8 @@ import { active, startGame } from "./games.mjs";
 const TICKET_LIFE = 18_000;
 const LIMIT = 96;
 const MAX_WAITING = 160;
+const MAX_GROUP_WAIT_MS = 30_000;
+export const LEAGUE_TICK_MS = 1000;
 
 export function available(season, now) {
   return now >= season.start && now < season.end - MATCH_LIMIT_MS;
@@ -64,33 +66,61 @@ export function prune(db, season, now) {
     .run(season.id, RULESET, now - TICKET_LIFE, Number(available(season, now)));
 }
 
-export function pairQueue(db, season, now) {
+function sameWave(queue) {
+  const first = queue[0];
+  return queue.at(-1).joined - first.joined <= LEAGUE_TICK_MS &&
+    queue.every(ticket => ticket.region === first.region) && queue.some(ticket => ticket.rating !== first.rating);
+}
+
+function neighborPlan(queue, season, now, opponents) {
+  const deadline = Math.min(queue.at(-1).joined + MAX_GROUP_WAIT_MS, season.end - MATCH_LIMIT_MS - LEAGUE_TICK_MS - 1);
+  const sorted = [...queue].sort((a, b) => a.rating - b.rating || a.ping - b.ping);
+  if (Number.isFinite(distance(sorted[0], sorted.at(-1), now, false))) return null;
+  const ready = [];
+  for (let i = 0; i < sorted.length; i += 2) {
+    const a = sorted[i], b = sorted[i + 1];
+    if (opponents(a.player).has(b.player) || !Number.isFinite(distance(a, b, deadline, false))) return null;
+    if (Number.isFinite(distance(a, b, now, false))) ready.push([a,b]);
+  }
+  return ready;
+}
+
+export function pairQueue(db, season, now, onArrival = false) {
   prune(db, season, now);
-  const queue = db.prepare("SELECT * FROM rank_queue ORDER BY joined,ticket").all();
-  if (queue.length < 2) return;
+  const incoming = db.prepare("SELECT * FROM rank_queue ORDER BY joined,ticket").all();
+  if (incoming.length < 2) return;
+  if (onArrival && incoming.length < MAX_WAITING && now - incoming[0].joined < LEAGUE_TICK_MS &&
+      available(season, now + LEAGUE_TICK_MS) && sameWave(incoming)) return;
   let room = LIMIT - db.prepare("SELECT COUNT(*) AS n FROM rank_matches WHERE finished IS NULL").get().n;
+  if (room <= 0) return;
+  const queue = incoming.filter(ticket => {
+    if (validTicket(db, ticket, now)) return true;
+    db.prepare("DELETE FROM rank_queue WHERE player=?").run(ticket.player);
+    return false;
+  });
+  if (queue.length < 2) return;
   const waiting = new Map(queue.map(ticket => [ticket.player, ticket]));
   const cache = new Map();
   function opponents(id) {
     if (!cache.has(id)) cache.set(id, recent(db, id, now));
     return cache.get(id);
   }
+  if (queue.length >= 4 && queue.length % 2 === 0 && room >= queue.length / 2 && sameWave(queue)) {
+    const plan = neighborPlan(queue, season, now, opponents);
+    if (plan) {
+      for (const [a,b] of plan) startGame(db, season, a, b, now);
+      return;
+    }
+  }
   for (const a of queue) {
     if (room <= 0 || waiting.size < 2) return;
     if (!waiting.has(a.player)) continue;
     const b = candidate(a, waiting.values(), now, opponents);
     if (!b) continue;
-    const invalid = [a,b].filter(t => !validTicket(db, t, now));
-    if (!invalid.length) {
-      startGame(db, season, a, b, now);
-      waiting.delete(a.player);
-      waiting.delete(b.player);
-      room--;
-    }
-    for (const ticket of invalid) {
-      db.prepare("DELETE FROM rank_queue WHERE player=?").run(ticket.player);
-      waiting.delete(ticket.player);
-    }
+    startGame(db, season, a, b, now);
+    waiting.delete(a.player);
+    waiting.delete(b.player);
+    room--;
   }
 }
 

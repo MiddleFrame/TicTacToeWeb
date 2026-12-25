@@ -56,6 +56,123 @@ function game(t, file) {
   return { a,b,c, request, input, get db() { return db; }, get now() { return now; }, order, search, pair, restart, advance };
 }
 
+function arrivals(context, ratings, prepare, stagger = 0) {
+  const { db, now, request, search, advance } = context;
+  const season = seasonAt(now).id;
+  const players = ratings.map((rating, i) => {
+    const player = addPlayer(db, "rank-" + i);
+    db.prepare(`INSERT INTO rank_standings (season,player,rating,deviation,volatility,touched)
+      VALUES (?,?,?,70,0.06,?)`).run(season, player.id, rating, now);
+    return player;
+  });
+  prepare?.(players);
+  return players.map((player, i) => {
+    if (i && stagger) advance(stagger, false);
+    const body = search(player);
+    request(player, body);
+    return { player, body };
+  });
+}
+
+test("a burst of searches leaves both ends of a rating range a compatible opponent", t => {
+  const context = game(t);
+  const { advance, request, db } = context;
+  const players = arrivals(context, [1100, 1210, 1230, 1310, 1390, 1470, 1550, 1630, 1710, 1820]);
+  advance(1000);
+  const active = () => db.prepare("SELECT COUNT(*) AS n FROM rank_matches WHERE finished IS NULL").get().n;
+  const firstWave = active();
+  advance(8999);
+  const beforeWidening = active();
+  advance(1);
+  assert.equal(active(), 5);
+  assert.deepEqual([firstWave, beforeWidening], [3, 3]);
+  for (const [i, { player, body }] of players.entries()) {
+    const { match } = request(player, null, { ticket: body.id });
+    assert.equal(match.opponent, players[i ^ 1].player.code);
+    assert.equal(request(player, body).match.id, match.id);
+  }
+  assert.equal(active(), 5);
+});
+
+test("a whole group can wait for the first widening without stranding either end", t => {
+  const context = game(t);
+  const { advance, request, db } = context;
+  const players = arrivals(context, [1100, 1210, 1230, 1325, 1390, 1485, 1550, 1645, 1710, 1820], undefined, 20);
+  for (let i = 0; i < 10; i++) advance(1000);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_matches").get().n, 5);
+  for (const [i, { player }] of players.entries()) assert.equal(request(player).match.opponent, players[i ^ 1].player.code);
+});
+
+test("a group that cannot wait for widening before cutoff still gets the compatible match", t => {
+  const context = game(t);
+  const { advance, request } = context;
+  advance(seasonAt(context.now).end - context.now - 45 * 60_000 - 5000);
+  const [,b,c] = arrivals(context, [1100, 1210, 1230, 1340]);
+  advance(1000);
+  assert.equal(request(b.player).match.opponent, c.player.code);
+});
+
+test("the scheduler recomputes an incomplete group on cancellation and rejects expired ownership", t => {
+  for (const removed of ["cancel", "lost"]) {
+    const context = game(t);
+    const { advance, request, input, db } = context;
+    const [a,b,c,d] = arrivals(context, [1100, 1210, 1230, 1340]);
+    advance(1000);
+    assert.equal(request(b.player).match, null);
+    if (removed === "cancel") request(a.player, input(a.player, "leave", { ticket: a.body.id }));
+    else db.prepare("DELETE FROM identities WHERE user_id=?").run(a.player.id);
+    advance(1000);
+    assert.equal(request(b.player).match.opponent, c.player.code);
+    assert.equal(request(d.player).match, null);
+    assert.equal(request(a.player).queue, null);
+  }
+});
+
+test("the scheduler forms the remaining valid group before deciding whom to match", t => {
+  for (const removed of [1,2]) {
+    const context = game(t);
+    const { db, advance, request } = context;
+    const candidates = arrivals(context, [680, 790, 900, 1170, 1190, 1460, 1480, 1750].slice(2 - removed), undefined, 20);
+    if (removed === 2) advance(1000);
+    for (const { player } of candidates.splice(0, removed)) {
+      db.prepare("DELETE FROM identities WHERE user_id=?").run(player.id);
+    }
+    for (let i = 1; i <= 30; i++) {
+      advance(1000);
+      if (i % 5 === 0) {
+        for (const { player, body } of candidates) request(player, null, { ticket: body.id });
+      }
+    }
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_matches").get().n, 3);
+    for (const [i, { player }] of candidates.entries()) {
+      assert.equal(request(player).match.opponent, candidates[i ^ 1].player.code);
+    }
+  }
+});
+
+test("the last compatible pair before the season cutoff does not wait past it", t => {
+  const context = game(t);
+  const { advance, request } = context;
+  advance(seasonAt(context.now).end - context.now - 45 * 60_000 - 100);
+  const [a,b] = arrivals(context, [1500, 1530]);
+  assert.equal(request(a.player).match.opponent, b.player.code);
+});
+
+test("a queued search can be cancelled or lose its owner before the first matching tick", t => {
+  const context = game(t);
+  const { advance, request, db, input } = context;
+  const [a,b,c,d] = arrivals(context, [1400, 1450, 1510, 1570]);
+  request(a.player, input(a.player, "leave", { ticket: a.body.id }));
+  db.prepare("DELETE FROM identities WHERE user_id=?").run(d.player.id);
+  advance(1000);
+  advance(1000);
+  assert.equal(request(a.player, a.body).match, null);
+  assert.equal(request(b.player).match.opponent, c.player.code);
+  assert.equal(request(c.player).match.opponent, b.player.code);
+  assert.equal(request(d.player).match, null);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_seats").get().n, 2);
+});
+
 test("the menu can offer resume without keeping a disconnected match alive or leaking either seat", t => {
   const { a, b, request, order, pair, db, advance } = game(t);
   const summary = () => request(a, null, { view: "summary" });
@@ -309,19 +426,47 @@ test("account deletion frees the other seat and removes private hands and the ma
   assert.equal(db.prepare("PRAGMA foreign_key_check").get(), undefined);
 });
 
-test("a rematch cap applies to the whole day even with more than 128 other results in the history", t => {
-  const { db, now, a,b,c, request, search } = game(t);
+function priorMeetings({ db, now }, a, rivals) {
   const season = seasonAt(now).id;
-  for (let n = 0; n < 131; n++) {
+  for (const [n, rival] of rivals.entries()) {
     const id = crypto.randomUUID();
-    const at = now - (132 - n)*10_000;
+    const at = now - (rivals.length + 1 - n) * 10_000;
     db.prepare(`INSERT INTO rank_matches (id,season,week,rules,opened,due,state,finished,reason)
       VALUES (?,?,1,?,?,?,'{}',?,'score')`).run(id, season, RULESET, at - 2000, at, at);
-    for (const [i,p] of [a, n < 3 ? b : c].entries()) {
+    for (const [i,p] of [a, rival].entries()) {
       db.prepare(`INSERT INTO rank_seats (match,player,side,seen,finished,before,after)
         VALUES (?,?,?,?,?,1500,1500)`).run(id, p.id, i+1, at, at);
     }
   }
+}
+
+test("the nearest entrants cannot bypass a repeat limit in a burst of searches", t => {
+  const context = game(t);
+  const { advance, request } = context;
+  const [a,b,c,d] = arrivals(context, [1100, 1150, 1630, 1700],
+    ([one,two]) => priorMeetings(context, one, [two, two, two])).map(row => row.player);
+  advance(1000);
+  assert.equal(request(c).match.opponent, d.code);
+  assert.equal(request(a).match, null);
+  assert.equal(request(b).match, null);
+});
+
+test("a recent pair makes the whole group prefer fresh opponents", t => {
+  for (const count of [1,3]) {
+    const context = game(t);
+    const { advance, request } = context;
+    const [a,b,c,d] = arrivals(context, [1100, 1140, 1120, 1210],
+      ([one,,three]) => priorMeetings(context, one, Array(count).fill(three)), 20);
+    advance(1000);
+    assert.equal(request(a.player).match?.opponent, b.player.code);
+    assert.equal(request(c.player).match?.opponent, d.player.code);
+  }
+});
+
+test("a rematch cap applies to the whole day even with more than 128 other results in the history", t => {
+  const context = game(t);
+  const { a,b,c, request, search } = context;
+  priorMeetings(context, a, [b, b, b, ...Array(128).fill(c)]);
   assert.ok(request(a, search(a)).queue);
   assert.ok(request(b, search(b)).queue);
   assert.equal(request(a).match, null);

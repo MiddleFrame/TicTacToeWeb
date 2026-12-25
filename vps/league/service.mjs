@@ -2,7 +2,7 @@ import { RULESET, validOrder } from "../../app/game/league/match.ts";
 import { seasonAt } from "../../app/game/league/season.ts";
 import { extendSchema, transaction } from "../sqlite.mjs";
 import { digest, requireSession, RequestError } from "../player.mjs";
-import { available, enqueue, pairQueue, queueStatus } from "./queue.mjs";
+import { available, enqueue, LEAGUE_TICK_MS, pairQueue, queueStatus } from "./queue.mjs";
 import { active, advanceGame, archivePlayed, handleOrder, history, readGame } from "./games.mjs";
 import { cooldown, ladder, openSeason, rollover, standing, weekly } from "./ranking.mjs";
 
@@ -34,7 +34,7 @@ function command(db, season, session, body, now) {
   }
   if (body.action === "play") match = handleOrder(db, id, body.order, now);
   db.prepare("INSERT INTO rank_receipts VALUES (?,?,?,?,?)").run(id, body.id, hash, now, match);
-  if (body.action === "search") pairQueue(db, season, now);
+  if (body.action === "search") pairQueue(db, season, now, true);
   return match;
 }
 
@@ -123,7 +123,7 @@ export function openLeague(db, schema, { clock = Date.now, schedule = true } = {
     } catch {
       console.error("rank-clock-unavailable");
     }
-  }, 1000).unref();
+  }, LEAGUE_TICK_MS).unref();
   return {
     tick,
     request(context) {
