@@ -1,0 +1,12 @@
+.lab-choices[aria-label$="за ход по раундам"] > div { grid-template-columns: repeat(2, 1fr); }
+.lab-growth-lesson { grid-column: 1 / -1; }
+.lab-cycle, .lab-materials { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.lab-cycle strong { min-width: 90px; }
+.lab-cycle button { background: transparent; padding: 0; border: 0; width: 44px; height: 36px; cursor: pointer; font-size: 30px; }
+.lab-materials .lab-pack { width: 43%; font-size: 16px; }
+.lab-materials .lab-sample { width: min(112px, 100%, 16dvh); }
+.lab-materials [aria-pressed=true] { border-width: 3px; box-shadow: 2px 3px var(--ink),0 0 0 2px #acc4dd; }
+.lab-materials [aria-pressed=false] { border: 2px solid #ccc; box-shadow: none; }
+.lab-pair .lab-sample { width: min(58px, 8dvh); }
+.lab-sources { display: grid; grid-template-columns: repeat(3,1fr); font-size: 12px; color: var(--muted); gap: 8px; }
+.lab-sources b { display: block; font-size: 16px; color: var(--ink); margin-bottom: 4px; }

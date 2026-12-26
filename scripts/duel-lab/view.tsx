@@ -7,6 +7,7 @@ import { defaults, Duel, splitDefaults } from "../../app/components/game/duel/Du
 import { DuelPresentation } from "../../app/components/game/duel/presentation";
 import { exercises, firstCombo, lessonRange, puzzles, replyDemo } from "./lessons";
 import { Lobby } from "./dialogs";
+import "./options.css";
 
 const entry = document.body.dataset.entry;
 const reply = entry === "reply";

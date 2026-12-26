@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { findScoringCells } from "../../app/game/board-rules.ts";
 import { duel, outcomes, play } from "../../app/game/duel/battle.ts";
-import { pool, replaceCard, ROUNDS, validateBuild } from "../../app/game/duel/builds.ts";
+import { pool, replaceCard, ROUNDS, SLOTS, validateBuild } from "../../app/game/duel/builds.ts";
 import { dealt, deckList } from "../../app/game/duel/cards.ts";
 import { battleCollection, battlePresets, cardTier, cardsInCollection, collectionId } from "../../app/game/duel/catalog.ts";
 import { comboClue, comboFor, combos, comboSolved, inBuild, rewardCombo, startCombo } from "../../app/game/duel/combos.ts";
@@ -10,6 +10,44 @@ import { legalMoves } from "../../app/game/duel/targets.ts";
 import { openingOptions, previewSlot } from "../../app/game/duel/opening.ts";
 
 const fresh = battleCollection([]);
+
+function setsOf(cards, count) {
+  if (!count) return [[]];
+  return cards.slice(0, cards.length - count + 1).flatMap((card, i) =>
+    setsOf(cards.slice(i + 1), count - 1).map(rest => [card, ...rest]));
+}
+
+test("every possible two-tier build has a playable example without borrowing a card", () => {
+  let total = 0;
+  const missing = [];
+  for (const deck of deckList) {
+    const first = setsOf(pool(deck, 1), SLOTS);
+    const second = setsOf(pool(deck, 2), SLOTS);
+    for (const one of first) for (const two of second) {
+      const build = [one, two];
+      const example = comboFor(deck, undefined, build);
+      if (!example || !inBuild(example, build)) missing.push([deck, build]);
+      total++;
+    }
+  }
+  assert.equal(total, 381060);
+  assert.equal(missing.length, 0, JSON.stringify(missing.slice(0, 2)));
+});
+
+test("the four extra sample hands can only be solved with the advertised pair in order", () => {
+  for (const pair of ["center/follow", "swap/exchange", "step/exchange", "drift/ram"]) {
+    const example = combos.find(c => c.solution.map(m => m.card).join("/") === pair);
+    assert.ok(example, pair);
+    const wins = new Set();
+    for (const first of outcomes(startCombo(example))) {
+      assert.equal(first.next.game.phase, "playing", pair);
+      for (const second of outcomes(first.next)) {
+        if (second.next.game.gameWinner === 1) wins.add(first.move.card + "/" + second.move.card);
+      }
+    }
+    assert.deepEqual([...wins], [pair]);
+  }
+});
 
 test("a suggested replacement retains a card opener whenever another slot could do so, for both tiers and all decks", () => {
   const stock = { air: [9, 9], basic: [10, 10], echo: [10, 9], fire: [6, 9], ice: [10, 10], stone: [10, 10], storm: [6, 9] };

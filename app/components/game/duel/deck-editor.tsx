@@ -51,6 +51,7 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, c
   const replacement = candidate && (!owned || owned.includes(candidate)) ? replaceCard(deck, build, tier, chosen, candidate) : null;
   const draft = replacement ?? build;
   const combo = comboFor(deck, inspected ?? undefined, draft);
+  const ready = combo && inBuild(combo, draft);
   const cards = draft.flat();
   const identical = choices[0].every((row, i) => row.every(item => choices[1][i].includes(item)));
   const before = openingOptions(deck, build, tier);
@@ -121,11 +122,13 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, c
         onClick={() => switchPage(index, n)}>{n === 1 ? "I" : "II"} · {group(deck, n)}</button>)}</div>
     </div>
     {combo && <div className="lab-pair" role="group" aria-label={en ? "Try this combo" : "Связка из тренировки"}>
-      <b>{inBuild(combo, draft) ? en ? "Combo" : "Связка" : en ? "Example" : "Пример"}</b>
+      {(ready || !practice) && <b>{ready ? en ? "Combo" : "Связка" : en ? "Example" : "Пример"}</b>}
       {combo.solution.map(({ card: item }) => item === "place" ? <span key={item}>X</span> : <button key={item}
         onClick={() => locate(item)} data-missing={!cards.includes(item) || undefined}
         aria-label={(en ? "Find " : "Найти ") + name(item)}>{name(item)}</button>)}
-      {practice && <button className="lab-try" onClick={() => practice({ deck, build: draft, combo })}>{en ? "Try" : "Сыграть"}</button>}
+      {practice && <button className="lab-try" onClick={() => practice({ deck, build: draft, combo })}>
+        {ready ? en ? "Try" : "Сыграть" : en ? "Try example" : "Сыграть пример"}
+      </button>}
     </div>}
     <div ref={tray} key={page} className="lab-page">
       {practice ? <div className="lab-label" aria-live="polite">

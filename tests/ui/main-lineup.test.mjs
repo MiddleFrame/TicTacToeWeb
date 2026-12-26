@@ -18,7 +18,7 @@ import { readProgressOperations } from "../../app/game/progress-operation-queue.
 import { createHookRuntime, jsxRuntime, loadFrontendModule, memoryStorage } from "../helpers/frontend-runtime.mjs";
 import { element, elements } from "../helpers/elements.mjs";
 
-function fixture(focus = null, afterMatch = false, reduce = false) {
+function fixture(focus = null, afterMatch = false, reduce = false, en = false) {
   const page = createHookRuntime(), modal = createHookRuntime(), progress = createHookRuntime(), panel = createHookRuntime();
   const storage = memoryStorage();
   const visits = [];
@@ -41,7 +41,7 @@ function fixture(focus = null, afterMatch = false, reduce = false) {
   const deps = { "../../../game/duel/cards": cards, "../../../game/duel/puzzles": puzzles, "../../../game/duel/builds": builds };
   const { duelText } = load("text.ts", deps);
   const common = {
-    ...deps, "./presentation": { useDuelUI: () => ({ ...duelText(false), onMenu: () => visits.push("menu") }) },
+    ...deps, "./presentation": { useDuelUI: () => ({ ...duelText(en), onMenu: () => visits.push("menu") }) },
     "./ink": { Sample: "card" }, "../window-motion": { motionWindow: () => ({}) }, "../Primitives": {},
   };
   const dialogDeps = { ...common, react: page.react, "../../../game/duel/presets": presets,
@@ -311,7 +311,7 @@ test("trying a locked card keeps an unsaved replacement and cannot select or sav
   button(f.edit(), "Заменить «Шаг»").onClick();
   element(f.edit(), n => n.type === "button" && n.props.children[0] === "II").props.onClick();
   button(f.edit(), "Разворот").onClick();
-  button(f.edit(), "Сыграть").onClick();
+  button(f.edit(), "Сыграть пример").onClick();
   const demo = element(f.dialog(), n => n.type === "trial").props;
   assert.ok(element(f.dialog(), n => n.props.covered));
   const { build, deck, combo } = demo.trial;
@@ -326,6 +326,25 @@ test("trying a locked card keeps an unsaved replacement and cannot select or sav
   const saved = catalog.loadout(f.restored(), "x");
   assert.ok(saved.build[0].includes("cut"));
   assert.ok(!saved.build.flat().includes("pivot"));
+});
+
+test("the editor action distinguishes a borrowed example from a combo in the draft in both languages", () => {
+  for (const en of [false, true]) {
+    const f = fixture("cut", false, false, en);
+    const action = () => element(f.edit(), n => n.props.className === "lab-try").props;
+    assert.equal(action().children, en ? "Try" : "Сыграть");
+    element(f.edit(), n => n.type === "button" && n.props.children[0] === "II").props.onClick();
+    element(f.edit(), n => n.props["data-trick"] === "pivot").props.onClick();
+    assert.equal(action().children, en ? "Try example" : "Сыграть пример");
+    action().onClick();
+    const demo = element(f.dialog(), n => n.type === "trial").props;
+    assert.ok(!combos.inBuild(demo.trial.combo, demo.trial.build));
+    demo.close();
+    element(f.edit(), n => n.props["data-trick"] === "aid").props.onClick();
+    element(f.edit(), n => n.props["data-trick"] === "pivot").props.onClick();
+    assert.equal(action().children, en ? "Try" : "Сыграть");
+    assert.equal(readProgressOperations(f.storage).length, 0);
+  }
 });
 
 test("a focused reward survives slot selection and the back button offers a durable save", () => {
