@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { applyStoreAccess, collectionForProduct } from "../../app/game/pass-products.ts";
 import { transaction } from "../sqlite.mjs";
 import { billingBinding, digest, requireSession, RequestError, writeProgress } from "../player.mjs";
-import { verifyPurchase } from "./publisher.mjs";
+import { PlayRetryPending, verifyPurchase } from "./publisher.mjs";
 
 const checkInterval = 6 * 3_600_000;
 
@@ -98,9 +98,9 @@ export function createReceipts(store, publisher, secret, clock = Date.now) {
     if (status !== "acknowledge") return { product, status };
     try {
       await publisher.acknowledge(product, token);
-    } catch {
+    } catch (error) {
       live();
-      backoff(store, hash, clock());
+      if (!(error instanceof PlayRetryPending)) backoff(store, hash, clock());
       return { product, status: "confirming" };
     }
     live();
@@ -145,7 +145,8 @@ export function createReceipts(store, publisher, secret, clock = Date.now) {
             token: open(secret, row), product: row.product,
           });
           if (!stopped && result.status === "pending") backoff(store, row.digest, clock());
-        } catch {
+        } catch (error) {
+          if (error instanceof PlayRetryPending) return;
           if (!stopped) backoff(store, row.digest, clock());
         }
       }

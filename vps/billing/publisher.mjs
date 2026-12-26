@@ -12,6 +12,8 @@ const audience = "https://oauth2.googleapis.com/token";
 const scope = "https://www.googleapis.com/auth/androidpublisher";
 const clientFailure = () => new RequestError("store-unavailable", 503);
 
+export class PlayRetryPending extends RequestError {}
+
 export function readCredentials(environment = process.env) {
   const { CREDENTIALS_DIRECTORY: directory, TTTP_PLAY_ISSUER: issuer } = environment;
   if (!directory || !issuer) return null;
@@ -37,20 +39,28 @@ export function createPublisher({ issuer, key, denied = new Set() }, transport =
   let stopped = false;
   const controller = new AbortController();
 
+  function requireAvailable() {
+    if (stopped) throw clientFailure();
+    if (clock() < retry) throw new PlayRetryPending("store-unavailable", 503);
+  }
+
   async function send(url, init) {
-    if (stopped || clock() < retry) throw clientFailure();
+    requireAvailable();
+    const sentWith = access?.value;
     try {
       const result = await transport(url, { ...init, redirect: "error",
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(9000)]) });
-      if (result.status === 401) access = null;
-      if (result.status === 401 || result.status === 403) {
+      const unauthorized = result.status === 401 && sentWith === access?.value;
+      if (unauthorized) access = null;
+      if (unauthorized || result.status === 403) {
         generation++;
         checkedUntil = 0;
         blockedUntil = clock() + 60_000;
       }
       if (result.status === 429 || result.status >= 500) {
-        const after = parseRetryAfter(result.headers.get("retry-after"));
-        retry = clock() + Math.max(5000, after ?? 30_000);
+        const now = clock();
+        const after = parseRetryAfter(result.headers.get("retry-after"), now);
+        retry = Math.max(retry, now + Math.max(5000, after ?? 30_000));
       }
       return result;
     } catch {
@@ -66,13 +76,13 @@ export function createPublisher({ issuer, key, denied = new Set() }, transport =
     const result = await send(audience, { method: "POST", body });
     if (!result.ok || stopped) throw clientFailure();
     const data = await result.json();
-    if (typeof data.access_token !== "string" || !data.access_token ||
+    if (stopped || typeof data.access_token !== "string" || !data.access_token ||
         !Number.isSafeInteger(data.expires_in) || data.expires_in < 60) throw clientFailure();
     access = { value: data.access_token, until: clock() + (data.expires_in - 45) * 1000 };
   }
 
   async function ready() {
-    if (stopped || clock() < retry) throw clientFailure();
+    requireAvailable();
     if (access && clock() < access.until) return;
     refresh ??= authenticate().finally(() => { refresh = null; });
     await refresh;
@@ -98,7 +108,10 @@ export function createPublisher({ issuer, key, denied = new Set() }, transport =
     }
     if (!permissions && !post && [400, 404, 410].includes(result.status)) throw new RequestError("purchase-invalid");
     if (!result.ok || stopped) throw clientFailure();
-    return post || permissions ? null : result.json();
+    if (post || permissions) return null;
+    const data = await result.json();
+    if (stopped) throw clientFailure();
+    return data;
   }
 
   function authorized() {
@@ -107,13 +120,16 @@ export function createPublisher({ issuer, key, denied = new Set() }, transport =
   }
 
   async function check() {
-    if (authorized() || denied.size || clock() < blockedUntil || stopped) return authorized();
+    if (stopped || denied.size || clock() < Math.max(blockedUntil, retry)) return false;
+    if (authorized()) return true;
     const at = generation;
     probe ??= call("/purchases/voidedpurchases?maxResults=1&fields=pageInfo(resultPerPage)", false, true)
       .then(() => {
         if (!stopped && generation === at) checkedUntil = clock() + 300_000;
       })
-      .catch(() => { blockedUntil = Math.max(blockedUntil, clock() + 60_000); })
+      .catch(error => {
+        if (!stopped && !(error instanceof PlayRetryPending)) blockedUntil = Math.max(blockedUntil, clock() + 60_000);
+      })
       .finally(() => { probe = null; });
     await probe;
     return authorized();

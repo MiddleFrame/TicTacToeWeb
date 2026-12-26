@@ -206,6 +206,234 @@ test("the publisher signs service authentication, verifies through V2 and acknow
   await assert.rejects(api.ready(), /store-unavailable/);
 });
 
+test("overlapping Play replies keep the latest retry deadline without extending it on status polls", async t => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const start = Date.UTC(2001, 0, 1);
+  const limit = { status: 429, headers: { "Retry-After": "120" } };
+  const brief = { status: 503, headers: { "Retry-After": "5" } };
+  const dated = { status: 429, headers: { "Retry-After": new Date(start + 120_000).toUTCString() } };
+
+  for (const [name, first, last, deadline] of [
+    ["shorter second reply", limit, brief, 120_000],
+    ["HTTP date after a short wait", brief, dated, 120_000],
+    ["missing header on late failure", limit, { status: 503 }, 120_000],
+    ["later deadline despite a shorter delay", limit, { status: 503, headers: { "Retry-After": "119" } }, 121_000],
+  ]) {
+    await t.test(name, async t => {
+      let now = start;
+      let sent = 0;
+      const calls = [];
+      const remote = async url => {
+        sent++;
+        if (url.startsWith("https://oauth2.googleapis.com")) return Response.json({ access_token: "unit", expires_in: 3600 });
+        if (url.includes("voidedpurchases")) return new Response(null);
+        const pending = Promise.withResolvers();
+        calls.push(pending);
+        return calls.length <= 2 ? pending.promise : Response.json(pack("A"));
+      };
+      const api = createPublisher({ key: privateKey, issuer: "fixture@test.invalid" }, remote, () => now);
+      t.after(() => api.close());
+      assert.equal(await api.check(), true);
+      const read = assert.rejects(api.purchase("fixture-A"), /store-unavailable/);
+      const ack = assert.rejects(api.acknowledge(item.product, "fixture-B"), /store-unavailable/);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(calls.length, 2);
+      calls[0].resolve(new Response(null, first));
+      await read;
+      now += 2000;
+      calls[1].resolve(new Response(null, last));
+      await ack;
+
+      const before = sent;
+      for (const elapsed of [15_000, 75_000, deadline - 1]) {
+        now = start + elapsed;
+        await assert.rejects(api.purchase("fixture-A"), /store-unavailable/);
+        await assert.rejects(api.acknowledge(item.product, "fixture-B"), /store-unavailable/);
+        assert.equal(await api.check(), false);
+        assert.equal(sent, before);
+      }
+      now = start + deadline;
+      assert.equal(await api.check(), true);
+      await api.purchase("fixture-A");
+      assert.equal(calls.length, 3);
+    });
+  }
+});
+
+test("only a 401 for the active Play credential can invalidate its successful check", async t => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  let now = Date.now();
+  let issued = 0;
+  let checks = 0;
+  const started = Promise.withResolvers();
+  const late = Promise.withResolvers();
+  const remote = async (url, init) => {
+    if (url.startsWith("https://oauth2.googleapis.com")) {
+      issued++;
+      return Response.json({ access_token: "unit-" + issued, expires_in: issued === 1 ? 60 : 3600 });
+    }
+    if (url.includes("voidedpurchases")) {
+      checks++;
+      return new Response(null);
+    }
+    if (init.headers.Authorization === "Bearer unit-1") {
+      started.resolve();
+      return late.promise;
+    }
+    return new Response(null, { status: 401 });
+  };
+  const api = createPublisher({ key: privateKey, issuer: "fixture@test.invalid" }, remote, () => now);
+  t.after(() => api.close());
+  assert.equal(await api.check(), true);
+  now += 14_000;
+  const older = assert.rejects(api.purchase("fixture-A"), /store-unavailable/);
+  await started.promise;
+  now += 1000;
+  assert.equal(await api.check(), true);
+  assert.equal(issued, 2);
+  assert.equal(checks, 2);
+  late.resolve(new Response(null, { status: 401 }));
+  await older;
+  assert.equal(api.authorized(), true);
+  await assert.rejects(api.acknowledge(item.product, "fixture-B"), /store-unavailable/);
+  assert.equal(issued, 2);
+  assert.equal(await api.check(), false);
+  now += 60_000;
+  assert.equal(await api.check(), true);
+  assert.equal(issued, 3);
+  assert.equal(checks, 3);
+});
+
+test("closing the Play client while a response body is pending rejects the late result", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  for (const stage of ["oauth", "purchase"]) {
+    const reading = Promise.withResolvers();
+    const body = Promise.withResolvers();
+    const remote = async url => {
+      const oauth = url.startsWith("https://oauth2.googleapis.com");
+      const data = oauth ? { access_token: "unit", expires_in: 3600 } : pack("A");
+      if (stage === "purchase" && oauth) return Response.json(data);
+      return {
+        status: 200, ok: true,
+        async json() {
+          reading.resolve();
+          await body.promise;
+          return data;
+        },
+      };
+    };
+    const api = createPublisher({ key: privateKey, issuer: "fixture@test.invalid" }, remote);
+    const task = stage === "oauth" ? api.ready() : api.purchase(item.token);
+    await reading.promise;
+    api.close();
+    body.resolve();
+    await assert.rejects(task, /store-unavailable/);
+    assert.equal(api.authorized(), false);
+  }
+});
+
+test("a Play probe interrupted by a quota pause can retry on time, an actual failed probe keeps its cooldown", async t => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  let now = Date.now();
+  let checks = 0;
+  let issued = 0;
+  const reading = Promise.withResolvers();
+  const response = Promise.withResolvers();
+  const renewing = Promise.withResolvers();
+  const token = Promise.withResolvers();
+  const remote = async url => {
+    if (url.startsWith("https://oauth2.googleapis.com")) {
+      if (++issued === 1) return Response.json({ access_token: "unit-1", expires_in: 345 });
+      renewing.resolve();
+      return token.promise;
+    }
+    if (url.includes("voidedpurchases")) {
+      if (++checks === 2) return new Response(null, { status: 503, headers: { "Retry-After": "5" } });
+      return new Response(null);
+    }
+    reading.resolve();
+    return response.promise;
+  };
+  const api = createPublisher({ key: privateKey, issuer: "fixture@test.invalid" }, remote, () => now);
+  t.after(() => api.close());
+  assert.equal(await api.check(), true);
+  now += 299_000;
+  const purchase = assert.rejects(api.purchase(item.token), /store-unavailable/);
+  await reading.promise;
+  now += 1000;
+  const status = api.check();
+  await renewing.promise;
+  response.resolve(new Response(null, { status: 429, headers: { "Retry-After": "5" } }));
+  await purchase;
+  token.resolve(Response.json({ access_token: "unit-2", expires_in: 3600 }));
+  assert.equal(await status, false);
+  now += 4999;
+  assert.equal(await api.check(), false);
+  assert.equal(checks, 1);
+  now++;
+  assert.equal(await api.check(), false);
+  assert.equal(checks, 2);
+  now += 59_999;
+  assert.equal(await api.check(), false);
+  assert.equal(checks, 2);
+  now++;
+  assert.equal(await api.check(), true);
+  assert.equal(checks, 3);
+});
+
+test("scheduled Play retries count a real 429 once and resume without manual restoration", async t => {
+  const { db, first, second, secret } = fixtures(t);
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  let now = Date.now();
+  const start = now;
+  const reading = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const other = { ...item, token: "fixture-purchase.28" };
+  let reads = 0;
+  let acks = 0;
+  const remote = async url => {
+    if (url.startsWith("https://oauth2.googleapis.com")) return Response.json({ access_token: "unit", expires_in: 3600 });
+    if (url.includes("voidedpurchases")) return new Response(null);
+    if (url.endsWith(":acknowledge")) {
+      if (++acks === 1) return new Response(null, { status: 429, headers: { "Retry-After": "120" } });
+      return new Response(null, { status: 204 });
+    }
+    reads++;
+    if (url.endsWith(other.token)) {
+      reading.resolve();
+      await resume.promise;
+      return Response.json(pack(second.binding));
+    }
+    return Response.json(pack(first.binding));
+  };
+  const api = createPublisher({ key: privateKey, issuer: "fixture@test.invalid" }, remote, () => now);
+  const receipts = createReceipts(db, api, secret, () => now);
+  t.after(() => receipts.close());
+  const rows = () => db.prepare("SELECT errors,acknowledged FROM play_receipts ORDER BY user_id").all()
+    .map(r => [r.errors, r.acknowledged]);
+  assert.equal(await api.check(), true);
+  const delayed = receipts.verify(second, other);
+  await reading.promise;
+  assert.equal((await receipts.verify(first, item)).status, "confirming");
+  resume.resolve();
+  assert.equal((await delayed).status, "confirming");
+  for (let elapsed = 15; elapsed < 120; elapsed += 15) {
+    now = start + elapsed * 1000;
+    assert.equal(await api.check(), false);
+    await receipts.reconcile();
+    assert.deepEqual(rows(), [[1, 0], [0, 0]]);
+    assert.equal(reads, 2);
+    assert.equal(acks, 1);
+  }
+  now = start + 120_000;
+  assert.equal(await api.check(), true);
+  await receipts.reconcile();
+  assert.deepEqual(rows(), [[0, 1], [0, 1]]);
+  assert.equal(reads, 4);
+  assert.equal(acks, 3);
+  assert.equal(db.prepare("SELECT count(*) n FROM progression_operations").get().n, 2);
+});
+
 test("a permanent visual pass gives no legacy premium claims to a version 54 client", async t => {
   const { first, receipts, passes } = fixtures(t);
   await receipts.verify(first, item);
