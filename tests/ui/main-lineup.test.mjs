@@ -18,7 +18,7 @@ import { readProgressOperations } from "../../app/game/progress-operation-queue.
 import { createHookRuntime, jsxRuntime, loadFrontendModule, memoryStorage } from "../helpers/frontend-runtime.mjs";
 import { element, elements } from "../helpers/elements.mjs";
 
-function fixture(focus = null, afterMatch = false) {
+function fixture(focus = null, afterMatch = false, reduce = false) {
   const page = createHookRuntime(), modal = createHookRuntime(), progress = createHookRuntime(), panel = createHookRuntime();
   const storage = memoryStorage();
   const visits = [];
@@ -44,9 +44,11 @@ function fixture(focus = null, afterMatch = false) {
     ...deps, "./presentation": { useDuelUI: () => ({ ...duelText(false), onMenu: () => visits.push("menu") }) },
     "./ink": { Sample: "card" }, "../window-motion": { motionWindow: () => ({}) }, "../Primitives": {},
   };
-  const dialogs = load("dialogs.tsx", { ...common, react: page.react, "../../../game/duel/presets": presets,
+  const dialogDeps = { ...common, react: page.react, "../../../game/duel/presets": presets,
     "../../../game/duel/battle": battleRules,
-    "../GameOverlays": {}, "../../../game/round-transition": {}, "./text": { duelText } });
+    "../GameOverlays": {}, "../../../game/round-transition": {}, "./text": { duelText } };
+  const dialogs = load("dialogs.tsx", dialogDeps);
+  const pickers = {};
   const editor = load("deck-editor.tsx", { ...common, react: modal.react,
     "./use-build-motion": load("use-build-motion.ts", { react: { ...modal.react, useLayoutEffect: modal.react.useEffect } }),
     "../../../game/duel/combos": combos,
@@ -65,7 +67,14 @@ function fixture(focus = null, afterMatch = false) {
   }
   function picker(seat) {
     const props = element(render(), n => n.type === dialogs.DeckChoice && n.props.seat === seat).props;
-    return dialogs.DeckChoice(props);
+    if (!pickers[seat]) {
+      const hooks = createHookRuntime();
+      const { DeckChoice } = loadFrontendModule("app/components/game/duel/dialogs.tsx", {
+        ...dialogDeps, "react/jsx-runtime": jsxRuntime, react: hooks.react,
+      }, { window: { matchMedia: () => ({ matches: reduce }) } });
+      pickers[seat] = input => hooks.render(DeckChoice, input);
+    }
+    return pickers[seat](props);
   }
   function dialog() {
     const props = element(render(), n => n.type === sheet.BuildSheet).props;
@@ -91,6 +100,35 @@ function fixture(focus = null, afterMatch = false) {
   const warning = () => element(dialog(), n => n.type === sheet.BuildWarning).type();
   return { render, picker, dialog, edit, back, refresh, visits, warning, storage, restored: () => local.readLocalPlayerProgress(storage).battle };
 }
+
+test("a deck change carries only the outgoing face of that seat and survives quick changes of direction", () => {
+  const f = fixture();
+  const outgoing = seat => elements(f.picker(seat), n => n.props["aria-hidden"] && n.props.className?.includes("lab-pack"));
+  const next = "Ваша колода · Следующая колода";
+  const previous = "Ваша колода · Предыдущая колода";
+  assert.equal(outgoing("x").length, 0);
+  button(f.picker("x"), next).onClick();
+  const [before] = outgoing("x");
+  assert.ok(before);
+  assert.equal(before.type, "span");
+  assert.equal(before.props.children.at(-1), "Основа");
+  assert.equal(outgoing("o").length, 0);
+  const finish = button(f.picker("x"), "Ваша колода · Эхо").onAnimationEnd;
+  button(f.picker("x"), previous).onClick();
+  finish({ animationName: "take-deck" });
+  assert.equal(outgoing("x").length, 1);
+  assert.equal(outgoing("x")[0].props.children.at(-1), "Эхо");
+  const shown = button(f.picker("x"), "Ваша колода · Основа");
+  shown.onAnimationEnd({ animationName: "ink-line" });
+  assert.equal(outgoing("x").length, 1);
+  shown.onAnimationEnd({ animationName: "take-deck" });
+  assert.equal(outgoing("x").length, 0);
+  assert.equal(readProgressOperations(f.storage).length, 0);
+  const simple = fixture(null, true, true);
+  button(simple.picker("x"), next).onClick();
+  assert.ok(button(simple.picker("x"), "Ваша колода · Эхо"));
+  assert.equal(elements(simple.picker("x"), n => n.props["aria-hidden"]).length, 0);
+});
 
 test("after a match the deck chooser returns to the result and only saves deliberate changes", () => {
   const f = fixture(null, true);
@@ -135,6 +173,70 @@ test("a player can sample every starting deck from the picker without applying i
 function button(root, label) {
   return element(root, n => n.type === "button" && (n.props["aria-label"] ?? n.props.children) === label).props;
 }
+
+test("the guide rehearses every pair, identifies compatible saved builds and returns to the same collection", () => {
+  const page = createHookRuntime();
+  const battle = catalog.battleCollection(["short", "cut"]);
+  const presets = catalog.battlePresets(battle, "x", "storm");
+  presets.index = 1;
+  presets.choices[1] = builds.replaceCard("storm", presets.choices[1], 2, "bridge", "short");
+  presets.choices[1] = builds.replaceCard("storm", presets.choices[1], 1, "flank", "cut");
+  battle.lineup = { x: "storm", o: "echo", presets: { x: { storm: presets } } };
+  const saved = structuredClone(battle);
+  const { duelText } = loadFrontendModule("app/components/game/duel/text.ts", {
+    "../../../game/duel/cards": cards, "../../../game/duel/puzzles": puzzles, "../../../game/duel/builds": builds,
+  });
+  const { Guide } = loadFrontendModule("app/components/game/duel/Guide.tsx", {
+    react: page.react, "react/jsx-runtime": jsxRuntime, "./presentation": { useDuelUI: () => duelText(false) },
+    "../../../game/duel/cards": cards, "../../../game/duel/puzzles": puzzles, "../../../game/duel/catalog": catalog,
+    "../../../game/duel/combos": combos, "./ComboTrial": { ComboTrial: "trial" },
+    "./dialogs": { Sheet: "sheet" }, "./Duel": { Duel: "game" }, "./ink": { Sample: "card" },
+  });
+  const render = () => page.render(() => {
+    let v = Guide({ back: assert.fail, battle });
+    while (typeof v.type === "function") v = v.type(v.props);
+    return v;
+  });
+  element(render(), n => n.props.children === "Попробовать связки").props.onClick();
+  const lessons = () => elements(render(), n => n.props.className === "lab-pack");
+  assert.equal(lessons().length, 7);
+  button(render(), "Все связки · " + combos.combos.length).onClick();
+  const catalogPage = () => element(render(), n => n.type === "sheet");
+  const pairButtons = () => elements(catalogPage(), n => n.props.className === "combo-pair");
+  const seen = new Set();
+  for (let d = 0; d < cards.deckList.length; d++) {
+    const current = cards.deckList[(cards.deckList.indexOf("storm") + d) % cards.deckList.length];
+    const list = pairButtons();
+    const expected = combos.combos.filter(c => c.deck === current);
+    assert.equal(list.length, expected.length);
+    let sample = false;
+    for (const [i, pair] of list.entries()) {
+      pair.props.onClick();
+      const { trial, close } = element(render(), n => n.type === "trial").props;
+      assert.equal(catalogPage().props.covered, true);
+      assert.equal(trial.deck, current);
+      assert.ok(expected.includes(trial.combo));
+      seen.add(trial.combo);
+      const ready = combos.inBuild(trial.combo, trial.build);
+      assert.equal(JSON.stringify(pair.props.children).includes("В сборке"), ready);
+      if (ready) assert.equal(sample, false);
+      else sample = true;
+      if (d === 0) assert.deepEqual(trial.build, presets.choices[1]);
+      const start = combos.startCombo(trial.combo, trial.deck, trial.build);
+      assert.ok(combos.comboSolved(trial.combo, trial.combo.solution.reduce(battleRules.play, start)));
+      close();
+      assert.equal(catalogPage().props.covered, false);
+      assert.deepEqual(pairButtons()[i].props.children, pair.props.children);
+    }
+    button(catalogPage(), "Следующая колода").onClick();
+  }
+  assert.equal(seen.size, combos.combos.length);
+  assert.deepEqual(battle, saved);
+  catalogPage().props.back();
+  assert.equal(lessons().length, 7);
+  lessons()[0].props.onClick();
+  assert.equal(render().type, "game");
+});
 
 test("the two cards take different paths between their previous slots and animations leave on teardown", () => {
   const hooks = createHookRuntime();

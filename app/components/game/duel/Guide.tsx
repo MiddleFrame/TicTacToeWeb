@@ -1,5 +1,9 @@
 import { useState } from "react";
+import { deckList } from "../../../game/duel/cards";
+import { battlePresets, type BattleCollection } from "../../../game/duel/catalog";
+import { combos, inBuild } from "../../../game/duel/combos";
 import { firstCombo, puzzles } from "../../../game/duel/puzzles";
+import { ComboTrial, type Trial } from "./ComboTrial";
 import { Duel, splitDefaults, type LobbyProps } from "./Duel";
 import { Sheet } from "./dialogs";
 import { Sample } from "./ink";
@@ -27,9 +31,40 @@ function Rules({ back, practice }: { back: () => void; practice?: () => void }) 
   </Sheet>;
 }
 
-function Combos({ choose, back }: { choose: (index: number) => void; back: () => void }) {
+function Library({ battle, back }: { battle: BattleCollection; back: () => void }) {
+  const { en, deckName, name, playSfx } = useDuelUI();
+  const [deck, pick] = useState(battle.lineup.x);
+  const [trial, practice] = useState<Trial | null>(null);
+  const { index, choices } = battlePresets(battle, "x", deck);
+  const build = choices[index];
+  const pairs = combos.filter(combo => combo.deck === deck).map(combo => ({ combo, ready: inBuild(combo, build) }));
+  pairs.sort((a, b) => Number(b.ready) - Number(a.ready));
+  const change = (step: number) => pick(deckList[(deckList.indexOf(deck) + deckList.length + step) % deckList.length]);
+  return <>
+    <Sheet title={en ? "Combos" : "Связки"} back={back} wide covered={!!trial} onClick={() => playSfx?.("click", .38)}>
+      <div className="combo-select">
+        <button aria-label={en ? "Previous deck" : "Предыдущая колода"} onClick={() => change(-1)}>‹</button>
+        <strong aria-live="polite">{deckName(deck)} · {pairs.length}</strong>
+        <button aria-label={en ? "Next deck" : "Следующая колода"} onClick={() => change(1)}>›</button>
+      </div>
+      <div className="combo-list" key={deck}>
+        {pairs.map(({ combo, ready }, i) => <button key={i} className="combo-pair" style={{ animationDelay: 48 * Math.min(i, 4) + "ms" }}
+          onClick={() => practice({ deck, build, combo })}>
+          <span>{combo.solution.map(({ card }) => <Sample key={card} card={card} />)}</span>
+          <strong>{combo.solution.map(move => name(move.card)).join(" → ")}</strong>
+          <small>{ready ? (en ? "In build " : "В сборке ") + (index + 1) : en ? "Example" : "Пример"} · {en ? "Damage " : "Урон "}{combo.health}</small>
+        </button>)}
+      </div>
+      <small>{en ? "Try locked cards here. No XP." : "Здесь можно пробовать закрытые карты. Без опыта."}</small>
+    </Sheet>
+    {trial && <ComboTrial trial={trial} en={en} close={() => practice(null)} />}
+  </>;
+}
+
+function Combos({ choose, back, browse }: { choose: (index: number) => void; back: () => void; browse?: () => void }) {
   const { en, deckName, lesson } = useDuelUI();
   return <Sheet title={en ? "Combos" : "Связки"} wide back={back}>
+    {browse && <button className="secondary-button" onClick={browse}>{(en ? "All combos · " : "Все связки · ") + combos.length}</button>}
     <p>{en ? "Two actions. Win the round." : "Выиграйте раунд за два действия."}</p>
     <div className="lab-lessons">{puzzles.slice(firstCombo).map(({ deck, trick }, i) => <button key={trick}
       className="lab-pack" onClick={() => choose(firstCombo + i)}>
@@ -65,9 +100,10 @@ export function MatchMenu(props: LobbyProps) {
   </Sheet>;
 }
 
-export function Guide({ back }: { back: () => void }) {
-  const [page, show] = useState<"guide" | "combos" | number>("guide");
+export function Guide({ back, battle }: { back: () => void; battle: BattleCollection }) {
+  const [page, show] = useState<"guide" | "combos" | "library" | number>("guide");
   if (page === "guide") return <Rules back={back} practice={() => show("combos")} />;
-  if (page === "combos") return <Combos choose={show} back={() => show("guide")} />;
+  if (page === "combos") return <Combos choose={show} back={() => show("guide")} browse={() => show("library")} />;
+  if (page === "library") return <Library battle={battle} back={() => show("combos")} />;
   return <Duel Lobby={MatchMenu} options={splitDefaults} initialLesson={page} onBack={() => show("combos")} />;
 }

@@ -163,6 +163,13 @@ export function legalMoves(table: Table, card?: Card): Move[] {
   return cards.flatMap((kind) => cardMoves(table, kind));
 }
 
+export function blockedByAnchor(table: Table, card: Card): boolean {
+  const { kits } = table;
+  if ((kits[1].anchor === null && kits[2].anchor === null) || card === "wall" || card === "slab" || card === "block") return false;
+  const free = { 1: { ...kits[1], anchor: null }, 2: { ...kits[2], anchor: null } };
+  return !legalMoves(table, card).length && legalMoves({ ...table, kits: free }, card).length > 0;
+}
+
 export function isLegal(table: Table, move: Move): boolean {
   return legalMoves(table, move.card).some((legal) =>
     legal.card === move.card && legal.at === move.at && legal.to === move.to);

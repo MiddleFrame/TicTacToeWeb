@@ -60,6 +60,7 @@
 .duel-home .lab-picker > div { grid-template-columns: 1fr minmax(0, 62%) 1fr; margin-top: 16px; }
 .duel-home .lab-picker > div > button:not(.lab-pack) { min-height: 44px; align-self: center; color: var(--ink); }
 .duel-home .lab-picker .lab-pack {
+  grid-area: 1/2;
   width: 100%;
   aspect-ratio: .74;
   grid-template-rows: 1fr auto;
@@ -73,14 +74,17 @@
   box-shadow: 2px 4px var(--ink);
 }
 .duel-home .lab-picker + .lab-picker .lab-pack { rotate: 5deg; }
+.duel-home .deck-last { display: none; pointer-events: none; }
 .duel-home .lab-pack .figure { width: 76%; max-height: 100%; }
 .duel-home .lab-picker p {
+  position: relative;
   margin: 20px 0 4px;
   font-size: clamp(12px, 3.6vw, 14px);
   line-height: 1.4;
   color: var(--muted);
 }
 .duel-home .lab-picker p span { display: block; }
+.duel-home .lab-picker p .old-tiers { display: none; position: absolute; inset: 0; }
 .duel-home .lab-deck-edit { min-height: 40px; font-size: 14px; padding-inline: 18px; }
 .duel-rounds {
   display: grid;
@@ -98,6 +102,33 @@
 .duel-home button:focus-visible { outline: 2px solid var(--mana); outline-offset: 4px; }
 .lab-lessons .lab-pack:last-child:nth-child(3n+1) { grid-column: 2; }
 .lab-sheet .lab-lessons .lab-pack { align-self: stretch; grid-template-rows: 1fr auto auto; }
+.combo-select { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; font-size: 19px; }
+.combo-select button, .combo-pair { background: none; border: 0; color: var(--ink); cursor: pointer; }
+.combo-select button { font-size: 32px; min-height: 44px; }
+.combo-list { min-height: 138px; max-height: min(46dvh, 492px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.combo-pair {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  text-align: left;
+  width: 100%;
+  padding: 9px 5px;
+  row-gap: 3px;
+  align-items: center;
+  font-size: clamp(13px, 4vw, 16px);
+  border-top: 1px solid color-mix(in srgb,var(--ink) 18%,transparent);
+}
+.combo-pair:focus-visible { outline-offset: -3px; }
+.combo-pair:active { translate: 1px 2px; }
+.combo-pair > span { grid-row: span 2; display: flex; padding-left: 3px; }
+.combo-pair .lab-sample {
+  flex: none; width: 45%; aspect-ratio: .74; padding: 3%;
+  rotate: -9deg; background: var(--paper); box-shadow: 1px 2px var(--ink);
+  border: 1.5px solid var(--ink); border-radius: 4px;
+}
+.combo-pair .lab-sample + .lab-sample { margin-left: -10%; rotate: 7deg; }
+@media (prefers-reduced-motion: no-preference) {
+  .lab-cover:not([data-motion-ghost]) .combo-pair { animation: ink-line .31s var(--draw) backwards; }
+}
 @media (max-height: 638px) {
   .duel-setup { padding-block: max(10px, env(safe-area-inset-top)) max(10px, var(--safe-area-bottom)); gap: 10px; }
   .duel-home .lab-picker > div { margin-top: 10px; grid-template-columns: 1fr min(57%, 15dvh) 1fr; }
@@ -120,7 +151,19 @@
   .duel-home[data-motion-enter] h1 { animation: ink-line 330ms var(--draw) var(--lead) backwards; }
   .duel-home .lab-picker { --arrival-x: -65vw; --tilt: -14deg; --offset: 0ms; }
   .duel-home .lab-picker + .lab-picker { --arrival-x: 65vw; --tilt: 13deg; --offset: 92ms; }
-  .duel-home:not([data-motion-ghost]) .lab-pack { animation: duel-pick .28s var(--land); }
+  .duel-home .lab-picker[data-flip] { --step: 1; }
+  .duel-home .lab-picker[data-flip="-1"] { --step: -1; }
+  .duel-home:not([data-motion-ghost]) .lab-picker[data-flip] .deck-last {
+    display: grid;
+    z-index: 1;
+    animation: put-deck 245ms var(--lift) both;
+  }
+  .duel-home:not([data-motion-ghost]) .lab-picker[data-flip] button.lab-pack {
+    animation: take-deck 360ms var(--land) 148ms backwards;
+  }
+  .duel-home:not([data-motion-ghost]) .lab-picker[data-flip] p .old-tiers { display: block; animation: erase-line 170ms var(--lift) both; }
+  .duel-home:not([data-motion-ghost]) .lab-picker[data-flip] p > span + span { animation: ink-line .23s var(--draw) 175ms backwards; }
+  .duel-home:not([data-motion-ghost]) .lab-picker[data-flip] p > span:last-child { animation-delay: .23s; }
   .duel-home[data-motion-enter] .lab-picker > div {
     animation: lift-sticker 420ms var(--land) calc(var(--lead) + 45ms + var(--offset)) backwards;
   }
@@ -159,7 +202,14 @@
   from { inset: var(--deck-origin); border-radius: 7px; }
   0%, 72% { border-width: 2px; }
 }
-@keyframes duel-pick { from { transform: translateY(8px) rotate(8deg) scale(.9); } }
+@keyframes put-deck {
+  32% { transform: translate(calc(-4% * var(--step)), -5%) rotate(calc(-5deg * var(--step))); }
+  to { transform: translateX(calc(-23% * var(--step))) perspective(420px) rotateY(calc(-90deg * var(--step))); visibility: hidden; }
+}
+@keyframes take-deck {
+  from { transform: translateX(calc(24% * var(--step))) perspective(420px) rotateY(calc(90deg * var(--step))); visibility: hidden; }
+  68% { transform: translateY(-5%) rotate(calc(4deg * var(--step))); }
+}
 
 :root[data-theme="dark"] .lab-game .unity-pause-button { filter: brightness(0) invert(1); }
 :root[data-theme="dark"] .lab-slot .unity-card-art { filter: none; }

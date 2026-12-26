@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { extraDamage } from "../../../game/duel/battle";
 import { RESULT_PRESENTATION_MS, ONLINE_ROUND_ADVANCE_MS } from "../../../game/round-transition";
 import type { Player } from "../../../game/engine";
@@ -63,19 +63,36 @@ export function DeckChoice({ seat, options, select, edit, emblem, label }: {
   const split = options.unlock === "split";
   const { choices, index } = presetsFor(options, seat);
   const sample = split ? choices[index][0][0] : DECKS[value].cards[0];
-  const change = (step: number) => select(deckList[(deckList.indexOf(value) + deckList.length + step) % deckList.length]);
-  return <div className="lab-picker">
+  const [flip, turn] = useState<{ from: Deck; to: Deck; step: number } | null>(null);
+  const previous = flip?.to === value && flip.from;
+  const sign = (deck: Deck) => <Sign side={seat === "x" ? 1 : 2} ink={deck === "basic" ? "" : deck} />;
+  const tiers = (deck: Deck) => <><span>I · {group(deck, 1)}</span><span>II · {group(deck, 2)}</span></>;
+  function change(step: number) {
+    const to = deckList[(deckList.indexOf(value) + deckList.length + step) % deckList.length];
+    if (emblem) turn(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? null : { from: value, to, step });
+    select(to);
+  }
+  return <div className="lab-picker" data-flip={previous ? flip.step : undefined}>
     <b>{side}</b>
     <div>
       <button aria-label={side + (en ? " · Previous deck" : " · Предыдущая колода")} onClick={() => change(-1)}>‹</button>
+      {previous && <span key={"out-" + previous} className="lab-pack deck-last" aria-hidden="true">
+        {sign(previous)}{deckName(previous)}
+      </span>}
       <button key={value} className="lab-pack" onClick={emblem && split ? edit : () => change(1)}
+        onAnimationEnd={event => {
+          if (event.animationName === "take-deck") turn(current => current === flip ? null : current);
+        }}
         aria-label={side + " · " + deckName(value)}>
-        {emblem ? <Sign side={seat === "x" ? 1 : 2} ink={value === "basic" ? "" : value} /> : <Sample card={sample} />}
+        {emblem ? sign(value) : <Sample card={sample} />}
         {deckName(value)}
       </button>
       <button aria-label={side + (en ? " · Next deck" : " · Следующая колода")} onClick={() => change(1)}>›</button>
     </div>
-    {emblem && <p><span>I · {group(value, 1)}</span><span>II · {group(value, 2)}</span></p>}
+    {emblem && <p key={value}>
+      {previous && <span className="old-tiers" aria-hidden="true">{tiers(previous)}</span>}
+      {tiers(value)}
+    </p>}
     {split && <button className="lab-deck-edit secondary-button" aria-label={side + (en ? " · Build deck" : " · Собрать колоду")}
       onClick={edit}>{en ? "Build" : "Сборка"} {index + 1}</button>}
   </div>;

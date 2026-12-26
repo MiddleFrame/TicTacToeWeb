@@ -82,7 +82,7 @@ export function PlusScreen(props: Props) {
     return <Match props={props} {...seats} tips={tips} next={next} rewards={rewards} />;
   }
   return <DuelPresentation.Provider value={{ en: language === "en", active, playSfx, onMenu }}>
-    {entry === "guide" ? <Guide back={onMenu} />
+    {entry === "guide" ? <Guide back={onMenu} battle={progression.battle} />
       : entry === "lineup" ? <Lineup progression={progression} focus={props.focus} onArchive={props.onArchive} />
       : <Online props={props} local={seats.x} rewards={rewards} />}
   </DuelPresentation.Provider>;

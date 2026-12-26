@@ -144,6 +144,65 @@ const decks: Record<Deck, [name: string, first: string, second: string]> = {
   air: ["Air", "Edges", "Shift"],
 };
 
+type Need = [ru: string, en: string];
+const side: Need = ["X и O должны быть соседями по стороне.", "X and O must share a side."];
+const step: Need = ["Нужен X со свободной клеткой по стороне.", "An X needs an empty cell beside it."];
+const diagonal: Need = ["Нужен X со свободной клеткой по диагонали.", "An X needs an empty diagonal neighbor."];
+const beside: Need = ["Нужна свободная клетка рядом с O по стороне.", "You need an empty cell beside O."];
+
+const needs: Partial<Record<Card, Need>> = {
+  step, ring: step, truss: step, aid: step,
+  chord: diagonal, cut: diagonal, pillar: diagonal,
+  swap: side, burnout: side,
+  note: beside, follow: beside, ember: beside, reply: beside,
+  flank: ["Нужны свой X и свободный угол.", "You need an X and an empty corner."],
+  corner: ["Нужен свободный угол.", "You need an empty corner."],
+  center: ["Нужна пустая клетка внутри поля, не на краю.", "You need an empty cell off the edge."],
+  rim: ["Нужна пустая клетка на краю, кроме углов.", "You need an empty edge cell outside the corners."],
+  leap: ["Нужны свой X и свободная клетка.", "You need an X and an empty cell."],
+  exchange: ["X и O должны соседствовать по диагонали.", "X and O must be diagonal neighbors."],
+  pivot: ["Нужны X и O на одной прямой без преград.", "X and O need a clear row or column between them."],
+  spark: ["Нужен O рядом со свободным углом по стороне.", "You need an O beside an empty corner."],
+  brand: ["Нужен O без огня и опоры.", "You need an O without fire or an anchor."],
+  bonfire: ["Нужна пустая клетка с двумя O по сторонам.", "Two O marks must border the same empty cell."],
+  wisp: ["Нужен шаг X по прямой в клетку рядом с O.", "An X must be able to step next to an O."],
+  flash: ["Нужен горящий O или O с двумя X по сторонам.", "You need a burning O or an O beside two X marks."],
+  fuse: ["Запал уже действует.", "Fuse is already primed."],
+  frost: ["Нужна свободная клетка без льда.", "You need an empty cell without ice."],
+  sleet: ["Нужны две соседние пустые клетки на одном краю.", "You need two adjacent empty cells on one edge."],
+  slide: ["Нужны X или свой лёд с местом для разгона.", "An X or your ice needs room to slide."],
+  fall: ["Нужен свободный вход сверху хотя бы в один столбец.", "At least one column must be open at the top."],
+  drift: ["Нужен O со свободной клеткой по стороне.", "An O needs an empty cell beside it."],
+  thaw: ["Нужны свой лёд, горящий X или O сбоку от X.", "You need your ice, a burning X or an O beside X."],
+  hail: ["Нужен O в углу со свободной клеткой по стороне.", "A corner O needs a free cell beside it."],
+  ram: ["Нужен прямой путь от X до O или льда.", "You need a straight path from X to O or ice."],
+  arc: ["X должен перепрыгнуть O или лёд по прямой.", "X must jump over O or ice in a straight line."],
+  bolt: ["X должен перепрыгнуть O или лёд по диагонали.", "X must jump diagonally over O or ice."],
+  surge: ["Нужны два X для прыжка через свой знак.", "You need two X marks to jump one over the other."],
+  skip: ["Нужен X для прыжка через знак или лёд.", "An X needs a mark or ice to jump over."],
+  chain: ["Нужны 3 связанные по сторонам клетки, из них 2 X.", "Connect three cells by their sides, including two X marks."],
+  bridge: ["Нужен O по соседству с X и пустой клеткой.", "An O must border both X and an empty cell."],
+  socket: ["Нужна пустая клетка с двумя X по сторонам.", "Two X marks must border the same empty cell."],
+  short: ["Нужны два X, соседних по стороне.", "Two X marks must share a side."],
+  crossing: ["Нужен X на краю и место для него напротив.", "You need an edge X with a landing on the far edge."],
+  sail: ["Нужен O на краю с пустой клеткой напротив.", "You need an edge O with an empty cell across from it."],
+  draft: ["Нужен O внутри поля и пустое место на краю его линии.", "An interior O needs an empty edge in its row or column."],
+  pull: ["Между X и O нужна одна пустая клетка по прямой.", "X and O need one empty cell between them in a line."],
+  span: ["Нужен полностью пустой ряд или столбец.", "You need an empty row or column."],
+  wind: ["Нужен ряд или столбец с X без льда и опор.", "An X needs a row or column free of ice and anchors."],
+  gale: ["Нужен ряд или столбец с O без льда и опор.", "An O needs a row or column free of ice and anchors."],
+  push: ["Нужны соседние X и O и место для толчка.", "X and O must be next to each other with room to push."],
+  anchor: ["Нужен X без опоры или пустой угол без соседних X.", "You need an unanchored X or an empty corner away from X."],
+  wall: ["Нужно пустое место рядом с опорой по стороне.", "You need an empty cell beside the anchor."],
+  brace: ["Нужен квадрат 2 × 2 с одним X без опоры.", "You need a 2 × 2 square with a lone, unanchored X."],
+  lintel: ["В квадрате 2 × 2 нужны O, два X по бокам и пустой угол.", "A 2 × 2 square needs O beside two X marks and one gap."],
+  copy: ["Нужен O и место для X напротив через центр.", "You need an O with room for X across the center."],
+  axis: ["Нужен X с пустой клеткой напротив через центр.", "An X needs an empty cell across the center."],
+  trace: ["Нужна свободная клетка на краю поля.", "You need an empty edge cell."],
+  mirror: ["Нужен X с местом для отражения по оси.", "An X needs room to reflect across an axis."],
+  twins: ["Нужен O со свободными клетками напротив друг друга.", "An O needs empty cells on opposite sides."],
+};
+
 type Lesson = Pick<Puzzle, "title" | "goal" | "guide" | "tip" | "lesson">;
 
 const combos: Partial<Record<Card, Lesson>> = {
@@ -214,6 +273,7 @@ export function duelText(en: boolean, exercises = standard) {
     name: (card: Card) => en ? english[card][0] : CARDS[card].name,
     deckName: (deck: Deck) => en ? decks[deck][0] : DECKS[deck].name,
     group: (deck: Deck, tier: Tier) => en ? decks[deck][tier] : ROUNDS[deck][tier - 1].name,
+    need: (card: Card) => needs[card]?.[en ? 1 : 0],
     direct: (card: Card) => en ? english[card][1] : directions[card],
   };
 }

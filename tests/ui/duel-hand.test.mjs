@@ -5,6 +5,7 @@ import * as motion from "../../app/components/game/window-motion.ts";
 import * as damage from "../../app/components/game/damage-flight.ts";
 import * as interaction from "../../app/game/card-interaction.ts";
 import * as battle from "../../app/game/duel/battle.ts";
+import { seededDecision } from "../../app/game/duel/bot.ts";
 import * as builds from "../../app/game/duel/builds.ts";
 import * as catalog from "../../app/game/duel/catalog.ts";
 import * as cards from "../../app/game/duel/cards.ts";
@@ -149,6 +150,74 @@ test("the trial recognizes another winning line and does not ask to undo it", ()
   const render = screen();
   const result = element(render(finish, example).tree, n => n.props.example && n.props.retry);
   assert.equal(result.type(result.props).props.title, "Другое решение!");
+});
+
+test("tapping an unavailable opening card explains the missing setup without consuming an action", () => {
+  const missing = new Set();
+  for (const en of [false, true]) {
+    const render = screen(undefined, assert.fail, { mode: "bot", tips: { enabled: true } }, en);
+    for (const deck of cards.deckList) {
+      for (const tier of [1, 2]) {
+        for (const kind of builds.ROUNDS[deck][tier - 1].cards) {
+          const build = builds.starter(deck);
+          if (!build[tier - 1].includes(kind)) build[tier - 1][0] = kind;
+          const options = { x: deck, buildX: build, o: "basic", unlock: "split", size: tier + 2 };
+          let opening;
+          for (let offsetX = 0; offsetX < 10; offsetX++) {
+            const table = duel({ ...options, offsetX });
+            if (cards.dealt(table.kits[1]).includes(kind)) { opening = table; break; }
+          }
+          assert.ok(opening);
+          if (targets.legalMoves(opening, kind).length) continue;
+          missing.add(kind);
+          const snapshot = structuredClone(opening);
+          const view = render(opening);
+          const card = elements(view.row, n => n.type === "button")[cards.dealt(opening.kits[1]).indexOf(kind)];
+          card.props.onClick({ detail: 0 });
+          const { board, row } = render(opening);
+          assert.doesNotMatch(board.text, /нет цели|No target/i, kind);
+          assert.match(board.text, en ? /[a-z]/ : /[а-я]/, kind);
+          if (kind === "flank") assert.match(board.text, en ? /X.*corner/ : /X.*угол/);
+          if (kind === "bolt") assert.match(board.text, en ? /diagonal/ : /диагонал/);
+          if (kind === "swap") assert.match(board.text, en ? /side|next to|neighbo/ : /сторон|сосед/);
+          assert.equal(elements(row, n => n.props["aria-pressed"] === true).length, 0);
+          assert.deepEqual(opening, snapshot);
+        }
+      }
+    }
+  }
+  assert.ok(missing.size >= 36);
+});
+
+test("the guide explains an anchor only if removing its protection would give the card a target", () => {
+  const collection = catalog.battleCollection([]);
+  for (const [x, o, first, seed, kind] of [["air", "stone", 2, "0", "sail"], ["stone", "echo", 1, "1", "flank"]]) {
+    let table = duel({ x, o, first, match: true, unlock: "split", deal: { seed },
+      buildX: catalog.battlePresets(collection, "x", x).choices[0],
+      buildO: catalog.battlePresets(collection, "o", o).choices[0] });
+    if (first === 1) table = finishTurn(play(table, { card: "anchor", at: 0 }));
+    table = finishTurn(play(table, seededDecision(table, "defend", seed, false).move));
+    assert.equal(table.kits[first].anchor, 0);
+    const snapshot = structuredClone(table);
+    const free = structuredClone(table);
+    free.kits[first].anchor = null;
+    assert.equal(targets.legalMoves(table, kind).length, 0);
+    assert.equal(targets.legalMoves(free, kind).length, 2);
+    for (const en of [false, true]) {
+      const render = screen(undefined, assert.fail, { mode: "bot", tips: { enabled: true } }, en);
+      const hint = position => {
+        const view = render(position);
+        elements(view.row, n => n.type === "button")[cards.dealt(position.kits[1]).indexOf(kind)].props.onClick({ detail: 0 });
+        return render(position).board.text;
+      };
+      assert.match(hint(table), en ? /anchor/i : /опор/i);
+      const blocked = structuredClone(table);
+      blocked.game.board[2] = 1;
+      blocked.game.board[6] = 1;
+      assert.doesNotMatch(hint(blocked), en ? /anchor/i : /опор/i);
+      assert.deepEqual(table, snapshot);
+    }
+  }
 });
 
 test("in a bot match a new player sees the objective, the new hand and a real scoring alternative without spending a card", () => {

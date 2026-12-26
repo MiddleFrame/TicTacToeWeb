@@ -6,7 +6,7 @@ import { other, allowance, availableCards, dealt, hand, lockedCard, remaining, t
 import { Board } from "./board";
 import { ConnectionNotice, damageText, Finish, Sheet, type Page } from "./dialogs";
 import { Hand } from "./hand";
-import { legalMoves } from "../../../game/duel/targets";
+import { blockedByAnchor, legalMoves } from "../../../game/duel/targets";
 import { hasScoreBonus, targetDamage, turnAdvice } from "../../../game/duel/battle";
 import { useHand } from "./use-hand";
 import { useRound } from "./use-round";
@@ -54,7 +54,7 @@ type SurfaceProps = Omit<PlayProps, "start" | "strategy" | "seed"> & {
 
 export function PlaySurface({ round, progress, visible, paused, index, example, open, swapMode, prepare, advance, rematch,
   previewLooks, clock, blocked }: SurfaceProps) {
-  const { active: foreground, en, name, info, deckName, direct, lesson, playSfx, session, league, exercises } = useDuelUI();
+  const { active: foreground, en, name, info, deckName, direct, need, lesson, playSfx, session, league, exercises } = useDuelUI();
   const { lessonRange, nextClue, solved } = exercises;
   const running = foreground && visible && !paused;
   const { table, waiting, passing, collecting, growing, move } = round;
@@ -137,12 +137,18 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
 
   function unavailable(card: Card) {
     if (card === frozen) return en ? "Frozen until the end of your turn." : "Карта во льду до конца вашего хода.";
+    if (left <= 0 && card !== "breeze") return en ? "No actions left this turn." : "В этом ходу действия закончились.";
     if (card === "slab") return en ? "Find a completely empty 2 × 2 square." : "Нужен целиком свободный квадрат 2 × 2.";
     if (card === "block") return after
       ? en ? "Your second action needs an anchor inside the square." : "Вторым действием нужна опора внутри квадрата."
       : en ? "Start with two X marks diagonally across a 2 × 2 square." : "Для начала нужны два X на диагонали квадрата 2 × 2.";
     if (card === "wall" && split && mine.anchor === null) return en ? "Start beside X without completing a line." : "Начните рядом со своим X, не завершая линию.";
-    return card === "fuse" && !mine.hot ? direct("fuse") : en ? "No target for this card yet." : "Сейчас для этой карты нет цели.";
+    if (card === "fuse" && !mine.hot) return direct("fuse");
+    if ((guided || practice) && blockedByAnchor(table, card)) {
+      return en ? "An anchor protects the mark from this card." : "Опора защищает фигуру от этой карты.";
+    }
+    const reason = guided || practice ? need(card) : undefined;
+    return reason ?? (en ? "No target for this card yet." : "Сейчас для этой карты нет цели.");
   }
 
   function select(card: Card) {

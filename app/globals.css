@@ -91,10 +91,8 @@
   background: rgb(17 17 17 / 96%);
 }
 
-:root[data-theme="dark"] .topbar,
 :root[data-theme="dark"] .hand-zone,
 :root[data-theme="dark"] .unity-menu-button,
-:root[data-theme="dark"] .unity-game-tools button,
 :root[data-theme="dark"] .unity-end-turn {
   background: rgb(23 23 23 / 92%);
 }
@@ -113,28 +111,14 @@
 
 :root[data-theme="dark"] .unity-hand-card,
 :root[data-theme="dark"] .cell,
-:root[data-theme="dark"] .settings-panel,
-:root[data-theme="dark"] .store-card-panel {
+:root[data-theme="dark"] .settings-panel {
   background: #171717;
 }
 
 :root[data-theme="dark"] .collection-lead,
 :root[data-theme="dark"] .collection-card small,
-:root[data-theme="dark"] .store-card-panel p,
 :root[data-theme="dark"] .purchase-card p {
   color: #bbb;
-}
-
-:root[data-theme="dark"] .store-buy-button img {
-  filter: brightness(0);
-}
-
-:root[data-theme="dark"] .store-pack-button img {
-  filter: brightness(0) invert(1);
-}
-
-:root[data-theme="dark"] .store-cart {
-  filter: invert(1);
 }
 
 * {
@@ -223,124 +207,6 @@ body[data-game-screen="menu"]::before {
   background:
     linear-gradient(rgb(255 255 255 / 90%), rgb(255 255 255 / 90%)),
     url("/game/pattern.png") center / 204px 205px repeat;
-}
-
-.menu-help {
-  position: fixed;
-  top: max(18px, env(safe-area-inset-top));
-  right: max(18px, env(safe-area-inset-right));
-}
-
-.menu-card {
-  width: min(430px, 100%);
-  padding: clamp(24px, 6vw, 42px);
-  text-align: center;
-  border: 5px solid var(--ink);
-  border-radius: 30px;
-  background: var(--paper);
-  box-shadow: 12px 14px 0 var(--ink);
-}
-
-.menu-icon {
-  width: clamp(104px, 28vw, 150px);
-  height: auto;
-  border: 4px solid var(--ink);
-  border-radius: 25%;
-}
-
-.menu-title {
-  margin-top: 18px;
-  font-weight: 700;
-  letter-spacing: -0.055em;
-}
-
-.menu-title span {
-  display: block;
-  font-size: clamp(29px, 9vw, 45px);
-  line-height: 0.9;
-}
-
-.menu-title strong {
-  display: inline-block;
-  margin-top: 8px;
-  padding: 3px 9px;
-  border: 3px solid var(--ink);
-  border-radius: 7px;
-  font-size: 14px;
-  letter-spacing: 0.12em;
-}
-
-.menu-card > p {
-  width: min(290px, 100%);
-  margin: 16px auto 22px;
-  color: #4b4b4b;
-  font-size: 14px;
-  line-height: 1.35;
-}
-
-.menu-buttons {
-  display: grid;
-  gap: 10px;
-}
-
-.menu-primary,
-.menu-secondary,
-.menu-deck-button {
-  min-height: 62px;
-  padding: 9px 16px;
-  cursor: pointer;
-  border: 3px solid var(--ink);
-  border-radius: 14px;
-  font-weight: 700;
-  transition: transform 120ms ease;
-}
-
-.menu-primary {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.menu-secondary {
-  background: var(--paper);
-  color: var(--ink);
-}
-
-.menu-deck-button {
-  min-height: 48px;
-  background: var(--soft);
-  color: var(--ink);
-}
-
-.menu-primary:hover,
-.menu-secondary:hover,
-.menu-deck-button:hover {
-  transform: translateY(-2px);
-}
-
-.menu-secondary:disabled {
-  cursor: default;
-  opacity: 0.35;
-  transform: none;
-}
-
-.menu-primary span,
-.menu-secondary span,
-.menu-deck-button span {
-  margin-top: 3px;
-  display: block;
-  font-size: 10px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.menu-build {
-  margin-top: 18px;
-  display: block;
-  color: var(--muted);
-  font-size: 9px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .collection-shell {
@@ -750,8 +616,7 @@ body[data-game-screen="menu"]::before {
     max(18px, env(safe-area-inset-left));
 }
 
-.settings-panel,
-.store-card-panel {
+.settings-panel {
   width: min(600px, 100%);
   margin: clamp(35px, 8dvh, 82px) auto 0;
   border: 4px solid var(--ink);
@@ -868,69 +733,12 @@ body[data-game-screen="menu"]::before {
   filter: brightness(0);
 }
 
-.store-buy-button img {
-  filter: brightness(0) invert(1);
-}
-
-.store-card-panel {
-  padding: 28px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-}
-
-.store-cart {
-  width: 112px;
-  height: 98px;
-  object-fit: contain;
-  filter: brightness(0);
-}
-
-.store-card-panel h2 {
-  margin: 9px 0;
-  font-size: clamp(23px, 5vw, 34px);
-}
-
-.store-card-panel p {
-  max-width: 420px;
-  margin: 0;
-  color: #555;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.store-buy-button {
-  margin-top: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
 .store-buy-actions {
   width: min(410px, 100%);
   margin-top: 24px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
-}
-
-.store-buy-actions .store-buy-button {
-  min-width: 0;
-  margin-top: 0;
-  padding-inline: 12px;
-}
-
-.store-pack-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-}
-
-.store-pack-button img {
-  filter: brightness(0);
 }
 
 .store-reward-ad {
@@ -1097,15 +905,6 @@ body[data-game-screen="menu"]::before {
   .ad-privacy-modal {
     padding: 28px 20px 22px;
   }
-}
-
-.store-buy-button:disabled {
-  cursor: default;
-  opacity: 0.42;
-}
-
-.store-buy-button:disabled:hover {
-  transform: none;
 }
 
 .store-reveal-backdrop {
@@ -1554,50 +1353,6 @@ body[data-game-screen="menu"]::before {
   pointer-events: auto;
 }
 
-.purchase-summary-backdrop {
-  z-index: 121;
-  align-items: safe center;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.purchase-summary {
-  width: min(920px, 100%);
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 9px;
-  color: var(--ink);
-  text-align: center;
-}
-
-.purchase-summary h2 {
-  margin: 0;
-  font-size: clamp(24px, 5vw, 38px);
-}
-
-.purchase-summary-count {
-  width: 34px;
-  height: 34px;
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: grid;
-  place-items: center;
-  border: 3px solid var(--ink);
-  border-radius: 50%;
-  background: var(--paper);
-}
-
-.purchase-summary-grid {
-  width: 100%;
-  padding: 12px 18px 18px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 150px));
-  justify-content: center;
-  gap: 18px;
-}
-
 .purchase-mini-card {
   width: 100%;
   min-width: 0;
@@ -1651,11 +1406,6 @@ body[data-game-screen="menu"]::before {
   color: var(--muted);
   font-size: clamp(5px, 1vw, 8px);
   line-height: 1.15;
-}
-
-.purchase-summary .primary-button {
-  margin-top: 0;
-  padding-inline: 24px;
 }
 
 .purchase-deck-transfer {
@@ -1931,35 +1681,6 @@ body[data-game-screen="menu"]::before {
   overflow-x: clip;
 }
 
-.topbar {
-  width: 100%;
-  min-height: 58px;
-  padding:
-    max(8px, env(safe-area-inset-top))
-    max(18px, env(safe-area-inset-right))
-    8px
-    max(18px, env(safe-area-inset-left));
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 3px solid var(--ink);
-  background: rgb(255 255 255 / 92%);
-}
-
-.wordmark {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-}
-
-.top-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
 .back-button {
   width: 34px;
   height: 34px;
@@ -1984,115 +1705,6 @@ body[data-game-screen="menu"]::before {
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-
-.wordmark span {
-  font-size: 20px;
-}
-
-.wordmark strong {
-  padding: 2px 5px;
-  border: 2px solid var(--ink);
-  border-radius: 5px;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-}
-
-.top-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.web-label {
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-}
-
-.icon-button,
-.close-button {
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  border: 3px solid var(--ink);
-  border-radius: 50%;
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.scoreboard {
-  width: min(760px, calc(100% - 28px));
-  margin: 10px auto 0;
-  display: grid;
-  grid-template-columns: 1fr minmax(94px, 0.55fr) 1fr;
-  align-items: center;
-  gap: 8px;
-}
-
-.player-score {
-  min-width: 0;
-  min-height: 62px;
-  padding: 5px 9px;
-  display: grid;
-  grid-template-columns: 34px auto 1fr;
-  align-items: center;
-  gap: 8px;
-  border: 3px solid transparent;
-  border-radius: 14px;
-  opacity: 0.42;
-  transition: opacity 160ms ease, border-color 160ms ease;
-}
-
-.player-score.active {
-  border-color: var(--ink);
-  opacity: 1;
-}
-
-.player-score-right {
-  grid-template-columns: 1fr auto 34px;
-  text-align: right;
-}
-
-.player-score > div span,
-.round-info span {
-  display: block;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.player-score strong {
-  display: block;
-  font-size: 29px;
-  line-height: 0.95;
-}
-
-.round-info {
-  text-align: center;
-}
-
-.round-info strong {
-  display: block;
-  margin-top: 2px;
-  font-size: 16px;
-}
-
-.round-marks {
-  display: flex;
-  justify-content: flex-end;
-  gap: 5px;
-}
-
-.player-score-right .round-marks {
-  justify-content: flex-start;
 }
 
 .round-mark {
@@ -2136,44 +1748,6 @@ body[data-game-screen="menu"]::before {
 }
 
 .figure-small.figure-o {
-  border: 0;
-}
-
-.play-area {
-  width: min(920px, calc(100% - 28px));
-  margin: 0 auto;
-  padding: 4px 0 8px;
-  flex: 1 1 auto;
-  display: grid;
-  grid-template-columns: minmax(310px, 1fr) 230px;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(20px, 5vw, 58px);
-}
-
-.board-column {
-  min-width: 0;
-  display: grid;
-  justify-items: center;
-}
-
-.turn-label {
-  min-height: 25px;
-  margin-bottom: 5px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.turn-label .figure-small {
-  width: 18px;
-}
-
-.turn-label .figure-small.figure-o {
   border: 0;
 }
 
@@ -2270,86 +1844,6 @@ body[data-game-screen="menu"]::before {
   font-weight: 700;
 }
 
-.turn-panel {
-  width: 100%;
-  padding: 15px;
-  display: flex;
-  flex-direction: column;
-  border: 4px solid var(--ink);
-  border-radius: 21px;
-  background: var(--paper);
-}
-
-.mana-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.mana-heading span {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.mana-heading strong {
-  font-size: 22px;
-}
-
-.mana-points {
-  min-height: 31px;
-  margin-top: 9px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mana-point {
-  width: 24px;
-  height: 24px;
-  position: relative;
-  display: block;
-  transform: rotate(45deg);
-  border: 3px solid var(--ink);
-  border-radius: 4px 11px 4px 11px;
-  background: var(--paper);
-}
-
-.mana-point.filled {
-  background: var(--mana);
-  box-shadow: inset 0 0 0 3px var(--paper);
-}
-
-.action-message {
-  min-height: 50px;
-  margin: 13px 0 7px;
-  display: grid;
-  align-items: center;
-  color: #333;
-  font-size: 13px;
-  line-height: 1.25;
-}
-
-.effect-list {
-  min-height: 25px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.effect-list span {
-  padding: 4px 7px;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.rechange-button,
-.end-turn-button,
 .primary-button {
   min-height: 43px;
   cursor: pointer;
@@ -2359,18 +1853,6 @@ body[data-game-screen="menu"]::before {
   transition: transform 120ms ease, background 120ms ease, color 120ms ease;
 }
 
-.rechange-button {
-  margin-top: 12px;
-  background: var(--paper);
-  color: var(--ink);
-}
-
-.rechange-button span {
-  margin-right: 5px;
-  font-size: 19px;
-}
-
-.end-turn-button,
 .primary-button {
   margin-top: 8px;
   background: var(--ink);
@@ -2383,12 +1865,6 @@ body[data-game-screen="menu"]::before {
   transform: translateY(-2px);
 }
 
-.rechange-button:disabled,
-.end-turn-button:disabled {
-  cursor: default;
-  opacity: 0.3;
-}
-
 .hand-zone {
   width: 100%;
   min-height: 188px;
@@ -2399,40 +1875,6 @@ body[data-game-screen="menu"]::before {
   background: rgb(255 255 255 / 96%);
 }
 
-.hand-caption {
-  width: min(780px, 100%);
-  min-height: 39px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.hand-caption div {
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-
-.hand-caption strong {
-  font-size: 12px;
-  text-transform: uppercase;
-}
-
-.hand-caption span {
-  color: var(--muted);
-  font-size: 10px;
-}
-
-.hand-caption > span {
-  padding: 3px 7px;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  color: var(--ink);
-  font-weight: 700;
-}
-
 .hand-cards {
   min-height: 142px;
   padding: 5px 14px 4px;
@@ -2440,38 +1882,6 @@ body[data-game-screen="menu"]::before {
   align-items: flex-end;
   justify-content: center;
   gap: 8px;
-}
-
-.bot-hand {
-  min-height: 142px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.card-back {
-  --back-index: 0;
-  width: 82px;
-  height: 112px;
-  margin-left: -46px;
-  display: block;
-  transform: rotate(calc((var(--back-index) - 2) * 4deg));
-  border: 4px solid var(--ink);
-  border-radius: 13px;
-  background:
-    url("/game/pattern.png") center / 102px 103px,
-    var(--paper);
-  box-shadow: 0 3px 0 rgb(0 0 0 / 10%);
-}
-
-.card-back:first-child {
-  margin-left: 0;
-}
-
-.bot-hand strong {
-  margin-left: 16px;
-  font-size: 24px;
-  letter-spacing: 0.16em;
 }
 
 .hand-card {
@@ -2513,41 +1923,6 @@ body[data-game-screen="menu"]::before {
   cursor: default;
   filter: grayscale(1);
   opacity: 0.35;
-}
-
-.hand-card-cost {
-  width: 30px;
-  height: 30px;
-  position: absolute;
-  z-index: 2;
-  top: -4px;
-  left: -4px;
-  display: grid;
-  place-items: center;
-  border: 4px solid var(--ink);
-  border-radius: 12px 0 13px 0;
-  background: var(--paper);
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.hand-card-art-circle {
-  width: 68px;
-  height: 68px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  background: var(--soft);
-}
-
-.hand-card-art {
-  width: 54px;
-  height: 54px;
-  display: block;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: contain;
 }
 
 .hand-card small {
@@ -3250,14 +2625,6 @@ body[data-game-screen="menu"]::before {
   padding-inline: 18px;
 }
 
-.close-button {
-  position: absolute;
-  top: 13px;
-  right: 13px;
-  font-size: 23px;
-  line-height: 1;
-}
-
 @keyframes figure-in {
   from { clip-path: inset(100% 0 0); transform: scale(.88); }
   to { clip-path: inset(0); transform: scale(1); }
@@ -3386,9 +2753,6 @@ body[data-game-screen="menu"]::before {
 }
 
 @media (max-width: 760px) {
-  .menu-card {
-    box-shadow: 7px 8px 0 var(--ink);
-  }
 
   .collection-shell {
     padding-inline: 11px;
@@ -3420,16 +2784,6 @@ body[data-game-screen="menu"]::before {
     box-shadow: 3px 4px 0 var(--ink);
   }
 
-  .purchase-summary-grid {
-    grid-template-columns: repeat(auto-fit, minmax(92px, 120px));
-    padding: 10px 15px 16px;
-    gap: 15px;
-  }
-
-  .purchase-summary-count {
-    position: static;
-  }
-
   .purchase-mini-card {
     padding: 9px 7px 8px;
   }
@@ -3448,40 +2802,6 @@ body[data-game-screen="menu"]::before {
     max-width: 115px;
   }
 
-  .topbar {
-    min-height: 50px;
-    border-bottom-width: 2px;
-  }
-
-  .wordmark span {
-    font-size: 17px;
-  }
-
-  .scoreboard {
-    margin-top: 6px;
-    grid-template-columns: 1fr 70px 1fr;
-  }
-
-  .player-score {
-    min-height: 52px;
-    padding: 3px 6px;
-    grid-template-columns: 27px auto;
-    border-width: 2px;
-    border-radius: 11px;
-  }
-
-  .player-score-right {
-    grid-template-columns: auto 27px;
-  }
-
-  .player-score .round-marks {
-    display: none;
-  }
-
-  .player-score strong {
-    font-size: 25px;
-  }
-
   .figure-small {
     width: 23px;
   }
@@ -3490,109 +2810,13 @@ body[data-game-screen="menu"]::before {
     border: 0;
   }
 
-  .play-area {
-    width: min(500px, calc(100% - 20px));
-    padding-top: 2px;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: 8px;
-  }
-
-  .turn-label {
-    min-height: 20px;
-    margin-bottom: 3px;
-    font-size: 10px;
-  }
-
   .board {
     width: min(calc(100vw - 28px), 41dvh, 430px);
-  }
-
-  .turn-panel {
-    min-height: 76px;
-    padding: 8px 10px;
-    display: grid;
-    grid-template-columns: auto minmax(76px, 1fr) auto auto;
-    align-items: center;
-    gap: 7px;
-    border-width: 3px;
-    border-radius: 15px;
-  }
-
-  .mana-heading {
-    display: block;
-  }
-
-  .mana-heading span {
-    display: block;
-    font-size: 9px;
-  }
-
-  .mana-heading strong {
-    font-size: 17px;
-  }
-
-  .mana-points {
-    min-height: 0;
-    margin: 0;
-    flex-wrap: nowrap;
-    gap: 5px;
-  }
-
-  .mana-point {
-    width: 18px;
-    height: 18px;
-    border-width: 2px;
-  }
-
-  .mana-point.filled {
-    box-shadow: inset 0 0 0 2px var(--paper);
-  }
-
-  .action-message {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-
-  .effect-list {
-    display: none;
-  }
-
-  .rechange-button,
-  .end-turn-button {
-    min-height: 38px;
-    margin: 0;
-    padding: 6px 9px;
-    border-width: 2px;
-    border-radius: 9px;
-    font-size: 10px;
-    line-height: 1.05;
-  }
-
-  .rechange-button span {
-    display: block;
-    margin: -4px 0 -2px;
-    font-size: 17px;
   }
 
   .hand-zone {
     min-height: 164px;
     border-top-width: 2px;
-  }
-
-  .hand-caption {
-    min-height: 32px;
-  }
-
-  .hand-caption div {
-    gap: 6px;
-  }
-
-  .hand-caption strong {
-    font-size: 10px;
   }
 
   .hand-cards {
@@ -3625,25 +2849,6 @@ body[data-game-screen="menu"]::before {
     box-shadow: 0 0 0 3px var(--mana);
   }
 
-  .hand-card-cost {
-    width: 27px;
-    height: 27px;
-    top: -3px;
-    left: -3px;
-    border-width: 3px;
-    font-size: 13px;
-  }
-
-  .hand-card-art-circle {
-    width: 58px;
-    height: 58px;
-  }
-
-  .hand-card-art {
-    width: 47px;
-    height: 47px;
-  }
-
   .hand-card small {
     margin-top: 7px;
     font-size: 7.5px;
@@ -3655,58 +2860,19 @@ body[data-game-screen="menu"]::before {
     grid-template-columns: 1fr;
   }
 
-  .web-label,
-  .hand-caption div > span {
-    display: none;
-  }
-
-  .scoreboard {
-    width: calc(100% - 18px);
-  }
-
-  .player-score > div span {
-    font-size: 8px;
-  }
-
   .board {
     width: min(calc(100vw - 24px), 39dvh);
-  }
-
-  .turn-panel {
-    grid-template-columns: auto minmax(62px, 1fr) auto auto;
-    gap: 4px;
-  }
-
-  .rechange-button,
-  .end-turn-button {
-    max-width: 75px;
-    padding-inline: 6px;
   }
 }
 
 @media (max-height: 720px) {
-  .scoreboard {
-    margin-top: 4px;
-  }
-
-  .player-score {
-    min-height: 48px;
-  }
 
   .board {
     width: min(42vw, 38dvh, 430px);
   }
 
-  .turn-panel {
-    padding-block: 7px;
-  }
-
   .hand-zone {
     min-height: 145px;
-  }
-
-  .hand-caption {
-    min-height: 29px;
   }
 
   .hand-cards {
@@ -3716,16 +2882,6 @@ body[data-game-screen="menu"]::before {
   .hand-card {
     width: 84px;
     height: 111px;
-  }
-
-  .hand-card-art-circle {
-    width: 49px;
-    height: 49px;
-  }
-
-  .hand-card-art {
-    width: 40px;
-    height: 40px;
   }
 
   .hand-card small {
@@ -3954,10 +3110,6 @@ body[data-game-screen="menu"]::before {
   transform: translateY(-5px);
 }
 
-.unity-menu-nav-compact {
-  gap: 54px;
-}
-
 .sound-icon {
   width: 64px;
   height: 64px;
@@ -4008,33 +3160,6 @@ body[data-game-screen="menu"]::before {
   height: 36px;
   object-fit: contain;
   filter: brightness(0);
-}
-
-.unity-game-tools {
-  width: calc(100% - 28px);
-  position: absolute;
-  z-index: 8;
-  top: max(10px, env(safe-area-inset-top));
-  left: 14px;
-  display: flex;
-  justify-content: space-between;
-  pointer-events: none;
-}
-
-.unity-game-tools button {
-  width: 31px;
-  height: 31px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  pointer-events: auto;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-  background: rgb(255 255 255 / 82%);
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 700;
 }
 
 .unity-health {
@@ -4275,18 +3400,6 @@ body[data-game-screen="menu"]::before {
 .unity-end-turn:disabled {
   cursor: default;
   opacity: 0.24;
-}
-
-.unity-action-status {
-  width: 100%;
-  min-height: 18px;
-  margin: -6px 0 0;
-  overflow: hidden;
-  color: #555;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 9px;
 }
 
 .unity-hand-zone {
