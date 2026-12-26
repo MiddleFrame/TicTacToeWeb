@@ -18,6 +18,8 @@ const sharedRoutes: Record<string, readonly string[]> = {
   "world-loading:menu": ["plus-logo"],
   "world-loading:rogue-menu": ["rogue-x", "rogue-o"],
   "result:battle": ["duel-card-0", "duel-card-1", "duel-card-2"],
+  "choice:battle": ["trial-card"],
+  "battle:choice": ["trial-card"],
   "menu:lineup": ["deck-art"],
   "lineup:menu": ["deck-art"],
   "league:menu": ["rank-medal"],
@@ -121,7 +123,7 @@ function handoff(node: HTMLElement, name: string, outgoing: WindowExit[]) {
       const anchor = exit.anchors.get(key);
       if (!anchor || !keys.includes(key)) continue;
       const from = anchor.box;
-      const dealt = key.startsWith("duel-card-");
+      const dealt = key.startsWith("duel-card-") || key === "trial-card";
       if (dealt) target.dataset.motionDealt = "";
       const to = target.getBoundingClientRect();
       if (!to.width || !to.height || !from.width || !from.height) continue;

@@ -4,7 +4,8 @@ import "../../app/window-motion.css";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { defaults, Duel, splitDefaults } from "../../app/components/game/duel/Duel";
-import { firstCombo, lessonRange, puzzles, replyDemo } from "../../app/game/duel/puzzles";
+import { DuelPresentation } from "../../app/components/game/duel/presentation";
+import { exercises, firstCombo, lessonRange, puzzles, replyDemo } from "./lessons";
 import { Lobby } from "./dialogs";
 
 const entry = document.body.dataset.entry;
@@ -25,4 +26,6 @@ function Preview() {
   </div>;
 }
 
-createRoot(document.getElementById("root")!).render(<Preview />);
+createRoot(document.getElementById("root")!).render(
+  <DuelPresentation.Provider value={{ en: false, active: true, exercises }}><Preview /></DuelPresentation.Provider>,
+);

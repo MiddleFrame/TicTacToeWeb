@@ -6,7 +6,7 @@ import { DeckEditor } from "../../app/components/game/duel/deck-editor";
 import { CARDS, DECKS, secondStarts } from "../../app/game/duel/cards";
 import { Sample } from "../../app/components/game/duel/ink";
 import { Looks } from "./looks";
-import { firstCombo, lessonRange, puzzles } from "../../app/game/duel/puzzles";
+import { firstCombo, lessonRange, puzzles } from "./lessons";
 
 function Choices<T extends string | number>({ title, values, names, current, onPick }: {
   title: string; values: T[]; names: string[]; current: T; onPick: (value: T) => void;

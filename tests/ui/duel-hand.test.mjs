@@ -3,43 +3,51 @@ import test from "node:test";
 import * as jsxRuntime from "react/jsx-runtime";
 import * as motion from "../../app/components/game/window-motion.ts";
 import * as damage from "../../app/components/game/damage-flight.ts";
-import { duel, finishTurn, play } from "../../app/game/duel/battle.ts";
+import * as interaction from "../../app/game/card-interaction.ts";
+import * as battle from "../../app/game/duel/battle.ts";
 import * as builds from "../../app/game/duel/builds.ts";
 import * as catalog from "../../app/game/duel/catalog.ts";
 import * as cards from "../../app/game/duel/cards.ts";
+import * as combos from "../../app/game/duel/combos.ts";
 import * as patterns from "../../app/game/duel/patterns.ts";
 import * as progression from "../../app/game/element-progression.ts";
 import * as presets from "../../app/game/duel/presets.ts";
 import * as puzzles from "../../app/game/duel/puzzles.ts";
 import * as targets from "../../app/game/duel/targets.ts";
-import { createHookRuntime, loadFrontendModule } from "../helpers/frontend-runtime.mjs";
+import { createAnimationClock, createHookRuntime, loadFrontendModule } from "../helpers/frontend-runtime.mjs";
 import { element, elements } from "../helpers/elements.mjs";
 
-function screen(index, send) {
-  const hooks = createHookRuntime();
+const { duel, finishTurn, play } = battle;
+
+function screen(index, send, session, en = false, pointer) {
+  const hooks = pointer?.hooks ?? createHookRuntime();
   const { duelText } = loadFrontendModule("app/components/game/duel/text.ts", {
     "../../../game/duel/cards": cards, "../../../game/duel/builds": builds, "../../../game/duel/puzzles": puzzles,
   });
   const common = {
-    react: hooks.react, "react/jsx-runtime": jsxRuntime, "../../../game/duel/cards": cards,
-    "./presentation": { useDuelUI: () => ({ ...duelText(false), active: true }) },
+    react: { ...hooks.react, useId: () => "hand-" }, "react/jsx-runtime": jsxRuntime, "../../../game/duel/cards": cards,
+    "./presentation": { useDuelUI: () => ({ ...duelText(en), active: true, session }) },
   };
   const { Hand } = loadFrontendModule("app/components/game/duel/hand.tsx", {
     "../pass-material": { printFor: () => ({}) }, "../../../game/duel/catalog": catalog,
     ...common, "./ink": { Face: "figure" }, "../../../game/duel/builds": builds,
   });
   const { Play } = loadFrontendModule("app/components/game/duel/play.tsx", {
-    ...common, "../Primitives": { Figure: "span", BackIcon: "i" },
+    ...common, "../Primitives": { Figure: "span", BackIcon: "i" }, "../../../game/duel/battle": battle,
+    "../../../game/duel/combos": combos,
     "../window-motion": motion, "../damage-flight": damage,
     "../../../game/duel/targets": targets, "../../../game/duel/puzzles": puzzles, "./board": { Board: "article" }, "./hand": { Hand },
     "./use-duel-cues": { useDuelCues: ({ table }) => table.turnNumber === 1 ? "opening" : "turn" },
-    "./dialogs": {}, "./use-hand": { useHand: options => ({ cancel: () => {}, bind: card => ({ onClick: () => options.select(card) }) }) },
+    "./dialogs": { Sheet: "overlay", damageText: table => String(table.game.lastGain) },
+    "./use-hand": pointer?.hand ?? { useHand: options => ({ cancel: () => {}, bind: card => ({ onClick: () => options.select(card) }) }) },
     "../hooks/useRoundProgression": { useRoundProgression: () => ({}) },
-    "./use-round": { useRound: (start) => ({ table: start(), send, passing: false, growing: false, collecting: false, waiting: start().game.turn === 2 }) },
+    "./use-round": { useRound: (start) => ({ table: start(), send, reset: () => send("reset"), undo: () => send("undo"),
+      passing: false, growing: false, collecting: false, waiting: start().game.turn === 2 }) },
   });
-  return (table) => {
-    const surface = Play({ start: () => table, index, visible: true, paused: false, previewLooks: [] });
+  return (table, example) => {
+    const surface = Play({ start: () => table, index, visible: true, paused: false, previewLooks: [], example });
     const tree = hooks.render(surface.type, surface.props);
+    hooks.commit();
     const stage = element(tree, (n) => n.props.className === "unity-game-stage");
     const keys = stage.props.children.flatMap((n) => n?.key == null ? [] : [n.key]);
     assert.equal(new Set(keys).size, keys.length);
@@ -47,10 +55,216 @@ function screen(index, send) {
     assert.equal(element(stage, n => n.type === "article").props.cue, table.turnNumber === 1 ? "opening" : "turn");
     const hand = element(stage, (n) => n.type === Hand);
     const row = Hand(hand.props);
-    if (index !== undefined) return { stage, row, board: element(stage, n => n.type === "article").props };
+    if (index !== undefined || session || example) return { stage, tree, row, board: element(stage, n => n.type === "article").props };
     return elements(row, (n) => n.type === "button").map((n) => [n.props["aria-label"], n.props.disabled]);
   };
 }
+
+test("the playable previews guide real taps on source and destination, including Fuse and a free X, and allow retry", () => {
+  const actions = [];
+  const render = screen(undefined, command => actions.push(command));
+  for (const example of combos.combos) {
+    let table = combos.startCombo(example);
+    const draw = () => render(table, example);
+    for (const move of example.solution) {
+      if (move.card !== "place") {
+        const prompt = draw();
+        const hint = element(prompt.row, n => n.props["data-hint"]);
+        assert.equal(hint.props["aria-label"], cards.CARDS[move.card].name);
+        prompt.board.onCell(0);
+        assert.equal(actions.length, 0);
+        hint.props.onClick();
+      }
+      for (const at of [move.at, move.to].filter(value => value >= 0)) {
+        const { board } = draw();
+        assert.deepEqual([...board.targets], [at], move.card);
+        board.onCell(at);
+      }
+      assert.equal(actions.length, 1, move.card);
+      const { move: actual } = actions.shift();
+      assert.deepEqual(actual, move);
+      table = play(table, actual);
+    }
+    const outcome = element(draw().tree, n => n.props.example && n.props.retry);
+    const result = outcome.type(outcome.props);
+    assert.equal(result.props.title, "Получилось!");
+    element(result, n => n.props.children === "Ещё раз").props.onClick();
+    assert.equal(actions.shift(), "reset");
+  }
+});
+
+test("dragging an alternative in a trial follows that card and hides any previous source until cancelled", async () => {
+  const hooks = createHookRuntime();
+  const clock = createAnimationClock();
+  const document = new EventTarget();
+  document.elementFromPoint = () => ({
+    closest: selector => selector === ".unity-board" ? document : selector === "[data-cell-index]" ? { dataset: { cellIndex: "4" } } : null,
+  });
+  const hand = loadFrontendModule("app/components/game/duel/use-hand.ts", {
+    react: hooks.react, "../../../game/card-interaction": interaction,
+  }, { ...clock.globals, document, window: Object.assign(new EventTarget(), clock.globals.window) });
+  const actions = [];
+  const render = screen(undefined, command => actions.push(command), undefined, false, { hooks, hand });
+  const example = combos.comboFor("basic", "cut");
+  const table = combos.startCombo(example);
+  const draw = () => render(table, example);
+  const card = key => element(draw().row, n => n.props["data-lab-card"] === key).props;
+  const down = { isPrimary: true, button: 0, pointerId: 7, clientX: 0, clientY: 0, currentTarget: { setPointerCapture() {} } };
+  const over = { ...down, clientX: 60 };
+  async function drag() {
+    card("corner").onPointerDown(down);
+    card("corner").onPointerMove(over);
+    await clock.tickFrame();
+    const { board } = draw();
+    assert.deepEqual([...board.targets], [0, 4, 20]);
+    assert.equal(board.hover, 4);
+    assert.equal(board.source, null);
+    assert.match(board.text, /свободный угол/);
+  }
+  await drag();
+  card("corner").onPointerCancel(over);
+  assert.equal(card("aid")["data-hint"], true);
+  card("cut").onClick({ detail: 0 });
+  draw().board.onCell(6);
+  assert.equal(draw().board.source, 6);
+  await drag();
+  card("corner").onPointerCancel(over);
+  assert.equal(draw().board.source, 6);
+  await drag();
+  card("corner").onPointerUp(over);
+  assert.deepEqual(actions.map(action => action.move), [{ card: "corner", at: 4 }]);
+  hooks.unmount();
+  assert.equal(clock.timers.size, 0);
+  assert.equal(clock.frames.size, 0);
+});
+
+test("the trial recognizes another winning line and does not ask to undo it", () => {
+  const example = combos.combos.find(c => c.solution[0].card === "spark" && c.solution[1].card === "flash");
+  const table = combos.startCombo(example);
+  const first = play(table, { card: "place", at: 0 });
+  const next = combos.comboClue(example, first);
+  assert.ok(next);
+  const finish = play(first, next);
+  assert.equal(finish.game.gameWinner, 1);
+  const render = screen();
+  const result = element(render(finish, example).tree, n => n.props.example && n.props.retry);
+  assert.equal(result.type(result.props).props.title, "Другое решение!");
+});
+
+test("in a bot match a new player sees the objective, the new hand and a real scoring alternative without spending a card", () => {
+  const sent = [];
+  const ui = { mode: "bot", tips: { enabled: true } };
+  const render = screen(undefined, command => sent.push(command), ui);
+  const opening = duel({ x: "basic", o: "echo", unlock: "split" });
+  assert.match(render(opening).board.text, /3 X/);
+  assert.match(render({ ...opening, turnNumber: 3 }).board.text, /тройк/);
+  const table = structuredClone(opening);
+  table.game.board[0] = 1;
+  table.game.board[4] = 1;
+  table.turnNumber = 5;
+  const start = structuredClone(table);
+  const ready = render(table);
+  assert.match(ready.board.text, /Угол/);
+  const click = (row, label) => element(row, n => n.props["aria-label"] === label).props.onClick();
+  click(ready.row, "Угол");
+  const selected = render(table);
+  assert.equal(selected.board.gains.get(8), 4);
+  assert.equal(selected.board.gains.has(2), false);
+  assert.equal(selected.board.gains.has(4), false);
+  assert.deepEqual(table, start);
+  assert.equal(sent.length, 0);
+  ui.tips.enabled = false;
+  assert.equal(render(table).board.gains, undefined);
+  ui.tips.enabled = true;
+  render(table).board.onCell(8);
+  assert.deepEqual(sent[0].move, { card: "corner", at: 8 });
+  assert.equal(play(table, sent[0].move).game.lastGain, 4);
+});
+
+test("after a real first move the second-action hint points to a scoring card without locking the other plays", () => {
+  const example = combos.combos.find(c => c.solution[0].card === "aid" && c.solution[1].card === "cut");
+  const table = play(combos.startCombo(example), example.solution[0]);
+  const sent = [];
+  const ui = { mode: "bot", tips: { enabled: true } };
+  const render = screen(undefined, command => sent.push(command), ui);
+  const step = render(table);
+  assert.match(step.board.text, /Подмога.*Косая.*6/);
+  assert.equal(element(step.row, n => n.props["data-hint"]).props["aria-label"], "Косая");
+  element(step.row, n => n.props["aria-label"] === "Косая").props.onClick();
+  render(table).board.onCell(22);
+  assert.equal(render(table).board.gains.get(18), 6);
+  const fresh = screen(undefined, cmd => sent.push(cmd), ui);
+  fresh(table).board.onCell(0);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].move, { card: "place", at: 0 });
+  for (const mode of ["online", "local", "bot"]) {
+    const off = screen(undefined, assert.fail, { mode, tips: { enabled: mode !== "bot" } })(table);
+    assert.doesNotMatch(off.board.text, /Косая/);
+    assert.equal(elements(off.row, n => n.props["data-hint"]).length, 0);
+  }
+});
+
+test("the first round flags open lines only while the player is choosing how to respond", () => {
+  const table = duel({ x: "basic", o: "echo", unlock: "split" });
+  table.turnNumber = 5;
+  table.game.board = [2, null, 2, null, 1, null, null, null, null];
+  const ui = { mode: "bot", tips: { enabled: true } };
+  const render = screen(undefined, assert.fail, ui);
+  const decision = render(table);
+  assert.match(decision.board.text, /перекрыть/);
+  assert.deepEqual(decision.board.threats, [1]);
+  element(decision.row, n => n.props["aria-label"] === "Угол").props.onClick();
+  assert.equal(render(table).board.threats, undefined);
+  const reset = screen(undefined, assert.fail, ui);
+  assert.equal(reset({ ...table, burning: [0] }).board.threats, undefined);
+  const own = structuredClone(table);
+  own.game.board[3] = 1;
+  assert.equal(reset(own).board.threats, undefined);
+  const ice = structuredClone(table);
+  ice.game.frozen[1] = { owner: 2, turns: 2 };
+  assert.equal(reset(ice).board.threats, undefined);
+  ui.tips.enabled = false;
+  assert.equal(reset(table).board.threats, undefined);
+  for (const mode of ["online", "local"]) {
+    const view = screen(undefined, assert.fail, { mode, tips: { enabled: true } });
+    assert.equal(view(table).board.threats, undefined);
+  }
+});
+
+test("the guide distinguishes a finishing placement from the extra point needed to win", () => {
+  const table = duel({ x: "basic", o: "echo", unlock: "split" });
+  table.turnNumber = 9;
+  table.game.board[0] = table.game.board[4] = 1;
+  table.game.scores[1] = 6;
+  const render = screen(undefined, assert.fail, { mode: "bot", tips: { enabled: true } });
+  const bonus = render(table).board;
+  assert.match(bonus.text, /Угол/);
+  assert.match(bonus.text, /раунд/);
+  const win = structuredClone(table);
+  win.game.scores[1] = 7;
+  const closing = render(win).board;
+  assert.doesNotMatch(closing.text, /Угол/);
+  assert.match(closing.text, /раунд/);
+  assert.deepEqual([...closing.targets], [8]);
+  assert.equal(closing.gains.get(8), play(win, { card: "place", at: 8 }).game.lastGain);
+});
+
+test("tips stay out of local and network games and respect the language and a frozen card", () => {
+  const table = duel({ x: "basic", o: "ice", unlock: "split" });
+  for (const mode of ["online", "local"]) {
+    const render = screen(undefined, assert.fail, { mode, tips: { enabled: true } });
+    assert.doesNotMatch(render(table).board.text, /3 X/);
+    element(render(table).row, n => n.props["aria-label"] === "Угол").props.onClick();
+    assert.equal(render(table).board.gains, undefined);
+  }
+  const render = screen(undefined, assert.fail, { mode: "bot", tips: { enabled: true } }, true);
+  assert.match(render(table).board.text, /3 X/);
+  table.turnNumber = 5;
+  table.kits[1].chilled = true;
+  table.game.board[0] = table.game.board[4] = 1;
+  assert.match(render(table).board.text, /frozen/);
+  assert.doesNotMatch(render(table).board.text, /damage/);
+});
 
 test("the equipped ice material stays on the owner's signs and frozen cells and leaves the target and timers readable", () => {
   const hooks = createHookRuntime();

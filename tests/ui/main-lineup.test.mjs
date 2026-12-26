@@ -4,6 +4,8 @@ import * as builds from "../../app/game/duel/builds.ts";
 import * as battleRules from "../../app/game/duel/battle.ts";
 import * as cards from "../../app/game/duel/cards.ts";
 import * as catalog from "../../app/game/duel/catalog.ts";
+import * as combos from "../../app/game/duel/combos.ts";
+import * as opening from "../../app/game/duel/opening.ts";
 import * as proofs from "../../app/game/round-progression.ts";
 import * as paths from "../../app/game/path-rewards.ts";
 import * as presets from "../../app/game/duel/presets.ts";
@@ -16,8 +18,8 @@ import { readProgressOperations } from "../../app/game/progress-operation-queue.
 import { createHookRuntime, jsxRuntime, loadFrontendModule, memoryStorage } from "../helpers/frontend-runtime.mjs";
 import { element, elements } from "../helpers/elements.mjs";
 
-function fixture(focus = null) {
-  const page = createHookRuntime(), modal = createHookRuntime(), progress = createHookRuntime();
+function fixture(focus = null, afterMatch = false) {
+  const page = createHookRuntime(), modal = createHookRuntime(), progress = createHookRuntime(), panel = createHookRuntime();
   const storage = memoryStorage();
   const visits = [];
   let snapshot = local.initialLocalPlayerProgress();
@@ -46,23 +48,35 @@ function fixture(focus = null) {
     "../../../game/duel/battle": battleRules,
     "../GameOverlays": {}, "../../../game/round-transition": {}, "./text": { duelText } });
   const editor = load("deck-editor.tsx", { ...common, react: modal.react,
+    "./use-build-motion": load("use-build-motion.ts", { react: { ...modal.react, useLayoutEffect: modal.react.useEffect } }),
+    "../../../game/duel/combos": combos,
+    "../../../game/duel/opening": opening,
     "../../../game/duel/catalog": catalog, "../../../game/element-progression": passes });
+  const sheet = load("BuildSheet.tsx", { ...common, react: panel.react, "./dialogs": dialogs,
+    "./ComboTrial": { ComboTrial: "trial" },
+    "./deck-editor": editor, "../../../game/duel/catalog": catalog });
   const { Lineup } = load("Lineup.tsx", { ...common, react: page.react, "../Image": {}, "./dialogs": dialogs,
-    "./deck-editor": editor, "../../../game/duel/catalog": catalog, "./Duel": { splitDefaults: { unlock: "split" } } });
+    "./BuildSheet": sheet, "./ComboTrial": { ComboTrial: "trial" },
+    "../../../game/duel/catalog": catalog, "../../../game/duel/combos": combos, "./Duel": { splitDefaults: { unlock: "split" } } });
   function render() {
     progression = state();
-    return page.render(() => Lineup({ progression, onArchive: () => visits.push("archive"), focus }));
+    return page.render(() => Lineup({ progression, focus, ...afterMatch
+      ? { back: () => visits.push("result") } : { onArchive: () => visits.push("archive") } }));
   }
   function picker(seat) {
     const props = element(render(), n => n.type === dialogs.DeckChoice && n.props.seat === seat).props;
     return dialogs.DeckChoice(props);
   }
+  function dialog() {
+    const props = element(render(), n => n.type === sheet.BuildSheet).props;
+    return panel.render(sheet.BuildSheet, props);
+  }
   function edit() {
-    const props = element(render(), n => n.type === editor.DeckEditor).props;
+    const props = element(dialog(), n => n.type === editor.DeckEditor).props;
     return modal.render(() => editor.DeckEditor(props));
   }
   function back() {
-    element(render(), n => n.type === dialogs.Sheet).props.back();
+    element(dialog(), n => n.type === dialogs.Sheet).props.back();
   }
   function refresh(seat, deck) {
     const presets = catalog.battlePresets(snapshot.battle, seat, deck);
@@ -74,18 +88,149 @@ function fixture(focus = null) {
     progression.sync(snapshot);
     return presets;
   }
-  return { render, picker, edit, back, refresh, visits, storage, restored: () => local.readLocalPlayerProgress(storage).battle };
+  const warning = () => element(dialog(), n => n.type === sheet.BuildWarning).type();
+  return { render, picker, dialog, edit, back, refresh, visits, warning, storage, restored: () => local.readLocalPlayerProgress(storage).battle };
 }
+
+test("after a match the deck chooser returns to the result and only saves deliberate changes", () => {
+  const f = fixture(null, true);
+  assert.equal(f.render().props.role, "dialog");
+  assert.equal(elements(f.render(), n => n.props.children === "Архив прежних карт").length, 0);
+  button(f.picker("x"), "Ваша колода · Следующая колода").onClick();
+  button(f.render(), "Назад").onClick();
+  assert.deepEqual(f.visits, ["result"]);
+  assert.equal(readProgressOperations(f.storage).length, 0);
+  const g = fixture(null, true);
+  button(g.picker("x"), "Ваша колода · Следующая колода").onClick();
+  button(g.render(), "Сохранить").onClick();
+  assert.deepEqual(g.visits, ["result"]);
+  assert.notEqual(g.restored().lineup.x, "basic");
+  assert.equal(g.restored().lineup.o, "echo");
+});
+
+test("a player can sample every starting deck from the picker without applying it or leaving the match result", () => {
+  const f = fixture(null, true);
+  const seen = new Set();
+  for (let i = 0; i < cards.deckList.length; i++) {
+    const trial = () => element(f.render(), n => n.type === "trial");
+    const tryCurrent = () => element(f.render(), n => n.props.className === "duel-try").props;
+    const title = tryCurrent().children.join("");
+    tryCurrent().onClick();
+    const { trial: { build, deck, combo }, close } = trial().props;
+    seen.add(deck);
+    assert.equal(combo.deck, deck);
+    assert.deepEqual(build, catalog.battlePresets(catalog.battleCollection([]), "x", deck).choices[0]);
+    assert.ok(combos.inBuild(combo, build));
+    assert.equal(element(f.render(), n => n.type === "main").props.inert, true);
+    close();
+    assert.equal(tryCurrent().children.join(""), title);
+    assert.equal(element(f.render(), n => n.type === "main").props.inert, false);
+    button(f.picker("x"), "Ваша колода · Следующая колода").onClick();
+  }
+  assert.deepEqual([...seen].sort(), [...cards.deckList].sort());
+  assert.equal(readProgressOperations(f.storage).length, 0);
+  assert.deepEqual(f.visits, []);
+});
 
 function button(root, label) {
   return element(root, n => n.type === "button" && (n.props["aria-label"] ?? n.props.children) === label).props;
 }
 
+test("the two cards take different paths between their previous slots and animations leave on teardown", () => {
+  const hooks = createHookRuntime();
+  const animations = [];
+  let reduced = false;
+  const { useBuildMotion } = loadFrontendModule("app/components/game/duel/use-build-motion.ts", {
+    react: { ...hooks.react, useLayoutEffect: hooks.react.useEffect },
+  }, { document: { hidden: false }, window: { matchMedia: () => ({ matches: reduced }) } });
+  const card = (trick, top, left = 80) => ({
+    dataset: { trick }, getAnimations: () => [],
+    getBoundingClientRect: () => ({ top, bottom: top + 60, left, right: left + 50, width: 50, height: 60 }),
+    animate(frames) {
+      const animation = { trick, frames, stopped: 0, cancel() { this.stopped++; this.oncancel(); } };
+      animations.push(animation);
+      return animation;
+    },
+  });
+  const fixed = [card("corner", 30, 20), card("rim", 30, 140)];
+  let row = [card("step", 30), card("cut", 120), ...fixed];
+  const mount = changes => {
+    const motion = hooks.render(() => useBuildMotion("0-1", changes));
+    motion.tray.current = { querySelectorAll: () => row };
+    hooks.commit();
+    return motion;
+  };
+  mount({}).capture();
+  row = [card("step", 120), card("cut", 30), ...fixed];
+  const current = mount({ change: 1 });
+  assert.equal(animations.length, 2);
+  assert.equal(animations[0].frames[0].translate, "0px -90px");
+  assert.equal(animations[1].frames[0].translate, "0px 90px");
+  const [a, b] = animations.map(anim => parseFloat(anim.frames[1].translate));
+  assert.ok(a < 0 && b > 0 && b - a > 50);
+  animations[1].onfinish();
+  reduced = true;
+  current.capture();
+  row = [card("step", 30), card("cut", 120)];
+  mount({ change: 2 });
+  assert.deepEqual(animations.map(a => a.stopped), [1, 0]);
+  reduced = false;
+  mount({ change: 3 }).capture();
+  row = [card("step", 110), card("cut", 30)];
+  mount({ change: 4 });
+  hooks.unmount();
+  assert.deepEqual(animations.map(a => a.stopped), [1, 0, 1, 1]);
+});
+
+test("the first Core reward leaves room for a different build and previews the lost opening before a swap", () => {
+  const f = fixture("cut");
+  const report = () => element(f.edit(), n => n.props.className === "lab-label" && n.props["aria-live"]).props.children.join("");
+  const duplicate = () => elements(f.edit(), n => n.type === "button" && n.props.children?.includes?.(" · копия"));
+  assert.equal(duplicate().length, 1);
+  assert.equal(button(f.edit(), "Шаг")["aria-pressed"], true);
+  assert.match(report(), /10 \/ 10/);
+  button(f.edit(), "Угол").onClick();
+  assert.match(report(), /10 → 9 \/ 10/);
+  duplicate()[0].props.onClick();
+  assert.equal(button(f.edit(), "Косая")["aria-pressed"], true);
+  button(f.edit(), "Заменить «Шаг»").onClick();
+  assert.equal(duplicate().length, 0);
+  button(f.edit(), "Сохранить сборку").onClick();
+  const chosen = catalog.battlePresets(f.restored(), "x", "basic");
+  assert.equal(chosen.index, 1);
+  assert.ok(chosen.choices[0][0].includes("step"));
+  assert.ok(chosen.choices[1][0].includes("cut"));
+  assert.ok(!chosen.choices[1][0].includes("step"));
+});
+
+test("trying a locked card keeps an unsaved replacement and cannot select or save the locked card", () => {
+  const f = fixture("cut");
+  button(f.edit(), "Шаг").onClick();
+  button(f.edit(), "Заменить «Шаг»").onClick();
+  element(f.edit(), n => n.type === "button" && n.props.children[0] === "II").props.onClick();
+  button(f.edit(), "Разворот").onClick();
+  button(f.edit(), "Сыграть").onClick();
+  const demo = element(f.dialog(), n => n.type === "trial").props;
+  assert.ok(element(f.dialog(), n => n.props.covered));
+  const { build, deck, combo } = demo.trial;
+  assert.ok(build[0].includes("cut"));
+  assert.ok(!build.flat().includes("pivot"));
+  assert.ok(cards.dealt(combos.startCombo(combo, deck, build).kits[1]).includes("pivot"));
+  demo.close();
+  assert.equal(button(f.edit(), "Разворот")["aria-pressed"], true);
+  assert.equal(readProgressOperations(f.storage).length, 0);
+  f.back();
+  button(f.edit(), "Сохранить").onClick();
+  const saved = catalog.loadout(f.restored(), "x");
+  assert.ok(saved.build[0].includes("cut"));
+  assert.ok(!saved.build.flat().includes("pivot"));
+});
+
 test("a focused reward survives slot selection and the back button offers a durable save", () => {
   const f = fixture("cut");
   button(f.edit(), "Шаг").onClick();
   assert.equal(button(f.edit(), "Косая")["aria-pressed"], true);
-  button(f.edit(), "Взять вместо «Шаг»").onClick();
+  button(f.edit(), "Заменить «Шаг»").onClick();
   f.back();
   button(f.edit(), "Продолжить сборку").onClick();
   assert.equal(button(f.edit(), "Косая")["aria-pressed"], true);
@@ -116,7 +261,7 @@ test("the builder previews both XP outcomes of a legal replacement, with no chan
   button(f.edit(), "Край").onClick();
   assert.match(earned(), /Основа \+21 \/ \+7 · Эхо \+9 \/ \+3/);
   assert.equal(readProgressOperations(f.storage).length, 0);
-  button(f.edit(), "Взять вместо «След»").onClick();
+  button(f.edit(), "Заменить «След»").onClick();
   assert.match(earned(), /Основа \+21 \/ \+7 · Эхо \+9 \/ \+3/);
   button(f.edit(), "Сохранить сборку").onClick();
   assert.ok(button(f.render(), "Готово"));
@@ -148,11 +293,11 @@ test("inspecting a locked card cannot equip it, and an interrupted save keeps th
   locked.onClick();
   assert.equal(elements(f.edit(), n => n.props.className === "primary-button").length, 0);
   button(f.edit(), "Центр").onClick();
-  button(f.edit(), "Взять вместо «Шаг»").onClick();
+  button(f.edit(), "Заменить «Шаг»").onClick();
   const write = f.storage.setItem;
   f.storage.setItem = () => { throw Error("quota"); };
   button(f.edit(), "Сохранить сборку").onClick();
-  assert.equal(element(f.render(), n => n.props.role === "alert").type, "p");
+  assert.equal(f.warning().props.role, "alert");
   assert.equal(readProgressOperations(f.storage).length, 0);
   assert.equal(catalog.loadout(f.restored(), "x").deck, "basic");
   f.storage.setItem = write;
@@ -173,7 +318,8 @@ test("from a newly opened tier II card the editor previews its own element, requ
   button(f.edit(), "Сохранить сборку").onClick();
   const { deck, build } = catalog.loadout(f.restored(), "x");
   assert.equal(deck, "fire");
-  assert.equal(build[1][0], "fuse");
+  assert.ok(build[1].includes("fuse"));
+  assert.ok(build[1].includes("ember"));
   assert.equal(build[0].includes("fuse"), false);
 });
 
@@ -196,7 +342,7 @@ test("refreshing the other build while editing keeps the local card and the newl
   button(f.picker("x"), "Ваша колода · Собрать колоду").onClick();
   button(f.edit(), "Шаг").onClick();
   button(f.edit(), "Центр").onClick();
-  button(f.edit(), "Взять вместо «Шаг»").onClick();
+  button(f.edit(), "Заменить «Шаг»").onClick();
   const other = f.refresh("x", "fire");
   button(f.edit(), "Сохранить сборку").onClick();
   const { choices } = catalog.battlePresets(f.restored(), "x", "fire");

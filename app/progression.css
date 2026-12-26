@@ -179,6 +179,7 @@
 .ink-prize { border-color: var(--element-color); font-size: 13px; }
 .ink-chip { width: 32px; height: 7px; transform: rotate(-4deg); border-radius: 60% 18% 55% 22%; background: var(--print); }
 .path-dialog { z-index: 45; padding: max(12px,env(safe-area-inset-top)) 12px max(12px,var(--safe-area-bottom)); grid-template-rows: minmax(0,1fr); }
+.path-dialog[data-motion-paired="battle"] { --lead: 0ms; }
 .path-dialog > section {
   width: min(390px,100%);
   max-height: 100%;
@@ -201,7 +202,7 @@
 .path-dialog small { font-size: 13px; }
 .path-dialog :is(.primary-button,.secondary-button) { width: 100%; padding: 10px; min-height: 44px; }
 .path-cards { display: flex; justify-content: center; gap: 9px; flex-wrap: wrap; padding: 5px 1px; }
-.path-cards button {
+.path-option {
   width: 42%;
   max-width: 118px;
   display: grid;
@@ -215,9 +216,9 @@
   padding: 12px 4px 8px;
   font-size: 14px;
 }
-.path-cards button[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 3px var(--ink); }
-.path-cards small, .ink-card small { font: bold 13px Georgia,serif; position: absolute; top: 5px; left: 7px; }
-.path-cards .lab-sample { width: clamp(52px,10dvh,86px); margin-block: 4px; }
+.path-option[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 3px var(--ink); }
+.path-option small, .ink-card small { font: bold 13px Georgia,serif; position: absolute; top: 5px; left: 7px; }
+.path-option .lab-sample { width: clamp(52px,10dvh,86px); margin-block: 4px; }
 .path-dialog > .ink-sheet { grid-template-rows: minmax(0, 1fr) auto; gap: clamp(6px, 1.5dvh, 12px); overflow: hidden; }
 .ink-content { display: grid; gap: inherit; overflow: auto; overscroll-behavior: contain; }
 .ink-carousel { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
@@ -242,9 +243,9 @@
 @media (prefers-reduced-motion: no-preference) {
   .path-dialog:not([data-motion-ghost]) .ink-preview { animation: path-card-in 260ms var(--land) backwards; --from: 22%; }
   .ink-pages i { transition: width 180ms ease-out; }
-  .path-dialog:not([data-motion-ghost]) .path-cards button { animation: path-card-in 310ms var(--land) backwards; transition: transform 165ms var(--land); }
+  .path-dialog:not([data-motion-ghost]) .path-option:not([data-motion-dealt]) { animation: path-card-in 310ms var(--land) backwards; transition: transform 165ms var(--land); }
   .path-cards button:nth-child(odd) { --from: -126%; }
-  .path-cards button[aria-pressed="true"] { transform: translateY(-4px) rotate(-2deg); }
+  .path-option[aria-pressed="true"]:not([data-motion-dealt]) { transform: translateY(-4px) rotate(-2deg); }
   :where(.pass-shell:not([data-motion-ghost])) .pass-levels > .pass-level:nth-child(-n+5) .pass-reward { animation: path-card-in 340ms var(--land) 150ms backwards; --from: -130%; }
   .pass-levels > .pass-level:nth-child(2) .pass-reward { animation-delay: 205ms; }
   .pass-levels > .pass-level:nth-child(3) .pass-reward { animation-delay: 260ms; }
@@ -299,6 +300,22 @@
 .round-experience h3 { font-size: 15px; margin: 0; }
 .round-experience > div > strong { font-size: 13px; }
 .round-experience button { padding: 8px 14px; min-height: 36px; font-size: 12px; }
+.path-dialog .path-link, .round-experience .path-link {
+  justify-self: center;
+  justify-content: center;
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  border: 1.5px solid var(--ink);
+  box-shadow: 1px 2px var(--ink);
+  border-radius: 6px;
+  padding: 4px 12px;
+  margin: 3px auto 5px;
+  text-decoration: none;
+  rotate: -1.5deg;
+  background: var(--paper);
+}
+.path-dialog .path-link:active, .round-experience .path-link:active { translate: 0 2px; box-shadow: none; }
 
 @keyframes fold-card {
   from { transform: rotate(0) scale(1); }

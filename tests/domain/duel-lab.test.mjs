@@ -5,7 +5,7 @@ import { operationRandom } from "../../app/game/card-purchase.ts";
 import { duel, finishTurn, play } from "../../app/game/duel/battle.ts";
 import { decide, seededDecision } from "../../app/game/duel/bot.ts";
 import { allowance, CARDS, current, deckList, hand, lockedCard, remaining } from "../../app/game/duel/cards.ts";
-import { nextClue, puzzles, replyDemo, solved, startPuzzle } from "../../app/game/duel/puzzles.ts";
+import { nextClue, puzzles, replyDemo, solved, startPuzzle } from "../../scripts/duel-lab/lessons.ts";
 import { pairedSeries } from "../../scripts/duel-lab/simulate.mjs";
 import { survey } from "../../scripts/duel-lab/survey.mjs";
 import { legalMoves } from "../../app/game/duel/targets.ts";

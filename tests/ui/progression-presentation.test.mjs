@@ -10,8 +10,91 @@ import * as paths from "../../app/game/path-rewards.ts";
 import * as catalog from "../../app/game/duel/catalog.ts";
 import * as cards from "../../app/game/duel/cards.ts";
 import * as builds from "../../app/game/duel/builds.ts";
+import * as combos from "../../app/game/duel/combos.ts";
+import { element } from "../helpers/elements.mjs";
 import * as puzzles from "../../app/game/duel/puzzles.ts";
 import { progressionCopy } from "../../app/game/progression-copy.ts";
+
+function rewardPreview(battle) {
+  const hooks = createHookRuntime();
+  const text = loadFrontendModule("app/components/game/duel/text.ts", {
+    "../../../game/duel/cards": cards, "../../../game/duel/builds": builds, "../../../game/duel/puzzles": puzzles,
+  });
+  const { PathChoice } = loadFrontendModule("app/components/game/PathChoice.tsx", {
+    react: hooks.react, "react/jsx-runtime": jsxRuntime, "../../game/duel/catalog": catalog, "../../game/duel/combos": combos,
+    "./duel/ink": { Sample: "card" }, "./duel/text": text, "./duel/ComboTrial": { ComboTrial: "trial" },
+    "./window-motion": { motionWindow: () => ({}) }, "../../game/progression-copy": { progressionCopy },
+    "../../game/localization": { useLocalization: () => ({ language: "en" }) },
+  });
+  const calls = [];
+  const preview = (id = "regular") => hooks.render(PathChoice, {
+    progression: { battle, take: (...args) => { calls.push([...args.flat()]); return true; } },
+    id, level: 0, close: assert.fail, received: card => calls.push(card),
+  });
+  return { preview, calls };
+}
+
+test("reward previews keep the player's selection without choosing, granting or spending anything", () => {
+  const battle = catalog.battleCollection([]);
+  const after = structuredClone(battle);
+  const { preview, calls } = rewardPreview(battle);
+  const button = root => element(root, n => n.props.className === "primary-button");
+  const offer = preview();
+  const second = element(offer, n => n.props["aria-pressed"] === false);
+  second.props.onClick();
+  element(preview(), n => n.props.children === "Try on the board").props.onClick();
+  const scene = preview();
+  assert.equal(scene.type, "trial");
+  assert.equal(scene.props.en, true);
+  assert.equal(scene.props.trial.deck, "basic");
+  assert.ok(scene.props.trial.combo.solution.some(({ card }) => card === "pivot"));
+  scene.props.close();
+  assert.deepEqual(calls, []);
+  assert.deepEqual(battle, after);
+  assert.notEqual(button(offer).props.children.at(-1), button(preview()).props.children.at(-1));
+  button(preview()).props.onClick();
+  assert.deepEqual(calls, [["regular", 0, "pivot"], "pivot"]);
+});
+
+test("a demonstration that needs a card outside the proposed custom build is labeled before opening", () => {
+  const battle = catalog.battleCollection(["burnout"]);
+  const presets = catalog.battlePresets(battle, "x", "fire");
+  presets.choices[0] = builds.replaceCard("fire", presets.choices[0], 2, "flash", "burnout");
+  battle.lineup = { x: "fire", o: "basic", presets: { x: { fire: presets } } };
+  const before = structuredClone(battle);
+  const { preview, calls } = rewardPreview(battle);
+  const demo = element(preview(), n => n.props.className === "path-link");
+  assert.equal(demo.props.children, "Try a sample build");
+  demo.props.onClick();
+  const { trial } = preview().props;
+  assert.equal(combos.inBuild(trial.combo, trial.build), false);
+  assert.deepEqual(battle, before);
+  assert.deepEqual(calls, []);
+});
+
+test("a neutral reward uses the equipped element and its saved second build, while an elemental reward uses its own path", () => {
+  for (const deck of cards.deckList.filter(key => key !== "basic")) {
+    const battle = catalog.battleCollection([]);
+    const presets = { ...catalog.battlePresets(battle, "x", deck), index: 1 };
+    battle.lineup = { x: deck, o: "basic", presets: { x: { [deck]: presets } } };
+    const before = structuredClone(battle);
+    for (const id of ["regular", deck === "ice" ? "fire" : "ice"]) {
+      const { preview, calls } = rewardPreview(battle);
+      element(preview(id), n => n.props.children === "Try on the board").props.onClick();
+      const { trial } = preview(id).props;
+      const target = id === "regular" ? deck : id;
+      assert.equal(trial.deck, target);
+      const original = catalog.battlePresets(battle, "x", target);
+      const held = original.choices[original.index].flat();
+      assert.deepEqual(trial.build.flat().filter(c => !held.includes(c)), [trial.focus]);
+      assert.ok(combos.inBuild(trial.combo, trial.build));
+      assert.ok(trial.combo.solution.some(move => catalog.cardsInCollection(target).includes(move.card)));
+      trial.combo.solution.forEach(move => assert.ok(move.card === "place" || move.card === trial.focus || held.includes(move.card)));
+      assert.deepEqual(calls, []);
+      assert.deepEqual(battle, before);
+    }
+  }
+});
 
 function screen(language, react = React, globals = {}) {
   const shared = {
@@ -34,10 +117,44 @@ function screen(language, react = React, globals = {}) {
   });
   const { PassScreen } = loadFrontendModule("app/components/game/PassScreen.tsx", {
     ...shared, "./ElementProgress": bars, "./PassStyle": styles, "./PathChoice": { PathChoice: () => null },
+    "./duel/presentation": { DuelPresentation: { Provider: "presentation" } },
     "./duel/text": text, "./Primitives": { BackIcon: () => React.createElement("span", null, "back") },
   });
   return { PassScreen, ...bars };
 }
+
+test("a trial opened from a pass follows active play and sound even without a match", () => {
+  const hooks = createHookRuntime();
+  const { PassScreen } = screen("en", hooks.react);
+  const passes = progression.initialPasses();
+  passes.ice.xp = 30;
+  const playSfx = () => {};
+  const render = active => hooks.render(PassScreen, {
+    active, playSfx, initialId: "ice", progression: { battle: catalog.battleCollection([]), passes },
+  });
+  element(render(true), n => n.props.className === "pass-reward claimable").props.onClick();
+  const overlay = createHookRuntime();
+  const { ComboTrial } = loadFrontendModule("app/components/game/duel/ComboTrial.tsx", {
+    react: overlay.react, "react/jsx-runtime": jsxRuntime, "../../../game/duel/combos": combos,
+    "./presentation": { DuelPresentation: { Provider: "trial" }, useDuelUI: () => outer },
+    "./style.css": {}, "./ink.css": {}, "./mobile.css": {}, "./deck-editor.css": {}, "./screen.css": {}, "./play": { Play: "play" },
+  }, { window: new EventTarget() });
+  const trial = { deck: "ice", combo: combos.comboFor("ice", "sleet"), focus: "sleet" };
+  let outer;
+  for (const active of [true, false, true]) {
+    const root = render(active);
+    outer = element(root, n => n.type === "presentation").props.value;
+    const view = overlay.render(ComboTrial, { trial, en: true, close: assert.fail });
+    overlay.commit();
+    const { value } = element(view, n => n.type === "trial").props;
+    assert.equal(value.active, active);
+    assert.equal(value.playSfx, playSfx);
+    assert.equal(value.session, undefined);
+    assert.equal(value.league, undefined);
+  }
+  overlay.unmount();
+  hooks.unmount();
+});
 
 for (const language of ["ru", "en"]) {
   test(`${language} the starter reward shows its own threshold before level one`, () => {
@@ -82,6 +199,18 @@ test("rendered progress bars use the next collection-specific cost and keep full
   assert.match(ice, /Level 40/);
 });
 
+test("an early elemental award can show the progress towards the first card before the first full level", () => {
+  for (const language of ["en", "ru"]) {
+    const { ElementProgress } = screen(language);
+    const progress = xp => renderToStaticMarkup(React.createElement(ElementProgress, { collectionId: "ice", xp, firstCard: true }));
+    assert.ok(progress(12).includes(language === "en" ? "First card" : "Первая карта"));
+    assert.match(progress(12), /12 \/ 30/);
+    assert.match(progress(12), /aria-valuemax="30"/);
+    assert.match(progress(12), /width:40%/);
+    assert.match(progress(36), /30 \/ 30/);
+  }
+});
+
 test("idle progress uses no frames and switching collections cancels the previous count", async () => {
   const clock = createAnimationClock();
   const hooks = createHookRuntime();
@@ -119,31 +248,66 @@ test("historical rewards remain a separate claim-all action, not replacement cos
 test("a round reward opens above the result and releases its controls on defer, claim or unmount", () => {
   const hooks = createHookRuntime();
   const viewport = {};
-  const cover = { parentElement: viewport };
+  const cover = { parentElement: viewport, getBoundingClientRect: () => ({ top: 10, left: 50, right: 410, bottom: 650 }) };
   const sheet = { parentElement: cover, inert: false };
-  const trigger = { closest: selector => selector === ".game-viewport" ? viewport : selector === '[role="dialog"]' ? sheet : null };
+  const trigger = { closest: selector => selector === ".game-viewport" ? viewport : selector === '[role="dialog"]' ? sheet : null,
+    getBoundingClientRect: () => ({ top: 300, left: 140, right: 320, bottom: 340 }) };
   let portal;
   const { RoundExperience } = loadFrontendModule("app/components/game/RoundExperience.tsx", {
     react: { ...hooks.react, useLayoutEffect: hooks.react.useEffect }, "react/jsx-runtime": jsxRuntime,
     "react-dom": { createPortal: (element, host) => { portal = { host, ...element.props }; return null; } },
     "../../game/collections": collections, "../../game/element-progression": progression,
+    "../../game/duel/catalog": catalog, "../../game/duel/builds": builds,
+    "./duel/BuildSheet": { BuildSheet: () => null },
+    "./duel/text": { duelText: () => ({ name: key => cards.CARDS[key].name, deckName: deck => cards.DECKS[deck].name }) },
     "../../game/path-rewards": paths, "../../game/progression-copy": { progressionCopy },
     "../../game/localization": { useLocalization: () => ({ language: "ru" }) },
     "./ElementProgress": { ElementProgress: () => null }, "./PathChoice": { PathChoice: () => null },
   });
   const passes = progression.initialPasses();
   passes.regular.xp = 7;
-  const render = (automatic = false) => {
+  const battle = catalog.battleCollection([]);
+  const rewards = { cards: [], received: card => rewards.cards.push(card) };
+  let link, firstCard;
+  const render = (automatic = false, collectionId = "regular", lineup) => {
     portal = null;
+    const after = passes[collectionId].xp;
     const element = hooks.render(RoundExperience, {
-      result: { awards: [{ collectionId: "regular", before: 0, after: 7, amount: 7 }] },
-      progression: { passes, battle: catalog.battleCollection([]) }, automatic,
+      result: { awards: [{ collectionId, before: 0, after, amount: after }] },
+      progression: { passes, battle }, automatic, rewards, lineup,
     });
     hooks.commit();
-    return React.Children.toArray(element.props.children).flatMap(row => React.Children.toArray(row.props.children))
-      .find(child => child.type === "button");
+    link = React.Children.toArray(element.props.children).find(child => child.type === "button");
+    const content = React.Children.toArray(element.props.children).flatMap(row => React.Children.toArray(row.props.children));
+    firstCard = content.find(child => child.props?.collectionId)?.props.firstCard;
+    return content.find(child => child.type === "button");
   };
+  passes.ice.xp = 12;
+  assert.equal(render(false, "ice"), undefined);
+  assert.equal(firstCard, true);
+  passes.ice.practiceXp = 12;
+  render(false, "ice");
+  assert.equal(firstCard, false);
+  delete passes.ice.practiceXp;
+  const collection = battle.owned;
+  battle.owned = [...new Set([...collection, ...catalog.cardsInCollection("ice")])];
+  render(false, "ice");
+  assert.equal(firstCard, false);
+  battle.owned = collection;
+  const lineup = (back, origin) => React.createElement("section", { back, origin });
+  render(true, "ice", lineup);
+  assert.equal(link, undefined);
+  render(false, "ice", lineup);
+  assert.match(link.props.children.join(""), /Сменить колоду · Основа/);
+  link.props.onClick({ currentTarget: trigger });
+  render(false, "ice", lineup);
+  assert.equal(portal.host, cover);
+  assert.equal(portal.origin, "290px 90px 310px 90px");
+  assert.equal(sheet.inert, true);
+  portal.back();
   assert.equal(render(true), undefined);
+  assert.equal(sheet.inert, false);
+  assert.equal(firstCard, false);
   for (const action of ["close", "received", "unmount"]) {
     render().props.onClick({ currentTarget: trigger });
     render();
@@ -156,6 +320,26 @@ test("a round reward opens above the result and releases its controls on defer, 
       portal[action]("cut");
       render();
       assert.equal(portal, null);
+      if (action === "received") {
+        assert.deepEqual(rewards.cards, ["cut"]);
+        assert.equal(link, undefined);
+        battle.owned.push("cut");
+        render(true);
+        assert.equal(link, undefined);
+        render();
+        assert.match(link.props.children.join(""), /В колоду · Косая/);
+        link.props.onClick({ currentTarget: trigger });
+        render();
+        assert.equal(sheet.inert, true);
+        assert.equal(portal.focus, "cut");
+        assert.equal(portal.deck, "basic");
+        assert.equal(portal.seat, "x");
+        assert.equal(portal.nextMatch, true);
+        portal.close(false);
+        render();
+        assert.equal(portal, null);
+        assert.ok(link);
+      }
     }
     assert.equal(sheet.inert, false);
   }

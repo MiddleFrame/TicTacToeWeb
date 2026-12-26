@@ -30,8 +30,16 @@ function triples(count: number) {
 const single = triples(SLOTS);
 const mixed = triples(SLOTS * 2);
 
+function choices(pile: readonly Trick[]) {
+  return pile.length === SLOTS ? single : mixed;
+}
+
+export function openingHands(pile: readonly Trick[]) {
+  return choices(pile).map((_, seed) => draw(pile, seed));
+}
+
 export function draw(pile: readonly Trick[], seed: number, turn = 0, previous?: number): Draw {
-  const hands = pile.length === SLOTS ? single : mixed;
+  const hands = choices(pile);
   const count = previous === undefined ? hands.length : hands.length - 1;
   const roll = turn === 0 ? seed : Math.floor(operationRandom([seed, turn, "hand"].join("/"))() * 2 ** 32);
   const position = roll % count;

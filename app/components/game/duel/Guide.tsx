@@ -39,13 +39,23 @@ function Combos({ choose, back }: { choose: (index: number) => void; back: () =>
 }
 
 export function MatchMenu(props: LobbyProps) {
-  const { en, onMenu, playSfx } = useDuelUI();
+  const { en, onMenu, playSfx, session } = useDuelUI();
+  const { training } = props;
+  const status = (enabled: boolean) => enabled ? en ? "on" : "вкл." : en ? "off" : "выкл.";
   const [page, show] = useState(props.initial);
   const back = () => props.initial === "pause" ? show("pause") : props.close();
   if (page === "rules") return <Rules back={back} />;
   if (page === "lessons") return <Combos choose={props.choose} back={back} />;
   return <Sheet title={en ? "Paused" : "Пауза"} back={props.close} onClick={() => playSfx?.("click", .38)}>
     <button className="primary-button" onClick={props.close}>{en ? "Continue" : "Продолжить"}</button>
+    {session?.tips && <button className="secondary-button" aria-pressed={session.tips.enabled} onClick={session.tips.toggle}>
+      {en ? "Board hints" : "Подсказки на поле"} · {status(session.tips.enabled)}
+    </button>}
+    {training && <button className="secondary-button" aria-pressed={training.enabled} onClick={training.toggle}>
+      {en ? "Practice bot" : "Учебный бот"} · {status(training.enabled)}
+    </button>}
+    {training && <small>{en ? "The practice bot plans one action at a time. You earn the same XP."
+      : "Учебный бот планирует по одному действию. Опыт за игру тот же."}</small>}
     {props.lesson && <>
       <button className="secondary-button" onClick={props.restart}>{en ? "Retry" : "Начать заново"}</button>
       <button className="secondary-button" onClick={props.swapMode}>{en ? "Combos" : "Связки"}</button>

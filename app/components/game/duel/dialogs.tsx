@@ -11,7 +11,6 @@ import { DECKS, dealt, deckList, type Deck, type Table } from "../../../game/due
 import { useDuelUI } from "./presentation";
 import { duelText } from "./text";
 import { Sample, Sign } from "./ink";
-import { lessonRange } from "../../../game/duel/puzzles";
 
 export type Page = "pause" | "options" | "lessons" | "rules" | "variants" | "looks";
 
@@ -30,22 +29,24 @@ export function damageText(table: Table, en: boolean, total = false) {
   return cells + (extra ? " + " + extra + " за сбор" : " урона") + (card ? " + 1 за «" + name(card) + "»" : "") + survived;
 }
 
-export function Sheet({ title, children, back, wide = false, result = false, onClick, intro }: {
+export function Sheet({ title, children, back, wide = false, result = false, onClick, intro, covered }: {
   title: string; children: ReactNode; back?: () => void; wide?: boolean; result?: boolean; onClick?: () => void; intro?: ReactNode;
+  covered?: boolean;
 }) {
   const { en } = useDuelUI();
   useEffect(() => {
-    if (!back) return;
+    if (!back || covered) return;
     function escape(e: KeyboardEvent) {
       if (e.key === "Escape") back?.();
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [back]);
+  }, [back, covered]);
 
-  return <div {...motionWindow(result ? "result" : "pause")} className="modal-backdrop lab-cover"
+  return <div {...motionWindow(result ? "result" : "pause")} className="modal-backdrop lab-cover" inert={covered}
     style={intro ? { "--result-duration": RESULT_PRESENTATION_MS + "ms" } as CSSProperties : undefined}>
-    <section className={"pause-modal lab-sheet" + (wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={title} onClickCapture={onClick}>
+    <section className={"pause-modal lab-sheet" + (wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={title}
+      onClickCapture={event => { if (event.currentTarget.contains(event.target as Node)) onClick?.(); }}>
       {intro}
       <h2>{back && <button className="lab-back" onClick={back} aria-label={en ? "Back" : "Назад"}><BackIcon /></button>}{title}</h2>
       {children}
@@ -122,7 +123,7 @@ export function Finish({ table, progress, next, index, success, advance, rematch
   progress?: RoundProgressResult; table: Table; next?: Table; index?: number; success: boolean; advance: () => void; rematch?: () => void; swapMode: () => void;
   retry: () => void; choose: () => void;
 }) {
-  const { en, lesson, onMenu, playSfx, session } = useDuelUI();
+  const { en, lesson, onMenu, playSfx, session, exercises } = useDuelUI();
   const viewer = session?.viewer ?? 1;
   const local = session?.mode === "local";
   const online = session?.mode === "online";
@@ -145,7 +146,7 @@ export function Finish({ table, progress, next, index, success, advance, rematch
       window.clearTimeout(timer);
     };
   }, [online, more, closed, canAdvance]);
-  const last = index !== undefined && index + 1 === lessonRange(index).end;
+  const last = index !== undefined && index + 1 === exercises.lessonRange(index).end;
   const leaveLesson = onMenu ? en ? "All combos" : "Все связки" : en ? "Back" : "Назад";
   const winner = more ? roundWinner : gameWinner;
   const title = puzzle
@@ -160,7 +161,7 @@ export function Finish({ table, progress, next, index, success, advance, rematch
   return <Sheet title={title} result intro={intro} onClick={() => playSfx?.("click", .38)}>
     {puzzle && winner && <Figure player={winner} className="lab-solved" />}
     {!singleRound && (onMenu ? <RoundProgress game={table.game} /> : <strong>Счёт матча {roundWins[1]} — {roundWins[2]}</strong>)}
-    {progress && session?.experience(progress, roundWinner === null, online && more)}
+    {progress && session?.experience(progress, roundWinner === null, online && more, !more)}
     {lastGain > 0 && <strong>{puzzle && success && lastGain < puzzle.health
       ? puzzle.health + (en ? " damage this turn" : " урона за ход") : damageText(table, en, true)}</strong>}
     {puzzle ? <p>{success ? puzzle.lesson : puzzle.tip}</p> : !lastGain && <p>{en

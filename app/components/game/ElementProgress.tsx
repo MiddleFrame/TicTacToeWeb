@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { collectionById, COLLECTIONS, type CollectionDefinition } from "../../game/collections";
-import { hasRewards, pathXp, emptyPass, levelProgress, levelThreshold, passLevel, PASS_LEVELS, type ElementPasses } from "../../game/element-progression";
+import { hasRewards, pathXp, emptyPass, levelProgress, levelThreshold, passLevel, PASS_LEVELS, starterXp, type ElementPasses } from "../../game/element-progression";
 import { useLocalization } from "../../game/localization";
 import { progressionCopy } from "../../game/progression-copy";
 import { Image } from "./Image";
@@ -15,7 +15,9 @@ export function CollectionArt({ collection, size, className }: { collection: Col
   </span>;
 }
 
-export function ElementProgress({ collectionId, xp, from = xp, compact = false }: { collectionId: string; xp: number; from?: number; compact?: boolean }) {
+export function ElementProgress({ collectionId, xp, from = xp, compact = false, firstCard }: {
+  collectionId: string; xp: number; from?: number; compact?: boolean; firstCard?: boolean;
+}) {
   const { language } = useLocalization();
   const copy = progressionCopy[language];
   const [shown, setShown] = useState(from);
@@ -32,11 +34,17 @@ export function ElementProgress({ collectionId, xp, from = xp, compact = false }
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [from, xp]);
-  const { level, current, required, percent, total } = levelProgress(from === xp ? xp : shown, collectionId);
+  const bar = levelProgress(from === xp ? xp : shown, collectionId);
+  const { level } = bar;
+  const maximum = firstCard ? starterXp(collectionId) : levelThreshold(collectionId, PASS_LEVELS);
+  const total = Math.min(maximum, bar.total);
+  const percent = firstCard ? 100 * total / maximum : bar.percent;
+  const label = firstCard ? language === "en" ? "First card" : "Первая карта" : `${copy.level} ${level}`;
+  const numbers = firstCard ? `${total} / ${maximum}` : level === PASS_LEVELS ? copy.maxLevel : `${bar.current} / ${bar.required}`;
   return (
     <div className={`element-progress${compact ? " element-progress-compact" : ""}`} style={{ "--element-color": collectionById(collectionId).color } as CSSProperties}>
-      <div><strong>{compact ? `lvl ${level}` : `${copy.level} ${level} / ${PASS_LEVELS}`}</strong>{!compact && <small>{level === PASS_LEVELS ? copy.maxLevel : `${current} / ${required}`}</small>}</div>
-      <div className="element-progress-track" role="progressbar" aria-label={`${collectionById(collectionId).name[language]}: ${copy.level} ${level}`} aria-valuenow={total} aria-valuemin={0} aria-valuemax={levelThreshold(collectionId, PASS_LEVELS)}>
+      <div><strong>{compact ? `lvl ${level}` : firstCard ? label : `${label} / ${PASS_LEVELS}`}</strong>{!compact && <small>{numbers}</small>}</div>
+      <div className="element-progress-track" role="progressbar" aria-label={`${collectionById(collectionId).name[language]}: ${label}`} aria-valuenow={total} aria-valuemin={0} aria-valuemax={maximum}>
         <span style={{ width: `${percent}%`, transition: from === xp ? undefined : "none" }} />
       </div>
     </div>

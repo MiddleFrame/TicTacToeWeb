@@ -5,7 +5,7 @@ import type { Trick } from "../../../game/duel/cards";
 import type { Options } from "../../../game/duel/presets";
 import type { PlusMode } from "../types";
 import { MatchmakingScreen } from "../MatchmakingScreen";
-import { RoundExperience } from "../RoundExperience";
+import { RoundExperience, type MatchRewards } from "../RoundExperience";
 import type { PlaySound } from "../hooks/useGameAudio";
 import type { useElementProgression } from "../hooks/useElementProgression";
 import { usePhotonGame, type PeerLink } from "../hooks/usePhotonGame";
@@ -32,34 +32,58 @@ function options(x: Loadout, o: Loadout): Options {
   return { ...splitDefaults, x: x.deck, o: o.deck, buildX: x.build, buildO: o.build };
 }
 
-function Match({ props, x, o, peer }: { props: Props; x: Loadout; o: Loadout; peer?: PeerLink }) {
+function seatsFor({ battle }: Props["progression"]) {
+  return { x: loadout(battle, "x"), o: loadout(battle, "o") };
+}
+
+type MatchProps = {
+  props: Props;
+  x: Loadout;
+  o: Loadout;
+  peer?: PeerLink;
+  tips?: MatchSession["tips"];
+  rewards: MatchRewards;
+  next?: { options: Options; start: () => void };
+};
+
+function Match({ props, x, o, peer, tips, next, rewards }: MatchProps) {
   const { language } = useLocalization();
   const { progression, mode, onMenu, active, playSfx } = props;
   const viewer = peer?.match.side ?? 1;
   const session: MatchSession = {
-    mode, viewer, deck: viewer === 1 ? x : o, opponent: viewer === 1 ? o : x, peer, record: progression.recordRound, passes: progression.passes,
-    experience: (result, draw, automatic) => <RoundExperience result={result} progression={progression} draw={draw} automatic={automatic} />,
+    mode, viewer, deck: viewer === 1 ? x : o, opponent: viewer === 1 ? o : x, peer, tips, record: progression.recordRound, passes: progression.passes,
+    experience: (result, draw, automatic, final) => <RoundExperience result={result} progression={progression}
+      draw={draw} automatic={automatic} rewards={rewards}
+      lineup={final && next ? (back, origin) => <Lineup progression={progression} focus={null} back={back} origin={origin} /> : undefined} />,
   };
   return <DuelPresentation.Provider value={{ en: language === "en", active, playSfx, onMenu, session }}>
-    <Duel options={options(x, o)} seed={peer?.match.id} Lobby={MatchMenu} />
+    <Duel options={next?.options ?? options(x, o)} onChange={next?.start} seed={peer?.match.id} Lobby={MatchMenu} />
   </DuelPresentation.Provider>;
 }
 
-function Online({ props, local }: { props: Props; local: Loadout }) {
+function Online({ props, local, rewards }: { props: Props; local: Loadout; rewards: MatchRewards }) {
   const { network, link } = usePhotonGame(local);
   if (!link && network.phase === "opponent-left") return <ConnectionNotice reason={network.phase} />;
   if (!link) return <MatchmakingScreen network={network} onBot={props.onBot} onMenu={props.onMenu} />;
-  return <Match props={props} x={link.match.x} o={link.match.o} peer={link} />;
+  return <Match props={props} x={link.match.x} o={link.match.o} peer={link} rewards={rewards} />;
 }
 
 export function PlusScreen(props: Props) {
   const { language } = useLocalization();
   const { entry, progression, active, playSfx, onMenu } = props;
-  const [seats] = useState(() => ({ x: loadout(progression.battle, "x"), o: loadout(progression.battle, "o") }));
-  if (entry === "game" && props.mode !== "online") return <Match props={props} {...seats} />;
+  const [seats, setSeats] = useState(() => seatsFor(progression));
+  const [cards, remember] = useState<Trick[]>([]);
+  const rewards: MatchRewards = { cards, received: card => remember(earned => [...earned, card]) };
+  const [enabled, enable] = useState(() => !Object.values(progression.passes).some(pass => pass.xp));
+  const tips = props.mode === "bot" ? { enabled, toggle: () => enable(current => !current) } : undefined;
+  if (entry === "game" && props.mode !== "online") {
+    const saved = seatsFor(progression);
+    const next = { options: options(saved.x, saved.o), start: () => { setSeats(saved); remember([]); } };
+    return <Match props={props} {...seats} tips={tips} next={next} rewards={rewards} />;
+  }
   return <DuelPresentation.Provider value={{ en: language === "en", active, playSfx, onMenu }}>
     {entry === "guide" ? <Guide back={onMenu} />
       : entry === "lineup" ? <Lineup progression={progression} focus={props.focus} onArchive={props.onArchive} />
-      : <Online props={props} local={seats.x} />}
+      : <Online props={props} local={seats.x} rewards={rewards} />}
   </DuelPresentation.Provider>;
 }

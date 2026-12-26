@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { duel, finishTurn, outcomes, play } from "../../app/game/duel/battle.ts";
+import { duel, finishTurn, outcomes, play, targetDamage, turnAdvice } from "../../app/game/duel/battle.ts";
 import { battleCollection, battlePresets } from "../../app/game/duel/catalog.ts";
 import { seededDecision } from "../../app/game/duel/bot.ts";
 import { groupOf, pool, replaceCard, ROUNDS, starter, validateBuild } from "../../app/game/duel/builds.ts";
@@ -24,6 +24,47 @@ function playCard(table, card, at, to) {
   assert.deepEqual(snapshot, table);
   return next;
 }
+
+test("the guide does not ask to block a line that disappears at the start of the opponent's turn", () => {
+  const seed = "00000000-0000-4000-8000-000000000033";
+  const collection = battleCollection([]);
+  const buildX = battlePresets(collection, "x", "basic").choices[0];
+  const buildO = replaceCard("ice", battlePresets(collection, "o", "ice").choices[0], 1, "thaw", "sleet");
+  let table = duel({ x: "basic", o: "ice", buildX, buildO, unlock: "split", match: true, deal: { seed } });
+  for (const move of [{ card: "rim", at: 5 }, { card: "place", at: 1 }, { card: "flank", at: 1, to: 2 }]) {
+    const bot = finishTurn(play(table, move));
+    table = finishTurn(play(bot, seededDecision(bot, "direct", seed, false).move));
+  }
+  for (const at of [1, 3]) {
+    const reply = finishTurn(playCard(table, "place", at));
+    assert.equal(reply.game.lastGain, 3);
+    assert.equal(playCard(reply, "place", 4).game.lastGain, 0);
+  }
+  assert.equal(turnAdvice(table)?.threats, undefined);
+});
+
+test("damage labels wait for the destination and resolve both parts of all seven real combos", () => {
+  const totals = {};
+  for (let index = firstCombo; index < puzzles.length; index++) {
+    let table = startPuzzle(index);
+    const snapshot = structuredClone(table);
+    const damage = [];
+    for (const move of puzzles[index].solution) {
+      if (move.to !== undefined) assert.equal(targetDamage(table, move.card, null).size, 0);
+      const forecast = targetDamage(table, move.card, move.to !== undefined ? move.at : null);
+      const amount = forecast.get(move.to ?? move.at) ?? 0;
+      if (!damage.length) assert.deepEqual(table, snapshot);
+      table = play(table, move);
+      assert.equal(table.game.lastGain, amount);
+      assert.equal(targetDamage(table, move.card, null).size, 0);
+      damage.push(amount);
+    }
+    totals[puzzles[index].deck] = damage;
+  }
+  assert.deepEqual(totals, {
+    fire: [0, 7], stone: [0, 5], air: [0, 6], ice: [0, 8], storm: [0, 7], basic: [0, 6], echo: [3, 8],
+  });
+});
 
 function position(deck, first, rows, second, offsetX = 0) {
   const buildX = starter(deck);

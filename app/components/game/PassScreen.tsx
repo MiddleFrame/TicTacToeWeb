@@ -8,14 +8,18 @@ import { progressionCopy } from "../../game/progression-copy";
 import { ElementProgress, PassShortcuts } from "./ElementProgress";
 import { BackIcon } from "./Primitives";
 import { Image } from "./Image";
+import type { PlaySound } from "./hooks/useGameAudio";
 import type { useElementProgression } from "./hooks/useElementProgression";
 import type { PlayAccount } from "./PlayPass";
 import { PathChoice } from "./PathChoice";
 import { InkReward, StyleSheet } from "./PassStyle";
 import { duelText } from "./duel/text";
+import { DuelPresentation } from "./duel/presentation";
 import { motionWindow } from "./window-motion";
 
 type Props = {
+  active: boolean;
+  playSfx: PlaySound;
   progression: ReturnType<typeof useElementProgression>;
   initialId?: string;
   coins: number;
@@ -26,7 +30,7 @@ type Props = {
 };
 type Sheet = { card: number } | { skin: SkinStep } | "rules" | null;
 
-export function PassScreen({ progression, initialId, onBack, onDeck, onResolve, account, coins }: Props) {
+export function PassScreen({ active, playSfx, progression, initialId, onBack, onDeck, onResolve, account, coins }: Props) {
   const { language, t } = useLocalization();
   const blocked = progression.busy || Boolean(onResolve);
   const copy = progressionCopy[language];
@@ -117,7 +121,9 @@ export function PassScreen({ progression, initialId, onBack, onDeck, onResolve, 
         <button className="secondary-button" onClick={close}>{copy.done}</button>
       </section>
     </div> : sheet && ("card" in sheet ?
-      <PathChoice id={id} progression={progression} level={sheet.card} close={close} received={received} /> :
+      <DuelPresentation.Provider value={{ en: language === "en", active, playSfx }}>
+        <PathChoice id={id} progression={progression} level={sheet.card} close={close} received={received} />
+      </DuelPresentation.Provider> :
       <StyleSheet id={id} account={account} progression={progression} level={sheet.skin} close={close} />)}
   </>;
 }

@@ -7,7 +7,16 @@
   overscroll-behavior: contain;
   background: color-mix(in srgb, var(--paper) 74%, transparent);
 }
-.lab-game + div .duel-home { background: var(--paper); }
+.lab-game + div .duel-home, .duel-home[data-rematch] { background: var(--paper); }
+.duel-home[data-motion-ghost] { z-index: 1002; }
+.match-lineup { position: absolute; inset: 0; }
+.duel-home[data-rematch] .duel-setup h1 { font-size: min(6vw, 26px); }
+.duel-try {
+  justify-self: center; padding: 5px 12px; min-height: 38px; margin-block: 4px;
+  border: 2px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink);
+  font-size: 13px; font-weight: 700; box-shadow: 1px 2px var(--ink); rotate: -1deg; cursor: pointer;
+}
+.duel-try:active { translate: 1px 2px; box-shadow: none; }
 .duel-setup {
   width: min(100%, 458px);
   margin: 0 auto;
@@ -125,6 +134,30 @@
   [data-motion-ghost="lineup"] .lab-picker { animation: pull-sticker .27s var(--lift) calc(var(--offset) * .6) both; }
   [data-motion-ghost="lineup"] header, [data-motion-ghost="lineup"] .duel-rounds { animation: erase-line .25s var(--draw) both; }
   [data-motion-ghost="lineup"] footer { --arrival-y: 55dvh; animation: pull-sticker .24s var(--lift) both; }
+  .duel-home[data-rematch][data-motion-enter] { --fold: .3s var(--draw) backwards; }
+  .duel-home[data-rematch][data-motion-ghost] { --fold: .26s var(--draw) 95ms reverse both; }
+  .duel-home[data-rematch]:is([data-motion-enter],[data-motion-ghost]) { animation: deck-unfold var(--fold); }
+  .duel-home[data-rematch]:is([data-motion-enter],[data-motion-ghost])::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border: 0 solid var(--ink);
+    animation: deck-frame var(--fold);
+  }
+  .duel-home[data-rematch][data-motion-enter] header img {
+    --arrival-x: 28vw;
+    --tilt: 18deg;
+    animation: lift-sticker .32s var(--land) .51s backwards;
+  }
+}
+@keyframes deck-unfold {
+  from { clip-path: inset(var(--deck-origin) round 7px); }
+  to { clip-path: inset(0 round 0); }
+}
+@keyframes deck-frame {
+  from { inset: var(--deck-origin); border-radius: 7px; }
+  0%, 72% { border-width: 2px; }
 }
 @keyframes duel-pick { from { transform: translateY(8px) rotate(8deg) scale(.9); } }
 

@@ -67,7 +67,8 @@ export function GameNavigation(props: GameNavigationProps) {
   }
 
   if (screen === "passes") return <DeferredScreen key={screen} onBack={onMenu}>
-    <PassScreen key={collection.owner} progression={collection.progression} initialId={passId} account={collection} coins={collection.coins}
+    <PassScreen key={collection.owner} active={active} playSfx={audio.playSfx} progression={collection.progression}
+      initialId={passId} account={collection} coins={collection.coins}
       onResolve={collection.conflict ? () => onNavigate("settings") : undefined}
       onBack={() => onNavigate("menu")} onDeck={card => { props.onFocus(card); onNavigate("lineup"); }} />
   </DeferredScreen>;

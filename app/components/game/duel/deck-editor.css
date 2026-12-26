@@ -2,9 +2,15 @@
 .lab-editor { display: grid; min-width: 0; gap: 12px; }
 .lab-pair { display: flex; justify-content: center; gap: 12px; align-items: center; font-size: 13px; }
 .lab-pair button { border: 0; position: relative; min-height: 34px; padding: 3px 4px; background: none; font-weight: 700; color: var(--ink); cursor: pointer; }
-.lab-pair button + button::before { content: "→"; position: absolute; right: 100%; width: 12px; }
+.lab-pair span { position: relative; font-weight: 700; }
+.lab-pair button + :not(.lab-try)::before { content: "→"; position: absolute; right: 100%; width: 12px; }
+.lab-pair .lab-try { border: 1.5px solid var(--ink); border-radius: 6px; padding-inline: 8px; }
+@media (max-width: 380px) {
+  .lab-pair:has(.lab-try) { gap: 9px; font-size: 12px; }
+  .lab-pair:has(.lab-try) b { position: absolute; clip-path: inset(100%); }
+}
 .lab-pair button[data-missing] { text-decoration: underline dashed; text-underline-offset: 3px; color: var(--muted); }
-.lab-tabs { display: flex; justify-content: center; gap: 28px; }
+.lab-tabs { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; gap: 4px; }
 .lab-tabs button {
   min-height: 34px; padding: 3px 4px; background: transparent; color: var(--muted);
   border: none; border-bottom: 2px solid transparent; font-size: 15px; cursor: pointer;
@@ -38,7 +44,7 @@
 .lab-deck-edit:active { transform: translateY(2px); }
 .lab-game .lab-round .lab-quiet { text-decoration: underline; text-underline-offset: 3px; min-height: 36px; padding: 0; font-size: 13px; }
 @media (prefers-reduced-motion: no-preference) {
-  .lab-page .lab-pack { animation: lab-deal .32s var(--land) both; }
+  .lab-cover:not([data-motion-ghost]) .lab-page .lab-pack { animation: lab-deal .32s var(--land) both; }
   .lab-page .lab-pack:first-child { --tilt: -7deg; --shift: -14px; }
   .lab-page .lab-pack:last-child { --tilt: 7deg; --shift: 14px; }
   .lab-tray:not(.chosen) .lab-pack { animation-delay: .06s; }
@@ -52,7 +58,7 @@
   .lab-card-text { font-size: 12px; }
   .lab-editor .lab-choices button { font-size: 12px; }
   .lab-page { gap: 6px; }
-  .lab-tabs button { font-size: 14px; min-height: 30px; }
+  .lab-tabs button { font-size: clamp(11px,3.8vw,14px); min-height: 32px; }
 }
 @media (max-height: 700px) {
   .lab-sheet:has(.lab-editor,.lab-pickers) { padding-block: 14px; gap: 7px; }
@@ -75,7 +81,7 @@
   .lab-tray .lab-sample { width: 5.8dvh; }
   .lab-tray.chosen .lab-sample { width: 6.7dvh; }
 }
-@media (max-height: 560px) {
+@media (max-height: 600px) {
   .lab-cover:has(.lab-editor) { padding: 8px 12px; }
   .lab-sheet.wide:has(.lab-editor) {
     max-height: calc(100dvh - 26px - env(safe-area-inset-top) - var(--safe-area-bottom));
@@ -84,7 +90,7 @@
     scroll-padding-bottom: 52px;
   }
   .lab-editor, .lab-page { gap: 4px; }
-  .lab-card-text { min-height: 0; }
+  .lab-card-text { min-height: min(3.9em, max(0px, 100dvh - 520px)); }
   .lab-tray .lab-pack { padding-block: 5px; }
   .lab-editor:has(.lab-page) > .primary-button {
     position: sticky;

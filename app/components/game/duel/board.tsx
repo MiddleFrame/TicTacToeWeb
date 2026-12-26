@@ -14,6 +14,8 @@ type BoardProps = {
   viewing: Player;
   table: Table;
   targets: number[];
+  gains?: ReadonlyMap<number, number>;
+  threats?: readonly number[];
   source: number | null;
   hover?: number | null;
   card: Card | null;
@@ -168,6 +170,8 @@ export function Board(props: BoardProps) {
         {board.map((cell, at) => {
           const ice = frozen[at];
           const target = targets.includes(at);
+          const gain = target ? props.gains?.get(at) : undefined;
+          const threat = props.threats?.includes(at);
           const hit = collecting ? strikes.indexOf(at) : -1;
           const pinned = anchored(table, at);
           const burnt = table.burning.includes(at);
@@ -179,14 +183,17 @@ export function Board(props: BoardProps) {
             ice && "lab-ice", pinned && "lab-anchor", burnt && "lab-heat", hit >= 0 && "clearing"];
           return <button key={at} className={classes.filter(Boolean).join(" ")} disabled={props.disabled}
             {...(owner === props.viewing ? paper : {})}
-            aria-label={label(table, at, en)} data-cell-index={at} onClick={() => props.onCell(at)}>
+            aria-label={label(table, at, en) + (gain ? (en ? " · Damage " : " · Урон ") + gain : threat ? en ? " · Threat" : " · Угроза" : "")}
+            data-cell-index={at} onClick={() => props.onCell(at)}>
             {cell && <Sign key={"mark-" + cell} side={cell} ink={ink} />}
+            {threat && <span className="lab-threat" aria-hidden="true" />}
             {ice && <><span className="lab-frost"><Sign side={ice.owner} ink="ice" /></span>
               <span className="freeze-turns">{ice.turns}</span></>}
             {marks.map((side) => <span key={side} className={"lab-trace side-" + side} aria-hidden="true">
               {side === 1 ? "X" : "O"} × {table.kits[side].echo?.left}
             </span>)}
             {hover === at && target && shadow(card, !!cell, turn)}
+            {gain && <b className="lab-forecast" aria-hidden="true">−{gain}</b>}
             {hit >= 0 && <Figure player={turn} className="field-figure-flying"
               style={{ "--flight-delay": lead + hit * gap + "ms", position: "absolute" } as CSSProperties} />}
           </button>;

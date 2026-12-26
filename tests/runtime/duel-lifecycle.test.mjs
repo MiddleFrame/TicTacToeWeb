@@ -7,7 +7,7 @@ import * as interaction from "../../app/game/card-interaction.ts";
 import * as battle from "../../app/game/duel/battle.ts";
 import * as bot from "../../app/game/duel/bot.ts";
 import { dealt, remaining } from "../../app/game/duel/cards.ts";
-import { firstCombo, puzzles, startPuzzle } from "../../app/game/duel/puzzles.ts";
+import { firstCombo, puzzles, startPuzzle } from "../../scripts/duel-lab/lessons.ts";
 import * as targets from "../../app/game/duel/targets.ts";
 import * as timing from "../../app/components/game/damage-flight.ts";
 import { createAnimationClock, createHookRuntime, loadFrontendModule } from "../helpers/frontend-runtime.mjs";
@@ -25,8 +25,8 @@ function game(table, { lesson = false, reduced = false, session } = {}) {
     "../../../game/duel/targets.ts": targets, "../../../game/duel/bot.ts": bot,
   }, { ...clock.globals, setTimeout: window.setTimeout, clearTimeout: window.clearTimeout });
 
-  function render(active = true) {
-    const round = hooks.render(() => useRound(() => table, active, "defend", !lesson, "3", playSfx, session));
+  function render(active = true, strategy = "defend") {
+    const round = hooks.render(() => useRound(() => table, active, strategy, !lesson, "3", playSfx, session));
     hooks.commit();
     return round;
   }
@@ -94,6 +94,30 @@ test("the bot considers a forced finish once and returns a fresh hand within a s
   assert.deepEqual(Array.from(round.commands, c => Object.keys(c)[0]), ["move","end","move","end"]);
   const elapsed = g.clock.globals.performance.now();
   assert.ok(elapsed >= 800 && elapsed <= 950, String(elapsed));
+  g.hooks.unmount();
+  assert.equal(g.clock.timers.size, 0);
+});
+
+test("changing the plan at pause cancels the previous search and leaves both actions for the practice bot", async () => {
+  const start = battle.duel({ x: "basic", o: "stone", size: 5, first: 2, unlock: "split", deal: { seed: "3" } });
+  const normal = bot.seededDecision(start, "defend", "3", false);
+  const direct = bot.seededDecision(start, "direct", "3", false);
+  assert.notDeepEqual(normal, direct);
+  const g = game(start);
+  g.render();
+  await g.clock.tickTimer();
+  g.render(false);
+  g.render(false, "direct");
+  await g.clock.tickFrame(5000);
+  assert.equal(g.render(false, "direct").table, start);
+  let view = g.render(true, "direct");
+  for (let n = 0; n < 60 && view.waiting; n++) {
+    await g.clock.tickTimer();
+    view = g.render(true, "direct");
+  }
+  assert.equal(view.table.turnNumber, 2);
+  assert.deepEqual(view.commands[0].move, direct.move);
+  assert.equal(view.commands.filter(c => c.move).length, 2);
   g.hooks.unmount();
   assert.equal(g.clock.timers.size, 0);
 });

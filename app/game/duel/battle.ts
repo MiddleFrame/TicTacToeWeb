@@ -1,6 +1,6 @@
 import { operationRandom } from "../card-purchase.ts";
 import {
-  createSingleRoundGame, endTurn, ROUND_SCORE_TARGETS, settleClear, settleThaw,
+  createSingleRoundGame, endTurn, findScoringCells, ROUND_SCORE_TARGETS, settleClear, settleThaw,
   type GameState, type Player,
 } from "../engine.ts";
 import {
@@ -98,6 +98,12 @@ export function extraDamage(count: number) {
   return Math.min(2, Math.max(0, count - 3));
 }
 
+export function hasScoreBonus(card: Card) {
+  return [
+    "wind", "chain", "arc", "corner", "swap", "fall", "flank", "axis", "cut", "exchange", "center", "follow", "skip", "rim", "aid",
+  ].includes(card);
+}
+
 function resolve(before: GameState, table: Table, card?: Card): Table {
   let game = settleThaw(table.game);
   const cells = game.clearingCells;
@@ -107,9 +113,7 @@ function resolve(before: GameState, table: Table, card?: Card): Table {
 
   const actor = game.turn;
   const anchor = current(table).anchor;
-  const bonusSource = card && [
-    "wind", "chain", "arc", "corner", "swap", "fall", "flank", "axis", "cut", "exchange", "center", "follow", "skip", "rim", "aid",
-  ].includes(card) ? card : null;
+  const bonusSource = card && hasScoreBonus(card) ? card : null;
   const bonus = Number(bonusSource !== null) + (table.bonus ? extraDamage(cells.length) : 0);
   const scores = { ...game.scores, [actor]: game.scores[actor] + bonus };
   const clearingCells = card === "block" || anchor === null ? cells : cells.filter((at) => at !== anchor);
@@ -142,6 +146,66 @@ export function play(table: Table, move: Move): Table {
 
 export function outcomes(table: Table) {
   return legalMoves(table).map((move) => ({ move, next: playLegal(table, move) }));
+}
+
+export function targetDamage(table: Table, card: Card, source: number | null) {
+  const gains = new Map<number, number>();
+  for (const move of legalMoves(table, card)) {
+    if (source === null ? move.to !== undefined : move.at !== source || move.to === undefined) continue;
+    const gain = playLegal(table, move).game.lastGain;
+    if (gain > 0) gains.set(move.to ?? move.at, gain);
+  }
+  return gains;
+}
+
+type TurnAdvice = {
+  bonus?: Card;
+  decisive?: true;
+  threats?: number[];
+  finish?: Map<number, number>;
+  follow?: { card: Card; gain: number };
+};
+
+export function turnAdvice(table: Table): TurnAdvice | undefined {
+  if (table.played.length) {
+    if (table.round !== 3) return;
+    let follow: TurnAdvice["follow"];
+    for (const { move, next } of outcomes(table)) {
+      const gain = next.game.lastGain;
+      if (gain && (!follow || gain > follow.gain || (gain === follow.gain && follow.card === "place"))) {
+        follow = { card: move.card, gain };
+      }
+    }
+    return follow ? { follow } : undefined;
+  }
+  const plain = targetDamage(table, "place", null);
+  if (!plain.size) {
+    const { board, size, frozen, turn } = table.game;
+    if (size !== 3 || table.burning.length) return;
+    const enemy = other(turn);
+    if (Object.values(frozen).some(ice => ice.owner === enemy && ice.turns === 1)) return;
+    const threats = legalMoves(table, "place").flatMap(({ at }) => {
+      if (board[at] || frozen[at]) return [];
+      const next = board.slice();
+      next[at] = enemy;
+      return findScoringCells(next, size, enemy, frozen).includes(at) ? [at] : [];
+    });
+    if (threats.length && !outcomes(table).some(({ next }) => next.game.lastGain)) return { threats };
+    return;
+  }
+  const { turn, scores, scoreToWin } = table.game;
+  const needed = scoreToWin - scores[turn];
+  const finish = new Map([...plain].filter(([, damage]) => damage >= needed));
+  if (finish.size) return { finish };
+  let bonus: Card | undefined;
+  for (const move of legalMoves(table)) {
+    if (move.to !== undefined || !hasScoreBonus(move.card)) continue;
+    const base = plain.get(move.at);
+    if (!base || playLegal(table, move).game.lastGain !== base + 1) continue;
+    if (base + 1 === needed) return { bonus: move.card, decisive: true };
+    bonus ??= move.card;
+  }
+  if (bonus) return { bonus };
 }
 
 function rotate(table: Table): Kit {

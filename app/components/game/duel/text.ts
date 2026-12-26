@@ -1,6 +1,6 @@
 import { ROUNDS, type Tier } from "../../../game/duel/builds";
 import { CARDS, DECKS, description, type Card, type Deck, type Table } from "../../../game/duel/cards";
-import { puzzles } from "../../../game/duel/puzzles";
+import { exercises as standard, type Puzzle } from "../../../game/duel/puzzles";
 
 const directions: Record<Card, string> = {
   place: "Поставьте X на свободную клетку.",
@@ -144,7 +144,7 @@ const decks: Record<Deck, [name: string, first: string, second: string]> = {
   air: ["Air", "Edges", "Shift"],
 };
 
-type Lesson = Pick<(typeof puzzles)[number], "title" | "goal" | "guide" | "tip" | "lesson">;
+type Lesson = Pick<Puzzle, "title" | "goal" | "guide" | "tip" | "lesson">;
 
 const combos: Partial<Record<Card, Lesson>> = {
   flash: {
@@ -197,7 +197,7 @@ const combos: Partial<Record<Card, Lesson>> = {
   },
 };
 
-export function duelText(en: boolean) {
+export function duelText(en: boolean, exercises = standard) {
   function info(card: Card, split: boolean, chill?: Table["chill"]) {
     if (!en) return description(card, split, chill);
     const [, prompt, effect] = english[card];
@@ -205,12 +205,12 @@ export function duelText(en: boolean) {
   }
 
   function lesson(index: number) {
-    const puzzle = puzzles[index];
+    const puzzle = exercises.puzzles[index];
     return en ? { ...puzzle, ...combos[puzzle.trick] } : puzzle;
   }
 
   return {
-    en, info, lesson,
+    en, info, lesson, exercises,
     name: (card: Card) => en ? english[card][0] : CARDS[card].name,
     deckName: (deck: Deck) => en ? decks[deck][0] : DECKS[deck].name,
     group: (deck: Deck, tier: Tier) => en ? decks[deck][tier] : ROUNDS[deck][tier - 1].name,

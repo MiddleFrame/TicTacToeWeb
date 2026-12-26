@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useId, type CSSProperties } from "react";
 import { CARDS, type Card, type Deck } from "../../../game/duel/cards";
 import { useDuelUI } from "./presentation";
 import { groupOf } from "../../../game/duel/builds";
@@ -20,7 +20,8 @@ export function Hand({ viewing = 1, deck, deal, discarding, opening, spent, card
   frozen: Card | null; describe: (card: Card) => string;
   cards: Card[]; picked: Card | null; hot: boolean; input: Input; allowed: (card: Card) => boolean; locked: boolean;
 }) {
-  const { en, name, session, league } = useDuelUI();
+  const { en, name, session, league, trialCard } = useDuelUI();
+  const prefix = useId();
   const level = en ? "Tier " : "Уровень ";
   function tier(card: Card) {
     return deck && groupOf(deck, card) === 1 ? "I" : "II";
@@ -39,16 +40,16 @@ export function Hand({ viewing = 1, deck, deal, discarding, opening, spent, card
         const classes = ["unity-hand-card", used && "lab-spent", !allowed(card) && "unavailable", primed && "lab-primed",
           frozen === card && "lab-stopped", chosen && "lab-picked", lifting && "lab-lifted"];
         return <div key={card} className="unity-hand-card-slot lab-slot"
-          data-motion-anchor={opening && deck ? "duel-card-" + i : undefined} style={{
+          data-motion-anchor={card === trialCard ? "trial-card" : opening && deck ? "duel-card-" + i : undefined} style={{
             "--fan-center": center, "--fan-index": i, "--fan-depth": Math.abs(i - center),
           } as CSSProperties}>
           <button {...(used ? {} : input.bind(card))} {...((session || league) && card !== "place" ? printFor(session?.passes ?? league, cardCollection(card)) : {})}
-            aria-label={name(card)} aria-describedby={"note-" + card} data-hint={card === hint || undefined}
+            aria-label={name(card)} aria-describedby={prefix + card} data-hint={card === hint || undefined}
             disabled={locked || used} aria-pressed={chosen} className={classes.filter(Boolean).join(" ")}>
             {deck && <span className="lab-tier">{tier(card)}</span>}
             <Face viewing={viewing} card={card} hot={primed} />
           </button>
-          <span hidden id={"note-" + card}>{deck && level + tier(card) + ". "}{used ? en ? "Already played." : "Уже сыграна." : describe(card)}</span>
+          <span hidden id={prefix + card}>{deck && level + tier(card) + ". "}{used ? en ? "Already played." : "Уже сыграна." : describe(card)}</span>
         </div>;
       })}
     </div>
