@@ -6,7 +6,7 @@ import test from "node:test";
 import { seededDecision } from "../../app/game/duel/bot.ts";
 import { battleCollection, loadout } from "../../app/game/duel/catalog.ts";
 import { giveOrder, runClock, startMatch, RULESET, TURN_MS } from "../../app/game/league/match.ts";
-import { DAY, SEASON_START, REVIEW_MS, seasonAt } from "../../app/game/league/season.ts";
+import { DAY, SEASON_START, REVIEW_MS, seasonAt, distance } from "../../app/game/league/season.ts";
 import { gameStore, addPlayer } from "../helpers/season-store.mjs";
 import { openLeague } from "../../vps/league/service.mjs";
 
@@ -461,6 +461,63 @@ test("a recent pair makes the whole group prefer fresh opponents", t => {
     assert.equal(request(a.player).match?.opponent, b.player.code);
     assert.equal(request(c.player).match?.opponent, d.player.code);
   }
+});
+
+function expectFreshGroup(t, ratings, meetings, timeout) {
+  const context = game(t);
+  const { advance, request, db } = context;
+  const start = context.now;
+  const stagger = 20;
+  const entrants = arrivals(context, ratings, players => {
+    for (const [a,b,count] of meetings) priorMeetings(context, players[a], Array(count).fill(players[b]));
+  }, stagger);
+  for (let second = 1; second <= timeout; second++) {
+    advance(1000);
+    if (second % 5 === 0) {
+      for (const { player, body } of entrants) {
+        const { match } = request(player, null, { ticket: body.id });
+        if (match) request(player, null, { match: match.id });
+      }
+    }
+  }
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_matches WHERE finished IS NULL").get().n, ratings.length / 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_queue").get().n, 0);
+  const ticket = i => ({ rating: ratings[i], joined: start + i * stagger, region: "eu", ping: 47 });
+  for (const [i, { player }] of entrants.entries()) {
+    const match = request(player).match;
+    const j = entrants.findIndex(row => row.player.code === match.opponent);
+    assert.ok(j >= 0 && i !== j);
+    for (const [a,b] of meetings) if (a === i) assert.notEqual(j, b);
+    const { opened } = db.prepare("SELECT opened FROM rank_matches WHERE id=?").get(match.id);
+    assert.ok(Number.isFinite(distance(ticket(i), ticket(j), opened, false)));
+  }
+}
+
+test("recent meetings at the ends of the queue do not strand a distant pair", t => {
+  const ratings = [1100, 1210, 1230, 1310, 1390, 1470, 1550, 1630, 1710, 1820];
+  for (const meetings of [[[8,9,1]], [[8,9,3],[6,8,3]], [[0,1,1],[8,9,1]]]) {
+    expectFreshGroup(t, ratings, meetings, 30);
+  }
+});
+
+test("finding fresh opponents can require changing three pairs together", t => {
+  expectFreshGroup(t, [1100, 1330, 1350, 1560, 1580, 1810], [[0,1,1], [4,5,1]], 30);
+});
+
+test("widening does not lose a viable assignment for the remaining players", t => {
+  expectFreshGroup(t, [1100, 1110, 1230, 1240, 1580, 1600], [[2,3,3]], 10);
+});
+
+test("close ratings still require fresh opponents when a rematch is forbidden", t => {
+  expectFreshGroup(t, [1100, 1120, 1130, 1150], [[2,3,3]], 1);
+});
+
+test("an equal-rated waiting group can switch opponents before a forbidden rematch", t => {
+  expectFreshGroup(t, [1500, 1500, 1500, 1500], [[0,1,1], [1,3,3]], 1);
+});
+
+test("a complete group ready now takes priority over a plan that needs widening", t => {
+  expectFreshGroup(t, [1100, 1120, 1140, 1160, 1190, 1220], [[0,1,1], [4,5,1]], 1);
 });
 
 test("a rematch cap applies to the whole day even with more than 128 other results in the history", t => {

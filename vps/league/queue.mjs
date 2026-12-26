@@ -4,6 +4,7 @@ import { distance, DAY } from "../../app/game/league/season.ts";
 import { RequestError, requireSession } from "../player.mjs";
 import { cooldown, standing } from "./ranking.mjs";
 import { active, startGame } from "./games.mjs";
+import { completePairing } from "./pairing.mjs";
 
 const TICKET_LIFE = 18_000;
 const LIMIT = 96;
@@ -69,18 +70,47 @@ export function prune(db, season, now) {
 function sameWave(queue) {
   const first = queue[0];
   return queue.at(-1).joined - first.joined <= LEAGUE_TICK_MS &&
-    queue.every(ticket => ticket.region === first.region) && queue.some(ticket => ticket.rating !== first.rating);
+    queue.every(ticket => ticket.region === first.region);
+}
+
+function freshPairs(sorted, eligible) {
+  const edges = sorted.map(() => []);
+  for (let i = 0; i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length; j++) {
+      if (!eligible(sorted[i], sorted[j])) continue;
+      edges[i].push(j);
+      edges[j].push(i);
+    }
+    if (!edges[i].length) return null;
+  }
+  for (const [i, edge] of edges.entries()) {
+    const gap = j => Math.abs(sorted[i].rating - sorted[j].rating);
+    edge.sort((a, b) => gap(a) - gap(b));
+  }
+  const mate = completePairing(edges);
+  return mate && mate.flatMap((j, i) => i < j ? [[sorted[i], sorted[j]]] : []);
 }
 
 function neighborPlan(queue, season, now, opponents) {
   const deadline = Math.min(queue.at(-1).joined + MAX_GROUP_WAIT_MS, season.end - MATCH_LIMIT_MS - LEAGUE_TICK_MS - 1);
   const sorted = [...queue].sort((a, b) => a.rating - b.rating || a.ping - b.ping);
-  if (Number.isFinite(distance(sorted[0], sorted.at(-1), now, false))) return null;
+  const fits = (a, b, time) => Number.isFinite(distance(a, b, time, false));
+  const hasMeetings = queue.some(a => {
+    const history = opponents(a.player);
+    return history.size && queue.some(b => history.has(b.player));
+  });
+  if (hasMeetings) {
+    const planAt = time => freshPairs(sorted, (a, b) => !opponents(a.player).has(b.player) && fits(a, b, time));
+    const ready = planAt(now);
+    if (ready || deadline <= now) return ready;
+    return planAt(deadline)?.filter(([a,b]) => fits(a, b, now)) ?? null;
+  }
+  if (fits(sorted[0], sorted.at(-1), now)) return null;
   const ready = [];
   for (let i = 0; i < sorted.length; i += 2) {
     const a = sorted[i], b = sorted[i + 1];
-    if (opponents(a.player).has(b.player) || !Number.isFinite(distance(a, b, deadline, false))) return null;
-    if (Number.isFinite(distance(a, b, now, false))) ready.push([a,b]);
+    if (!fits(a, b, deadline)) return null;
+    if (fits(a, b, now)) ready.push([a,b]);
   }
   return ready;
 }
@@ -89,7 +119,8 @@ export function pairQueue(db, season, now, onArrival = false) {
   prune(db, season, now);
   const incoming = db.prepare("SELECT * FROM rank_queue ORDER BY joined,ticket").all();
   if (incoming.length < 2) return;
-  if (onArrival && incoming.length < MAX_WAITING && now - incoming[0].joined < LEAGUE_TICK_MS &&
+  const equalPair = incoming.length === 2 && incoming[0].rating === incoming[1].rating;
+  if (onArrival && !equalPair && incoming.length < MAX_WAITING && now - incoming[0].joined < LEAGUE_TICK_MS &&
       available(season, now + LEAGUE_TICK_MS) && sameWave(incoming)) return;
   let room = LIMIT - db.prepare("SELECT COUNT(*) AS n FROM rank_matches WHERE finished IS NULL").get().n;
   if (room <= 0) return;
