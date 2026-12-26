@@ -1728,6 +1728,7 @@ body[data-game-screen="menu"]::before {
 
 .figure-x,
 .figure-o {
+  background-image: var(--silhouette);
   background-position: center;
   background-repeat: no-repeat;
   background-size: contain;
@@ -1735,11 +1736,11 @@ body[data-game-screen="menu"]::before {
 }
 
 .figure-x {
-  background-image: url("/game/figures/cross.png");
+  --silhouette: url("/game/figures/cross.png");
 }
 
 .figure-o {
-  background-image: url("/game/figures/zero.png");
+  --silhouette: url("/game/figures/zero.png");
 }
 
 .figure-small {

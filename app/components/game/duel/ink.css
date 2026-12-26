@@ -1,6 +1,4 @@
 @import "../paper.css";
-.figure-x { --silhouette: url("../../../../public/game/figures/cross.png"); }
-.figure-o { --silhouette: url("../../../../public/game/figures/zero.png"); }
 .ink-fire { --paint: linear-gradient(155deg,#211712 16%,#321b12 34%,#9f4d2b 59%,#b86a3c 72%,#52261b); }
 .ink-ice { --paint: linear-gradient(135deg,#668699 18%,#acc5d0 50%,#618396 79%); }
 .ink-stone { --paint: repeating-linear-gradient(160deg,#171717 0 11%,#504d49 12%,#3f3c3a 15%,#151413 20%); }
