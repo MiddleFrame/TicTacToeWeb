@@ -34,7 +34,7 @@ function command(db, season, session, body, now) {
   }
   if (body.action === "play") match = handleOrder(db, id, body.order, now);
   db.prepare("INSERT INTO rank_receipts VALUES (?,?,?,?,?)").run(id, body.id, hash, now, match);
-  if (body.action === "search") pairQueue(db, season, now, true);
+  if (body.action === "search") pairQueue(db, season, now);
   return match;
 }
 

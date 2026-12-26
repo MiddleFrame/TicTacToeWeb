@@ -56,7 +56,7 @@ function game(t, file) {
   return { a,b,c, request, input, get db() { return db; }, get now() { return now; }, order, search, pair, restart, advance };
 }
 
-function arrivals(context, ratings, prepare, stagger = 0) {
+function arrivals(context, ratings, prepare, stagger = 0, tickBefore) {
   const { db, now, request, search, advance } = context;
   const season = seasonAt(now).id;
   const players = ratings.map((rating, i) => {
@@ -67,7 +67,7 @@ function arrivals(context, ratings, prepare, stagger = 0) {
   });
   prepare?.(players);
   return players.map((player, i) => {
-    if (i && stagger) advance(stagger, false);
+    if (i && stagger) advance(stagger, i === tickBefore);
     const body = search(player);
     request(player, body);
     return { player, body };
@@ -155,7 +155,17 @@ test("the last compatible pair before the season cutoff does not wait past it", 
   const { advance, request } = context;
   advance(seasonAt(context.now).end - context.now - 45 * 60_000 - 100);
   const [a,b] = arrivals(context, [1500, 1530]);
-  assert.equal(request(a.player).match.opponent, b.player.code);
+  assert.equal(request(a.player).match?.opponent, b.player.code);
+});
+
+test("a later arrival does not restart the window of the first pending ticket", t => {
+  const context = game(t);
+  const { advance, request } = context;
+  const [a,b] = arrivals(context, [1500, 1530], undefined, 600);
+  advance(399);
+  assert.equal(request(a.player).match, null);
+  advance(1);
+  assert.equal(request(a.player).match?.opponent, b.player.code);
 });
 
 test("a queued search can be cancelled or lose its owner before the first matching tick", t => {
@@ -463,14 +473,14 @@ test("a recent pair makes the whole group prefer fresh opponents", t => {
   }
 });
 
-function expectFreshGroup(t, ratings, meetings, timeout) {
+function expectFreshGroup(t, ratings, meetings, timeout, tickBefore) {
   const context = game(t);
   const { advance, request, db } = context;
   const start = context.now;
   const stagger = 20;
   const entrants = arrivals(context, ratings, players => {
     for (const [a,b,count] of meetings) priorMeetings(context, players[a], Array(count).fill(players[b]));
-  }, stagger);
+  }, stagger, tickBefore);
   for (let second = 1; second <= timeout; second++) {
     advance(1000);
     if (second % 5 === 0) {
@@ -502,6 +512,14 @@ test("recent meetings at the ends of the queue do not strand a distant pair", t 
 
 test("finding fresh opponents can require changing three pairs together", t => {
   expectFreshGroup(t, [1100, 1330, 1350, 1560, 1580, 1810], [[0,1,1], [4,5,1]], 30);
+});
+
+test("a timer tick during arrivals leaves the whole search window for fresh opponents", t => {
+  expectFreshGroup(t, [1100, 1330, 1350, 1560, 1580, 1810], [[0,1,1], [4,5,1]], 30, 3);
+});
+
+test("a timer tick just before the third search cannot strand a forbidden rematch", t => {
+  expectFreshGroup(t, [1100, 1120, 1130, 1150], [[2,3,3]], 1, 2);
 });
 
 test("widening does not lose a viable assignment for the remaining players", t => {

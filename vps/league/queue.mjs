@@ -115,12 +115,12 @@ function neighborPlan(queue, season, now, opponents) {
   return ready;
 }
 
-export function pairQueue(db, season, now, onArrival = false) {
+export function pairQueue(db, season, now) {
   prune(db, season, now);
   const incoming = db.prepare("SELECT * FROM rank_queue ORDER BY joined,ticket").all();
   if (incoming.length < 2) return;
   const equalPair = incoming.length === 2 && incoming[0].rating === incoming[1].rating;
-  if (onArrival && !equalPair && incoming.length < MAX_WAITING && now - incoming[0].joined < LEAGUE_TICK_MS &&
+  if (!equalPair && incoming.length < MAX_WAITING && now - incoming[0].joined < LEAGUE_TICK_MS &&
       available(season, now + LEAGUE_TICK_MS) && sameWave(incoming)) return;
   let room = LIMIT - db.prepare("SELECT COUNT(*) AS n FROM rank_matches WHERE finished IS NULL").get().n;
   if (room <= 0) return;
