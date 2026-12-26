@@ -3,6 +3,8 @@ umask 022
 cd "$(dirname "$0")/.."
 release=${1:?release digest required}
 printf '%s\n' "$release" | grep -Eq '^[0-9a-f]{64}$'
+scope=${2:-full}
+case "$scope" in full|application) ;; *) exit 1 ;; esac
 home=/opt/tttp
 target=$home/releases/$release
 unit=/etc/systemd/system/tttp.service
@@ -18,6 +20,7 @@ phase=preflight
 test "$(id -u)" = 0
 exec 9>/run/lock/tttp-deploy.lock
 flock -n 9
+if test "$scope" = application; then test -f "$home/.tttp-releases"; fi
 test -s api/main.mjs && test -s web/index.html && test -s deploy/tttp.service && test -s deploy/tttp.conf || exit 1
 test -z "$(find api web deploy ! -type f ! -type d -print -quit)"
 grep -Fxq "Environment=TTTP_ORIGIN=$origin" deploy/tttp.service
@@ -29,6 +32,9 @@ openssl x509 -in "$cert" -checkend 604800 -noout >/dev/null
 openssl x509 -in "$cert" -checkhost "$domain" -noout | grep -q 'does match'
 test -f /etc/letsencrypt/live/$domain/privkey.pem
 if test -f "$home/.tttp-releases"; then
+  exec 7<"$home/.tttp-releases"
+  flock -n 7
+  test ! -e "$home/.tttp-activating"
   test -L "$home/current"
   previous=$(readlink -e "$home/current")
   printf '%s\n' "$previous" | grep -Eq '^/opt/tttp/releases/[0-9a-f]{64}$'
@@ -58,18 +64,34 @@ if test -d /etc/tttp/play || test -e "$play"; then
   done
   with_play=1
 fi
+if test "$with_play" = 1; then
+  cat > deploy/50-tttp-play.conf <<'UNIT'
+[Service]
+Environment=TTTP_PLAY_ISSUER=tttp-play-billing@tic-tac-toe-plus-507212.iam.gserviceaccount.com
+LoadCredential=tttp-publisher.pem:/etc/tttp/play/publisher.pem
+LoadCredential=tttp-receipts.key:/etc/tttp/play/receipts.key
+UNIT
+fi
+if test "$scope" = application; then
+  test "$with_play" = 1
+  cmp -s deploy/tttp.service "$unit"
+  cmp -s deploy/tttp.conf "$site"
+  cmp -s deploy/50-tttp-play.conf "$play"
+  test "$(systemctl show --property=User --value tttp.service)" = tttp
+fi
 echo status=preflight-ok
 
 activate() {
-  ln -s "$1" "$home/.new-$$"
-  mv -Tf "$home/.new-$$" "$home/current"
-  install -m 0644 "$1/deploy/tttp.service" "$unit"
-  install -m 0644 "$1/deploy/tttp.conf" "$site"
+  ln -s "$1" "$home/.new-$$" || return 1
+  mv -Tf "$home/.new-$$" "$home/current" || return 1
+  if test "$scope" = application; then return 0; fi
+  install -m 0644 "$1/deploy/tttp.service" "$unit" || return 1
+  install -m 0644 "$1/deploy/tttp.conf" "$site" || return 1
   if test -f "$1/deploy/50-tttp-play.conf"; then
-    install -d -m 0755 "$unit.d"
-    install -m 0644 "$1/deploy/50-tttp-play.conf" "$play"
+    install -d -m 0755 "$unit.d" || return 1
+    install -m 0644 "$1/deploy/50-tttp-play.conf" "$play" || return 1
   elif test -f "$play"; then
-    rm -f -- "$play"
+    rm -f -- "$play" || return 1
   fi
   systemctl daemon-reload
 }
@@ -103,13 +125,16 @@ rollback() {
   echo "status=failed-$phase"
   set +e
   if test -n "$previous"; then
-    activate "$previous" && systemctl restart tttp.service
+    if ! activate "$previous" || ! systemctl restart tttp.service || ! rmdir "$home/.tttp-activating"; then
+      echo status=rollback-failed
+      exit "$code"
+    fi
   else
     systemctl disable --now tttp.service >/dev/null 2>&1
     rm -f -- "$site" "$unit" "$play"
     systemctl daemon-reload
   fi
-  if nginx -t >/dev/null 2>&1; then systemctl reload nginx; fi
+  if test "$scope" = full && nginx -t >/dev/null 2>&1; then systemctl reload nginx; fi
   echo status=rollback-attempted
   exit "$code"
 }
@@ -148,17 +173,13 @@ install -d -m 0755 "$target/api" "$target/web" "$target/deploy"
 install -m 0644 api/main.mjs "$target/api/main.mjs"
 install -m 0644 deploy/tttp.service deploy/tttp.conf "$target/deploy/"
 if test "$with_play" = 1; then
-  cat > "$target/deploy/50-tttp-play.conf" <<'UNIT'
-[Service]
-Environment=TTTP_PLAY_ISSUER=tttp-play-billing@tic-tac-toe-plus-507212.iam.gserviceaccount.com
-LoadCredential=tttp-publisher.pem:/etc/tttp/play/publisher.pem
-LoadCredential=tttp-receipts.key:/etc/tttp/play/receipts.key
-UNIT
+  install -m 0644 deploy/50-tttp-play.conf "$target/deploy/"
 fi
 cp -R web/. "$target/web/"
 find "$target/web" -type d -exec chmod 0755 {} +
 find "$target/web" -type f -exec chmod 0644 {} +
 phase=activate
+if test -n "$previous"; then mkdir "$home/.tttp-activating"; fi
 trap rollback EXIT
 activate "$target"
 nginx -t >/dev/null 2>&1
@@ -168,11 +189,14 @@ for step in $(seq 1 30); do if healthy; then break; fi; sleep 0.3; done
 healthy
 echo status=database-ready
 phase=https
-systemctl reload nginx
+if test "$scope" = full; then systemctl reload nginx; fi
 for step in $(seq 1 10); do if verify; then break; fi; sleep 0.5; done
 verify
-systemctl enable tttp.service >/dev/null 2>&1
-touch "$home/.tttp-releases"
-rm -f -- "$home/.tttp-initial"
+if test "$scope" = full; then
+  systemctl enable tttp.service >/dev/null 2>&1
+  touch "$home/.tttp-releases"
+  rm -f -- "$home/.tttp-initial"
+fi
+if test -n "$previous"; then rmdir "$home/.tttp-activating"; fi
 trap - EXIT
 echo status=https-ok
