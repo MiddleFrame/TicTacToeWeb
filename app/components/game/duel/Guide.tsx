@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { deckList } from "../../../game/duel/cards";
 import { battlePresets, type BattleCollection } from "../../../game/duel/catalog";
-import { combos, inBuild } from "../../../game/duel/combos";
+import { comboFor, combos, inBuild } from "../../../game/duel/combos";
 import { firstCombo, puzzles } from "../../../game/duel/puzzles";
 import { ComboTrial, type Trial } from "./ComboTrial";
 import { Duel, splitDefaults, type LobbyProps } from "./Duel";
@@ -39,6 +39,10 @@ function Library({ battle, back }: { battle: BattleCollection; back: () => void 
   const build = choices[index];
   const pairs = combos.filter(combo => combo.deck === deck).map(combo => ({ combo, ready: inBuild(combo, build) }));
   pairs.sort((a, b) => Number(b.ready) - Number(a.ready));
+  if (!pairs[0]?.ready) {
+    const combo = comboFor(deck, undefined, build);
+    if (combo && combo.deck !== deck && inBuild(combo, build)) pairs.unshift({ combo, ready: true });
+  }
   const change = (step: number) => pick(deckList[(deckList.indexOf(deck) + deckList.length + step) % deckList.length]);
   return <>
     <Sheet title={en ? "Combos" : "Связки"} back={back} wide covered={!!trial} onClick={() => playSfx?.("click", .38)}>
@@ -52,7 +56,8 @@ function Library({ battle, back }: { battle: BattleCollection; back: () => void 
           onClick={() => practice({ deck, build, combo })}>
           <span>{combo.solution.map(({ card }) => <Sample key={card} card={card} />)}</span>
           <strong>{combo.solution.map(move => name(move.card)).join(" → ")}</strong>
-          <small>{ready ? (en ? "In build " : "В сборке ") + (index + 1) : en ? "Example" : "Пример"} · {en ? "Damage " : "Урон "}{combo.health}</small>
+          <small>{ready ? (en ? "In build " : "В сборке ") + (index + 1) : en ? "Example" : "Пример"}
+            {combo.deck !== deck && " · " + deckName(combo.deck)} · {en ? "Damage " : "Урон "}{combo.health}</small>
         </button>)}
       </div>
       <small>{en ? "Try locked cards here. No XP." : "Здесь можно пробовать закрытые карты. Без опыта."}</small>

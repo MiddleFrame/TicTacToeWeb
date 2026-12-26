@@ -174,20 +174,13 @@ function button(root, label) {
   return element(root, n => n.type === "button" && (n.props["aria-label"] ?? n.props.children) === label).props;
 }
 
-test("the guide rehearses every pair, identifies compatible saved builds and returns to the same collection", () => {
+function openGuide(battle, en = false) {
   const page = createHookRuntime();
-  const battle = catalog.battleCollection(["short", "cut"]);
-  const presets = catalog.battlePresets(battle, "x", "storm");
-  presets.index = 1;
-  presets.choices[1] = builds.replaceCard("storm", presets.choices[1], 2, "bridge", "short");
-  presets.choices[1] = builds.replaceCard("storm", presets.choices[1], 1, "flank", "cut");
-  battle.lineup = { x: "storm", o: "echo", presets: { x: { storm: presets } } };
-  const saved = structuredClone(battle);
   const { duelText } = loadFrontendModule("app/components/game/duel/text.ts", {
     "../../../game/duel/cards": cards, "../../../game/duel/puzzles": puzzles, "../../../game/duel/builds": builds,
   });
   const { Guide } = loadFrontendModule("app/components/game/duel/Guide.tsx", {
-    react: page.react, "react/jsx-runtime": jsxRuntime, "./presentation": { useDuelUI: () => duelText(false) },
+    react: page.react, "react/jsx-runtime": jsxRuntime, "./presentation": { useDuelUI: () => duelText(en) },
     "../../../game/duel/cards": cards, "../../../game/duel/puzzles": puzzles, "../../../game/duel/catalog": catalog,
     "../../../game/duel/combos": combos, "./ComboTrial": { ComboTrial: "trial" },
     "./dialogs": { Sheet: "sheet" }, "./Duel": { Duel: "game" }, "./ink": { Sample: "card" },
@@ -197,12 +190,59 @@ test("the guide rehearses every pair, identifies compatible saved builds and ret
     while (typeof v.type === "function") v = v.type(v.props);
     return v;
   });
-  element(render(), n => n.props.children === "Попробовать связки").props.onClick();
+  button(render(), en ? "Practice combos" : "Попробовать связки").onClick();
   const lessons = () => elements(render(), n => n.props.className === "lab-pack");
   assert.equal(lessons().length, 7);
-  button(render(), "Все связки · " + combos.combos.length).onClick();
+  button(render(), (en ? "All combos · " : "Все связки · ") + combos.combos.length).onClick();
   const catalogPage = () => element(render(), n => n.type === "sheet");
   const pairButtons = () => elements(catalogPage(), n => n.props.className === "combo-pair");
+  return { render, lessons, catalogPage, pairButtons };
+}
+
+test("the guide offers a Base pair in the active build when every elemental example would borrow a card", () => {
+  for (const [deck, index, out, add, en] of [["ice", 0, "fall", "leap", false], ["air", 1, "wind", "swap", true]]) {
+    const battle = catalog.battleCollection([]);
+    const presets = catalog.battlePresets(battle, "x", deck);
+    presets.index = index;
+    const build = builds.replaceCard(deck, presets.choices[index], 2, out, add);
+    assert.ok(catalog.validLoadout({ deck, build }, battle.owned));
+    presets.choices[index] = build;
+    battle.lineup = { x: deck, o: "echo", presets: { x: { [deck]: presets } } };
+    const saved = structuredClone(battle);
+    const own = combos.combos.filter(c => c.deck === deck);
+    assert.equal(own.some(c => combos.inBuild(c, build)), false);
+    const { render, pairButtons, catalogPage } = openGuide(battle, en);
+    const [first, ...others] = pairButtons();
+    const subtitle = JSON.stringify(element(first, n => n.type === "small").props.children);
+    assert.ok(subtitle.includes(en ? "In build 2" : "В сборке 1"), subtitle);
+    assert.ok(subtitle.includes(en ? "Base" : "Основа"), subtitle);
+    assert.equal(others.length, own.length);
+    first.props.onClick();
+    const { trial, close } = element(render(), n => n.type === "trial").props;
+    assert.equal(trial.deck, deck);
+    assert.deepEqual(trial.build, build);
+    assert.equal(trial.combo.deck, "basic");
+    const start = combos.startCombo(trial.combo, trial.deck, trial.build);
+    assert.deepEqual(start.kits[1].pile, build.flat());
+    assert.ok(combos.comboSolved(trial.combo, trial.combo.solution.reduce(battleRules.play, start)));
+    close();
+    assert.deepEqual(pairButtons()[0].props.children, first.props.children);
+    button(catalogPage(), en ? "Next deck" : "Следующая колода").onClick();
+    button(catalogPage(), en ? "Previous deck" : "Предыдущая колода").onClick();
+    assert.deepEqual(pairButtons()[0].props.children, first.props.children);
+    assert.deepEqual(battle, saved);
+  }
+});
+
+test("the guide rehearses every pair, identifies compatible saved builds and returns to the same collection", () => {
+  const battle = catalog.battleCollection(["short", "cut"]);
+  const presets = catalog.battlePresets(battle, "x", "storm");
+  presets.index = 1;
+  presets.choices[1] = builds.replaceCard("storm", presets.choices[1], 2, "bridge", "short");
+  presets.choices[1] = builds.replaceCard("storm", presets.choices[1], 1, "flank", "cut");
+  battle.lineup = { x: "storm", o: "echo", presets: { x: { storm: presets } } };
+  const saved = structuredClone(battle);
+  const { render, lessons, catalogPage, pairButtons } = openGuide(battle);
   const seen = new Set();
   for (let d = 0; d < cards.deckList.length; d++) {
     const current = cards.deckList[(cards.deckList.indexOf("storm") + d) % cards.deckList.length];
