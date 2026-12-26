@@ -1,0 +1,33 @@
+.privacy-panel {
+  padding: clamp(12px, 8vw - 12px, 48px);
+  overflow-wrap: anywhere;
+}
+
+.privacy-panel :is(h1, h2, p, li, a, span) {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.privacy-panel h1 {
+  font-size: clamp(18px, 8vw - 4px, 54px);
+  line-height: 1.15;
+}
+
+@media (max-width: 480px) {
+  .privacy-shell {
+    padding: 20px 0 40px;
+  }
+
+  .privacy-panel {
+    box-shadow: 5px 6px 0 var(--ink);
+  }
+
+  .privacy-panel h2 {
+    font-size: clamp(18px, 5vw, 22px);
+  }
+
+  .privacy-panel ul {
+    padding-inline-start: 1.25em;
+  }
+}
