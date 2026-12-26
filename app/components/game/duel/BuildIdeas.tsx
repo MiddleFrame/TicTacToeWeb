@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { Deck, Trick } from "../../../game/duel/cards";
 import type { Build } from "../../../game/duel/builds";
 import { starterIdeas } from "../../../game/duel/starter-ideas";
@@ -31,6 +31,7 @@ export function BuildIdeas({ deck, build, index, picked, pick, tray, owned, savi
   const { en, name, info, group } = useDuelUI();
   const options = starterIdeas(deck);
   const [view, inspect] = useState<Trick | null>(null);
+  const description = useId();
   const { build: next, combo, focus } = options[picked];
   const cards = next.flat();
   const card = view ?? focus;
@@ -51,13 +52,15 @@ export function BuildIdeas({ deck, build, index, picked, pick, tray, owned, savi
         <div className={"lab-tray" + (i ? "" : " chosen")}>
           {row.map(c => <button key={c} className="lab-pack" data-trick={c} aria-label={name(c)} onClick={() => inspect(c)}
             aria-pressed={c === card} data-locked={!owned.includes(c) || undefined} data-added={added.includes(c) || undefined}
-            aria-description={added.includes(c) ? en ? "New in this build" : "Добавится в сборку" : undefined}>
+            aria-describedby={!owned.includes(c) ? description + "-locked" : added.includes(c) ? description : undefined}>
             <Sample card={c} />
             <strong>{name(c)}</strong>
           </button>)}
         </div>
       </div>)}
     </div>
+    <span hidden id={description}>{en ? "New in this build" : "Добавится в сборку"}</span>
+    {missing && <span hidden id={description + "-locked"}>{en ? "Unlock this card first" : "Сначала откройте карту"}</span>}
     <div className="lab-card-text" aria-live="polite"><strong>{name(card)}</strong> {info(card, true, "card")}</div>
     <button className="secondary-button" onClick={trial}>
       {missing ? en ? "Try example" : "Сыграть пример" : en ? "Try combo" : "Сыграть связку"}

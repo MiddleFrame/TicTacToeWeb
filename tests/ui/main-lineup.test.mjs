@@ -53,7 +53,8 @@ function fixture(focus = null, afterMatch = false, reduce = false, en = false, e
   const dialogs = load("dialogs.tsx", dialogDeps);
   const pickers = {};
   const chooser = createHookRuntime();
-  const plan = load("BuildIdeas.tsx", { ...common, react: chooser.react, "../../../game/duel/opening": opening });
+  const plan = load("BuildIdeas.tsx", { ...common, react: { ...chooser.react, useId: () => "idea-" },
+    "../../../game/duel/opening": opening });
   const editor = load("deck-editor.tsx", { ...common, react: modal.react,
     "./BuildIdeas": plan,
     "./use-build-motion": load("use-build-motion.ts", { react: { ...modal.react, useLayoutEffect: modal.react.useEffect } }),
@@ -183,6 +184,27 @@ test("a player can sample every starting deck from the picker without applying i
 function button(root, label) {
   return element(root, n => n.type === "button" && (n.props["aria-label"] ?? n.props.children) === label).props;
 }
+
+test("idea cards describe a pending addition or a lock without renaming cards already in the build", () => {
+  for (const en of [false, true]) {
+    const f = fixture(null, false, false, en, ["cut"]);
+    button(f.picker("x"), en ? "Your deck · Build deck" : "Ваша колода · Собрать колоду").onClick();
+    button(f.edit(), en ? "Build ideas" : "Идеи сборок").onClick();
+    for (const [index, card, label, text] of [
+      [0, "cut", en ? "Slant" : "Косая", en ? "New in this build" : "Добавится в сборку"],
+      [1, "pivot", en ? "Pivot" : "Разворот", en ? "Unlock this card first" : "Сначала откройте карту"],
+    ]) {
+      const tabs = element(f.ideas(), n => n.props.role === "group");
+      elements(tabs, n => n.type === "button")[index].props.onClick();
+      const root = f.ideas();
+      const changed = elements(root, n => n.type === "button" && n.props["aria-describedby"]);
+      assert.deepEqual(changed.map(n => n.props["data-trick"]), [card]);
+      const id = changed[0].props["aria-describedby"];
+      assert.equal(element(root, n => n.props.id === id).props.children, text);
+      assert.equal(changed[0].props["aria-label"], label);
+    }
+  }
+});
 
 test("the first two Base ideas can be played before unlocking a reward but cannot replace the deck", () => {
   const f = fixture();
