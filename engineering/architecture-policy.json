@@ -33,6 +33,7 @@
     "duel/presets.ts",
     "duel/puzzles.ts",
     "duel/record.ts",
+    "duel/starter-ideas.ts",
     "duel/targets.ts",
     "element-progression.ts",
     "engine.ts",

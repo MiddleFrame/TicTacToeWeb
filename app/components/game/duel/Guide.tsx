@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { deckList } from "../../../game/duel/cards";
 import { battlePresets, type BattleCollection } from "../../../game/duel/catalog";
-import { comboFor, combos, inBuild } from "../../../game/duel/combos";
+import { combos, inBuild } from "../../../game/duel/combos";
+import { featuredCombo } from "../../../game/duel/starter-ideas";
 import { firstCombo, puzzles } from "../../../game/duel/puzzles";
 import { ComboTrial, type Trial } from "./ComboTrial";
 import { Duel, splitDefaults, type LobbyProps } from "./Duel";
@@ -37,12 +38,10 @@ function Library({ battle, back }: { battle: BattleCollection; back: () => void 
   const [trial, practice] = useState<Trial | null>(null);
   const { index, choices } = battlePresets(battle, "x", deck);
   const build = choices[index];
-  const pairs = combos.filter(combo => combo.deck === deck).map(combo => ({ combo, ready: inBuild(combo, build) }));
-  pairs.sort((a, b) => Number(b.ready) - Number(a.ready));
-  if (!pairs[0]?.ready) {
-    const combo = comboFor(deck, undefined, build);
-    if (combo && combo.deck !== deck && inBuild(combo, build)) pairs.unshift({ combo, ready: true });
-  }
+  const featured = featuredCombo(deck, build);
+  const pairs = combos.filter(combo => combo.deck === deck || (combo === featured && inBuild(combo, build)))
+    .map(combo => ({ combo, ready: inBuild(combo, build) }));
+  pairs.sort((a, b) => Number(b.ready) - Number(a.ready) || Number(b.combo === featured) - Number(a.combo === featured));
   const change = (step: number) => pick(deckList[(deckList.indexOf(deck) + deckList.length + step) % deckList.length]);
   return <>
     <Sheet title={en ? "Combos" : "Связки"} back={back} wide covered={!!trial} onClick={() => playSfx?.("click", .38)}>

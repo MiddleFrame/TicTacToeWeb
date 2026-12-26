@@ -4,12 +4,41 @@ import { findScoringCells } from "../../app/game/board-rules.ts";
 import { duel, outcomes, play } from "../../app/game/duel/battle.ts";
 import { pool, replaceCard, ROUNDS, SLOTS, validateBuild } from "../../app/game/duel/builds.ts";
 import { dealt, deckList } from "../../app/game/duel/cards.ts";
-import { battleCollection, battlePresets, cardTier, cardsInCollection, collectionId } from "../../app/game/duel/catalog.ts";
+import { battleCollection, battlePresets, cardTier, cardsInCollection, collectionId, validLoadout } from "../../app/game/duel/catalog.ts";
 import { comboClue, comboFor, combos, comboSolved, inBuild, rewardCombo, startCombo } from "../../app/game/duel/combos.ts";
 import { legalMoves } from "../../app/game/duel/targets.ts";
 import { openingOptions, previewSlot } from "../../app/game/duel/opening.ts";
+import { featuredCombo, initialIdea, starterIdeas } from "../../app/game/duel/starter-ideas.ts";
+import { roundExperience } from "../../app/game/element-progression.ts";
 
 const fresh = battleCollection([]);
+
+test("each build idea is a distinct playable ten with the stated starter access and XP", () => {
+  for (const deck of deckList) {
+    const examples = starterIdeas(deck);
+    assert.equal(examples.length, 2);
+    assert.notDeepEqual(examples[0].build.flat().sort(), examples[1].build.flat().sort());
+    assert.notEqual(examples[0].combo, examples[1].combo);
+    for (const { build, focus, combo } of examples) {
+      const base = deck === "basic";
+      const owned = base ? [...fresh.owned, focus] : fresh.owned;
+      assert.equal(validLoadout({ deck, build }, fresh.owned), !base);
+      assert.ok(validLoadout({ deck, build }, owned));
+      assert.equal(build[cardTier(focus) - 1].includes(focus), true);
+      assert.deepEqual(roundExperience(build.flat(), "win"), base ? { regular: 30 } : { regular: 18, [deck]: 12 });
+      assert.deepEqual(roundExperience(build.flat(), "loss"), base ? { regular: 10 } : { regular: 6, [deck]: 4 });
+      assert.ok(openingOptions(deck, build, 1).playable >= 9);
+      assert.equal(featuredCombo(deck, build.map(row => row.toReversed())), combo);
+      assert.equal(examples[initialIdea(deck, build, owned)].combo, combo);
+      assert.equal(comboFor(deck, focus, build), combo);
+      assert.ok(inBuild(combo, build));
+      let table = startCombo(combo, deck, build);
+      assert.deepEqual(table.kits[1].pile, build.flat());
+      for (const step of combo.solution) table = play(table, step);
+      assert.equal(comboSolved(combo, table), true);
+    }
+  }
+});
 
 function setsOf(cards, count) {
   if (!count) return [[]];

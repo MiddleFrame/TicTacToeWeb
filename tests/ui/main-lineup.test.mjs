@@ -6,6 +6,7 @@ import * as cards from "../../app/game/duel/cards.ts";
 import * as catalog from "../../app/game/duel/catalog.ts";
 import * as combos from "../../app/game/duel/combos.ts";
 import * as opening from "../../app/game/duel/opening.ts";
+import * as ideasModule from "../../app/game/duel/starter-ideas.ts";
 import * as proofs from "../../app/game/round-progression.ts";
 import * as paths from "../../app/game/path-rewards.ts";
 import * as presets from "../../app/game/duel/presets.ts";
@@ -18,11 +19,12 @@ import { readProgressOperations } from "../../app/game/progress-operation-queue.
 import { createHookRuntime, jsxRuntime, loadFrontendModule, memoryStorage } from "../helpers/frontend-runtime.mjs";
 import { element, elements } from "../helpers/elements.mjs";
 
-function fixture(focus = null, afterMatch = false, reduce = false, en = false) {
+function fixture(focus = null, afterMatch = false, reduce = false, en = false, extras = []) {
   const page = createHookRuntime(), modal = createHookRuntime(), progress = createHookRuntime(), panel = createHookRuntime();
   const storage = memoryStorage();
   const visits = [];
   let snapshot = local.initialLocalPlayerProgress();
+  snapshot.battle.owned.push(...extras);
   if (focus) snapshot.battle.owned.push(focus);
   const { useElementProgression } = loadFrontendModule("app/components/game/hooks/useElementProgression.ts", {
     "../../../game/round-progression": proofs, "../../../game/path-rewards": paths,
@@ -41,6 +43,7 @@ function fixture(focus = null, afterMatch = false, reduce = false, en = false) {
   const deps = { "../../../game/duel/cards": cards, "../../../game/duel/puzzles": puzzles, "../../../game/duel/builds": builds };
   const { duelText } = load("text.ts", deps);
   const common = {
+    "../../../game/duel/starter-ideas": ideasModule,
     ...deps, "./presentation": { useDuelUI: () => ({ ...duelText(en), onMenu: () => visits.push("menu") }) },
     "./ink": { Sample: "card" }, "../window-motion": { motionWindow: () => ({}) }, "../Primitives": {},
   };
@@ -49,7 +52,10 @@ function fixture(focus = null, afterMatch = false, reduce = false, en = false) {
     "../GameOverlays": {}, "../../../game/round-transition": {}, "./text": { duelText } };
   const dialogs = load("dialogs.tsx", dialogDeps);
   const pickers = {};
+  const chooser = createHookRuntime();
+  const plan = load("BuildIdeas.tsx", { ...common, react: chooser.react, "../../../game/duel/opening": opening });
   const editor = load("deck-editor.tsx", { ...common, react: modal.react,
+    "./BuildIdeas": plan,
     "./use-build-motion": load("use-build-motion.ts", { react: { ...modal.react, useLayoutEffect: modal.react.useEffect } }),
     "../../../game/duel/combos": combos,
     "../../../game/duel/opening": opening,
@@ -84,6 +90,10 @@ function fixture(focus = null, afterMatch = false, reduce = false, en = false) {
     const props = element(dialog(), n => n.type === editor.DeckEditor).props;
     return modal.render(() => editor.DeckEditor(props));
   }
+  function ideas() {
+    const props = element(edit(), n => n.type === plan.BuildIdeas).props;
+    return chooser.render(plan.BuildIdeas, props);
+  }
   function back() {
     element(dialog(), n => n.type === dialogs.Sheet).props.back();
   }
@@ -98,7 +108,7 @@ function fixture(focus = null, afterMatch = false, reduce = false, en = false) {
     return presets;
   }
   const warning = () => element(dialog(), n => n.type === sheet.BuildWarning).type();
-  return { render, picker, dialog, edit, back, refresh, visits, warning, storage, restored: () => local.readLocalPlayerProgress(storage).battle };
+  return { render, picker, dialog, edit, ideas, back, refresh, visits, warning, storage, restored: () => local.readLocalPlayerProgress(storage).battle };
 }
 
 test("a deck change carries only the outgoing face of that seat and survives quick changes of direction", () => {
@@ -174,12 +184,110 @@ function button(root, label) {
   return element(root, n => n.type === "button" && (n.props["aria-label"] ?? n.props.children) === label).props;
 }
 
+test("the first two Base ideas can be played before unlocking a reward but cannot replace the deck", () => {
+  const f = fixture();
+  button(f.picker("x"), "Ваша колода · Собрать колоду").onClick();
+  button(f.edit(), "Идеи сборок").onClick();
+  for (const [label, reward] of [["Подмога → Косая", "cut"], ["Край → Разворот", "pivot"]]) {
+    button(f.ideas(), label).onClick();
+    assert.equal(elements(f.ideas(), n => n.props.className === "primary-button").length, 0);
+    button(f.ideas(), "Сыграть пример").onClick();
+    const { trial, close } = element(f.dialog(), n => n.type === "trial").props;
+    assert.deepEqual(trial.build.flat().filter(c => !catalog.isStartingCard(c)), [reward]);
+    assert.ok(combos.inBuild(trial.combo, trial.build));
+    close();
+    assert.equal(button(f.ideas(), label)["aria-pressed"], true);
+  }
+  f.back();
+  assert.ok(button(f.edit(), "Сохранить сборку"));
+  f.back();
+  assert.equal(readProgressOperations(f.storage).length, 0);
+});
+
+test("either first Base reward can be drafted into slot two, inspected and then explicitly saved", () => {
+  for (const [reward, label, old] of [["cut", "Косая", "step"], ["pivot", "Разворот", "leap"]]) {
+    const f = fixture(null, false, false, false, [reward]);
+    button(f.picker("x"), "Ваша колода · Собрать колоду").onClick();
+    const tabs = element(f.edit(), n => n.props["aria-label"] === "Сборка");
+    elements(tabs, n => n.type === "button")[1].props.onClick();
+    button(f.edit(), "Идеи сборок").onClick();
+    button(f.ideas(), "Примерить в сборке 2").onClick();
+    assert.equal(button(f.edit(), label)["aria-pressed"], true);
+    button(f.edit(), "Сыграть").onClick();
+    const { trial, close } = element(f.dialog(), n => n.type === "trial").props;
+    assert.ok(trial.combo.solution.some(step => step.card === reward));
+    close();
+    assert.equal(readProgressOperations(f.storage).length, 0);
+    button(f.edit(), "Сохранить сборку").onClick();
+    const { choices, index } = catalog.battlePresets(f.restored(), "x", "basic");
+    assert.equal(index, 1);
+    assert.deepEqual(choices[0], builds.starter("basic"));
+    assert.ok(choices[1].flat().includes(reward));
+    assert.ok(!choices[1].flat().includes(old));
+    assert.equal(readProgressOperations(f.storage).length, 1);
+  }
+});
+
+test("back from ideas keeps manual work and discard after applying an idea leaves storage untouched", () => {
+  const f = fixture(null, true);
+  for (let i = 0; i < 2; i++) button(f.picker("x"), "Ваша колода · Следующая колода").onClick();
+  button(f.picker("x"), "Ваша колода · Собрать колоду").onClick();
+  button(f.edit(), "Шаг").onClick();
+  button(f.edit(), "Центр").onClick();
+  button(f.edit(), "Заменить «Шаг»").onClick();
+  button(f.edit(), "Идеи сборок").onClick();
+  button(f.ideas(), "Искра → Вспышка").onClick();
+  button(f.ideas(), "Сыграть связку").onClick();
+  const { trial, close } = element(f.dialog(), n => n.type === "trial").props;
+  assert.equal(trial.deck, "fire");
+  assert.deepEqual(trial.build[0], ["spark", "brand", "step", "center", "rim"]);
+  close();
+  assert.equal(button(f.ideas(), "Искра → Вспышка")["aria-pressed"], true);
+  f.back();
+  assert.equal(button(f.edit(), "Центр")["aria-pressed"], true);
+  button(f.edit(), "Идеи сборок").onClick();
+  button(f.ideas(), "Примерить в сборке 1").onClick();
+  f.back();
+  button(f.edit(), "Закрыть без сохранения").onClick();
+  assert.equal(readProgressOperations(f.storage).length, 0);
+  assert.deepEqual(f.restored(), catalog.battleCollection([]));
+});
+
+test("one idea saved for O survives a failed write and preserves both X and the other slot", () => {
+  const f = fixture(null, false, false, true);
+  const before = catalog.battleCollection([]);
+  const initial = catalog.battlePresets(before, "o", "echo");
+  button(f.picker("o"), "Bot or friend · Build deck").onClick();
+  button(f.edit(), "Build ideas").onClick();
+  const tabs = element(f.ideas(), n => n.props["aria-label"] === "Build ideas");
+  elements(tabs, n => n.type === "button")[1].props.onClick();
+  button(f.ideas(), "Try combo").onClick();
+  const { trial, close } = element(f.dialog(), n => n.type === "trial").props;
+  assert.deepEqual(trial.combo.solution.map(m => m.card), ["ring", "mirror"]);
+  close();
+  button(f.ideas(), "Try in build 1").onClick();
+  const store = f.storage.setItem;
+  f.storage.setItem = () => { throw Error("quota"); };
+  button(f.edit(), "Save build").onClick();
+  assert.equal(f.warning().props.role, "alert");
+  assert.deepEqual(f.restored(), before);
+  assert.equal(readProgressOperations(f.storage).length, 0);
+  f.storage.setItem = store;
+  button(f.edit(), "Save build").onClick();
+  assert.equal(readProgressOperations(f.storage).length, 1);
+  assert.deepEqual(catalog.loadout(f.restored(), "x"), catalog.loadout(before, "x"));
+  const saved = catalog.battlePresets(f.restored(), "o", "echo");
+  assert.deepEqual(saved.choices[1], initial.choices[1]);
+  assert.deepEqual(saved.choices[0], trial.build);
+});
+
 function openGuide(battle, en = false) {
   const page = createHookRuntime();
   const { duelText } = loadFrontendModule("app/components/game/duel/text.ts", {
     "../../../game/duel/cards": cards, "../../../game/duel/puzzles": puzzles, "../../../game/duel/builds": builds,
   });
   const { Guide } = loadFrontendModule("app/components/game/duel/Guide.tsx", {
+    "../../../game/duel/starter-ideas": ideasModule,
     react: page.react, "react/jsx-runtime": jsxRuntime, "./presentation": { useDuelUI: () => duelText(en) },
     "../../../game/duel/cards": cards, "../../../game/duel/puzzles": puzzles, "../../../game/duel/catalog": catalog,
     "../../../game/duel/combos": combos, "./ComboTrial": { ComboTrial: "trial" },
@@ -198,6 +306,34 @@ function openGuide(battle, en = false) {
   const pairButtons = () => elements(catalogPage(), n => n.props.className === "combo-pair");
   return { render, lessons, catalogPage, pairButtons };
 }
+
+test("the saved Storm pair stays on the deck chooser and at the top of the guide", () => {
+  const f = fixture();
+  for (let i = 0; i < 3; i++) button(f.picker("x"), "Ваша колода · Предыдущая колода").onClick();
+  button(f.picker("x"), "Ваша колода · Ток").onClick();
+  const tabs = element(f.edit(), n => n.props["aria-label"] === "Сборка");
+  elements(tabs, n => n.type === "button")[1].props.onClick();
+  button(f.edit(), "Идеи сборок").onClick();
+  button(f.ideas(), "Дуга → Цепь").onClick();
+  const report = () => element(f.ideas(), n => n.props.className === "lab-label" && n.props["aria-live"]).props.children.filter(Boolean).join("");
+  assert.match(report(), /9 → 10 \/ 10/);
+  button(f.ideas(), "Пробой → Провод").onClick();
+  assert.match(report(), /· 9 \/ 10/);
+  button(f.ideas(), "Дуга → Цепь").onClick();
+  button(f.ideas(), "Примерить в сборке 2").onClick();
+  button(f.edit(), "Сохранить сборку").onClick();
+  const sample = element(f.render(), n => n.props.className === "duel-try").props;
+  assert.equal(sample.children.join(""), "Попробовать · Дуга → Цепь");
+  sample.onClick();
+  const saved = element(f.render(), n => n.type === "trial").props.trial;
+  const { render, pairButtons } = openGuide(f.restored());
+  pairButtons()[0].props.onClick();
+  const { trial } = element(render(), n => n.type === "trial").props;
+  assert.equal(trial.combo, saved.combo);
+  assert.equal(trial.deck, "storm");
+  assert.ok(builds.sameBuild(trial.build, saved.build));
+  assert.equal(readProgressOperations(f.storage).length, 1);
+});
 
 test("the guide offers a Base pair in the active build when every elemental example would borrow a card", () => {
   for (const [deck, index, out, add, en] of [["ice", 0, "fall", "leap", false], ["air", 1, "wind", "swap", true]]) {
@@ -278,6 +414,42 @@ test("the guide rehearses every pair, identifies compatible saved builds and ret
   assert.equal(render().type, "game");
 });
 
+test("the builder carries shared cards into a new page and only deals new arrivals", () => {
+  const hooks = createHookRuntime();
+  const { useBuildMotion } = loadFrontendModule("app/components/game/duel/use-build-motion.ts", {
+    react: { ...hooks.react, useLayoutEffect: hooks.react.useEffect },
+  }, { document: { hidden: false }, window: { matchMedia: () => ({ matches: false }) } });
+  const entered = [], moved = [], stopped = [];
+  const card = (trick, left) => ({
+    dataset: { trick },
+    getAnimations: () => [{ animationName: "lab-deal", cancel: () => entered.push(trick) }],
+    getBoundingClientRect: () => ({ top: 100, bottom: 160, left, right: left + 50, width: 50, height: 60 }),
+    animate(frames) {
+      moved.push([trick, frames[0].translate]);
+      return { cancel() { stopped.push(trick); this.oncancel(); } };
+    },
+  });
+  const changes = {};
+  function show(page, cards) {
+    const motion = hooks.render(() => useBuildMotion(page, changes));
+    motion.tray({ querySelectorAll: () => cards });
+    hooks.commit();
+    return () => motion.tray(null);
+  }
+  const leave = show("0-1", [card("corner", 80), card("flank", 20)]);
+  assert.equal(moved.length, 0);
+  leave();
+  const dismiss = show("ideas-0", [card("corner", 20), card("aid", 80)]);
+  assert.deepEqual(entered, ["corner"]);
+  assert.deepEqual(moved, [["corner", "60px 0px"]]);
+  dismiss();
+  show("ideas-1", [card("flank", 20), card("aid", 80)]);
+  assert.deepEqual(entered, ["corner", "aid"]);
+  assert.deepEqual(stopped, ["corner"]);
+  assert.equal(moved.length, 1);
+  hooks.unmount();
+});
+
 test("the two cards take different paths between their previous slots and animations leave on teardown", () => {
   const hooks = createHookRuntime();
   const animations = [];
@@ -298,7 +470,7 @@ test("the two cards take different paths between their previous slots and animat
   let row = [card("step", 30), card("cut", 120), ...fixed];
   const mount = changes => {
     const motion = hooks.render(() => useBuildMotion("0-1", changes));
-    motion.tray.current = { querySelectorAll: () => row };
+    motion.tray({ querySelectorAll: () => row });
     hooks.commit();
     return motion;
   };

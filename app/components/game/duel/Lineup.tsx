@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { battlePresets, cardCollection, cardsInCollection, collectionId, isDeck, type BuildChange } from "../../../game/duel/catalog";
 import type { Deck, Trick } from "../../../game/duel/cards";
-import { comboFor, inBuild } from "../../../game/duel/combos";
+import { inBuild } from "../../../game/duel/combos";
+import { featuredCombo } from "../../../game/duel/starter-ideas";
 import type { Seat } from "../../../game/duel/presets";
 import type { useElementProgression } from "../hooks/useElementProgression";
 import { BackIcon } from "../Primitives";
@@ -63,7 +64,7 @@ export function Lineup({ progression, focus, onArchive, back, origin }: Props) {
   const open = cards.filter((kind) => owned.includes(kind)).length;
   const { choices, index } = battlePresets(battle, "x", seats.x);
   const build = choices[index];
-  const combo = comboFor(seats.x, undefined, build);
+  const combo = featuredCombo(seats.x, build);
   const playable = combo && inBuild(combo, build);
   return <div role={back ? "dialog" : undefined} aria-modal={back ? true : undefined}
     aria-label={back ? title : undefined} className={back ? "match-lineup" : undefined}>

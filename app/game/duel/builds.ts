@@ -65,6 +65,10 @@ export function sameBuild(a: Build, b: Build) {
   return a.every((row, i) => row.length === b[i]?.length && row.every((card, j) => card === b[i][j]));
 }
 
+export function sameCards(a: Build, b: Build) {
+  return a.every((row, i) => row.length === b[i].length && row.every(card => b[i].includes(card)));
+}
+
 export function validateBuild(deck: Deck, build: Build) {
   if (!Array.isArray(build) || build.length !== 2) throw new Error("Expected two card groups");
   for (const tier of [1, 2] as const) {

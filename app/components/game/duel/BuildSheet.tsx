@@ -27,16 +27,19 @@ export function BuildSheet({ seat, deck, focus, progression, nextMatch, close }:
   const { battle, busy, error, saveBuild } = progression;
   const [dirty, mark] = useState(false);
   const [leaving, confirm] = useState(false);
+  const [ideas, showIdeas] = useState(false);
   const [trial, practice] = useState<Trial | null>(null);
   const discard = () => close(false);
   function save(presets: Presets) {
     if (saveBuild({ seat, deck, presets })) close(true);
   }
   return <>
-    <Sheet title={deckName(deck)} wide covered={!!trial} back={() => dirty ? confirm(!leaving) : discard()}
+    <Sheet title={ideas ? (en ? "Ideas · " : "Идеи · ") + deckName(deck) : deckName(deck)} wide covered={!!trial}
+      back={() => ideas ? showIdeas(false) : dirty ? confirm(!leaving) : discard()}
       onClick={() => playSfx?.("click", .38)}>
       {nextMatch && <small>{en ? "For your next match" : "Для следующего матча"}</small>}
       <DeckEditor deck={deck} chill="card" initial={battlePresets(battle, seat, deck)} owned={battle.owned} saving={busy}
+        ideas={focus ? undefined : { open: ideas, show: showIdeas }}
         focus={focus} changed={() => mark(true)} exit={leaving ? { cancel: () => confirm(false), discard } : undefined}
         save={save} practice={practice} />
       {error && <BuildWarning />}

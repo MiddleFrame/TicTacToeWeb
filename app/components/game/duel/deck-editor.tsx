@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useDuelUI } from "./presentation";
 import type { Deck, Table, Trick } from "../../../game/duel/cards";
-import { groupOf, pool, replaceCard, ROUNDS, SLOTS, type Build, type Tier } from "../../../game/duel/builds";
+import { groupOf, pool, replaceCard, ROUNDS, sameCards, SLOTS, type Build, type Tier } from "../../../game/duel/builds";
 import { comboFor, inBuild } from "../../../game/duel/combos";
+import { featuredCombo, initialIdea } from "../../../game/duel/starter-ideas";
 import { openingOptions, previewSlot } from "../../../game/duel/opening";
 import { roundExperience } from "../../../game/element-progression";
 import { collectionId } from "../../../game/duel/catalog";
@@ -10,6 +11,7 @@ import { Sample } from "./ink";
 import type { Presets } from "../../../game/duel/presets";
 import type { Trial } from "./ComboTrial";
 import { useBuildMotion } from "./use-build-motion";
+import { BuildIdeas, openingLabel } from "./BuildIdeas";
 
 type Rows = Partial<Record<0 | 1, readonly Trick[]>>;
 
@@ -22,11 +24,12 @@ type Props = {
   saving?: boolean;
   changed?: () => void;
   practice?: (trial: Trial) => void;
+  ideas?: { open: boolean; show: (open: boolean) => void };
   exit?: { cancel: () => void; discard: () => void };
   save: (next: Presets) => void;
 };
 
-export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, changed, exit, practice }: Props) {
+export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, changed, exit, practice, ideas }: Props) {
   const { en, name, info, group, deckName } = useDuelUI();
   const [index, setIndex] = useState(initial.index);
   const [edits, setEdits] = useState<Partial<Record<0 | 1, Rows>>>({});
@@ -34,7 +37,8 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, c
   const [tier, setTier] = useState<Tier>(firstTier);
   const [slot, setSlot] = useState(() => previewSlot(deck, initial.choices[index], firstTier, focus));
   const [inspected, preview] = useState<Trick | null>(focus ?? null);
-  const page = index + "-" + tier;
+  const [idea, pick] = useState(0);
+  const page = exit ? "exit" : ideas?.open ? "ideas-" + idea : index + "-" + tier;
   const { tray, capture } = useBuildMotion(page, edits);
   function choice(i: 0 | 1): Build {
     const saved = initial.choices[i];
@@ -50,10 +54,10 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, c
   const shared = deck !== "basic" && ROUNDS.basic[tier - 1].cards.includes(card);
   const replacement = candidate && (!owned || owned.includes(candidate)) ? replaceCard(deck, build, tier, chosen, candidate) : null;
   const draft = replacement ?? build;
-  const combo = comboFor(deck, inspected ?? undefined, draft);
+  const combo = inspected ? comboFor(deck, inspected, draft) : featuredCombo(deck, draft);
   const ready = combo && inBuild(combo, draft);
   const cards = draft.flat();
-  const identical = choices[0].every((row, i) => row.every(item => choices[1][i].includes(item)));
+  const identical = sameCards(choices[0], choices[1]);
   const before = openingOptions(deck, build, tier);
   const opening = replacement ? openingOptions(deck, draft, tier) : before;
   const win = roundExperience(cards, "win");
@@ -103,14 +107,23 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, c
     <button className="lab-quiet" onClick={exit.discard}>{en ? "Discard changes" : "Закрыть без сохранения"}</button>
   </div>;
 
-  function locate(item: Trick) {
+  function locate(item: Trick, source = build) {
     const level = groupOf(deck, item);
     if (level === null) return;
-    const at = build[level - 1].indexOf(item);
+    const at = source[level - 1].indexOf(item);
     if (level !== tier || at !== -1) setSlot(Math.max(0, at));
     setTier(level);
     preview(item);
   }
+
+  if (ideas?.open && practice && owned) return <BuildIdeas deck={deck} build={build} index={index} practice={practice}
+    picked={idea} pick={pick} tray={tray}
+    saving={saving} owned={owned} apply={(next, highlight) => {
+      changed?.();
+      setEdits({ ...edits, [index]: { 0: next[0], 1: next[1] } });
+      locate(highlight, next);
+      ideas.show(false);
+    }} />;
 
   return <div className="lab-editor">
     <div className="lab-tabs" role="group" aria-label={en ? "Build" : "Сборка"}>
@@ -131,12 +144,15 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, c
       </button>}
     </div>}
     <div ref={tray} key={page} className="lab-page">
-      {practice ? <div className="lab-label" aria-live="polite">
-        {en ? "Open with a card" : "Первый ход картой"} · {before.playable !== opening.playable && before.playable + " → "}
-        {opening.playable} / {opening.total} {en ? "hands" : "рук"}
-      </div> : <div className="lab-label">{en ? "In deck" : "В колоде"} · {picked.length} / {SLOTS}</div>}
+      {practice ? openingLabel(en, before.playable, opening)
+        : <div className="lab-label">{en ? "In deck" : "В колоде"} · {picked.length} / {SLOTS}</div>}
       {row(picked, true)}
-      <div className="lab-label">{en ? "Available" : "Взять на замену"}</div>
+      <div className="lab-label">{en ? "Available" : "Взять на замену"}
+        {ideas && owned && practice && <button className="lab-ideas" onClick={() => {
+          pick(initialIdea(deck, build, owned));
+          ideas.show(true);
+        }}>{en ? "Build ideas" : "Идеи сборок"}</button>}
+      </div>
       {row(other, false)}
     </div>
     <div className="lab-card-text" aria-live="polite">
