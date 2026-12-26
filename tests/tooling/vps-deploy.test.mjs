@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 import { digest, packApplication, receiveApplication, stageApplication } from "../../vps/deploy/application.mjs";
+import { prepareRelease, readRelease } from "../../vps/deploy/web-history.mjs";
 
 function build(t) {
   const dir = mkdtempSync(join(tmpdir(), "tttp-build-"));
@@ -82,6 +83,98 @@ test("VPS receiver handles split transport and stops on a truncated or oversized
   assert.deepEqual(received, expected);
   assert.throws(() => stageApplication(received.subarray(0, -2), () => {}));
   await assert.rejects(receiveApplication(Readable.from([Buffer.alloc(8 * 1024 * 1024), Buffer.alloc(1)])), /Application size/);
+});
+
+test("an open tab can still import the last client's modules exactly one web update later", t => {
+  const release = (tag, previous, api = tag) => {
+    const dir = build(t);
+    writeFileSync(join(dir, "api/main.mjs"), JSON.stringify(api));
+    writeFileSync(join(dir, "web/index.html"), '<script src="/assets/app-' + tag + '.js"></script>');
+    writeFileSync(join(dir, "web/assets/app-" + tag + ".js"), 'import("./Deck-' + tag + '.js")');
+    writeFileSync(join(dir, "web/assets/Deck-" + tag + ".js"), tag);
+    writeFileSync(join(dir, "web/assets/Deck-" + tag + ".css"), "." + tag + "{}");
+    writeFileSync(join(dir, "web/assets/shared-a__b-c12.js"), "true");
+    writeFileSync(join(dir, "web/assets/extra-" + tag + ".woff2"), "font");
+    writeFileSync(join(dir, "web/assets/plain.js"), tag);
+    return packApplication(dir, previous);
+  };
+  const first = release("AAAA0001");
+  const second = release("BBBB0002", first);
+  assert.equal(gate("check", second).status, 0);
+  stageApplication(second, dir => {
+    const read = path => readFileSync(join(dir, path), "utf8");
+    assert.equal(read("web/assets/Deck-AAAA0001.js"), "AAAA0001");
+    assert.equal(read("web/assets/Deck-AAAA0001.css"), ".AAAA0001{}");
+    assert.equal(read("web/assets/app-AAAA0001.js"), 'import("./Deck-AAAA0001.js")');
+    assert.equal(read("web/assets/Deck-BBBB0002.js"), "BBBB0002");
+    assert.equal(read("web/index.html"), '<script src="/assets/app-BBBB0002.js"></script>');
+    assert.equal(read("web/assets/plain.js"), "BBBB0002");
+    assert.equal(read("api/main.mjs"), '"BBBB0002"');
+    assert.equal(existsSync(join(dir, "web/assets/extra-AAAA0001.woff2")), false);
+  });
+  assert.deepEqual(release("BBBB0002", second), second);
+  const apiOnly = release("BBBB0002", second, "updated");
+  stageApplication(apiOnly, dir => {
+    assert.equal(readFileSync(join(dir, "api/main.mjs"), "utf8"), '"updated"');
+    assert.ok(existsSync(join(dir, "web/assets/Deck-AAAA0001.js")));
+  });
+  const third = release("CCCC0003", apiOnly);
+  stageApplication(third, dir => {
+    for (const tag of ["BBBB0002", "CCCC0003"]) assert.ok(existsSync(join(dir, "web/assets/Deck-" + tag + ".js")));
+    assert.equal(existsSync(join(dir, "web/assets/Deck-AAAA0001.js")), false);
+  });
+});
+
+test("the sender retains only a matching active packet and rechecks the combined digest before deployment", t => {
+  const dist = build(t);
+  const dir = join(dist, "vps");
+  const history = join(dist, "vps-history");
+  const absent = "0".repeat(64);
+  cpSync(build(t), dir, { recursive: true });
+  const script = join(dir, "web/assets/Play-Dd11_A2b.js");
+  writeFileSync(script, "1");
+  const first = prepareRelease(dist, absent);
+  const active = digest(first.data);
+  assert.equal(first.found, false);
+  assert.deepEqual(first.data, packApplication(dir));
+  assert.equal(existsSync(history), false);
+  assert.throws(() => prepareRelease(dist, absent, absent), /exact build/);
+  assert.equal(existsSync(history), false);
+  assert.deepEqual(prepareRelease(dist, absent, active).data, first.data);
+  assert.deepEqual(readRelease(history, active), first.data);
+  rmSync(script);
+  writeFileSync(join(dir, "web/assets/Play-FA123456.js"), "2");
+  const next = prepareRelease(dist, active);
+  assert.equal(next.found, true);
+  assert.notDeepEqual(next.data, packApplication(dir));
+  assert.equal(readRelease(history, digest(next.data)), null);
+  assert.throws(() => prepareRelease(dist, absent, digest(next.data)), /exact build/);
+  assert.throws(() => prepareRelease(dist, active, digest(packApplication(dir))), /exact build/);
+  const nextId = digest(next.data);
+  assert.deepEqual(prepareRelease(dist, active, nextId).data, next.data);
+  assert.deepEqual(prepareRelease(dist, nextId, nextId).data, next.data);
+  assert.throws(() => readRelease(history, "../anything"), /Invalid release/);
+  writeFileSync(join(history, active + ".json"), next.data);
+  assert.throws(() => prepareRelease(dist, active), /mismatch/);
+  assert.deepEqual(prepareRelease(dist, nextId).data, next.data);
+});
+
+test("a reused immutable URL must still have the same bytes and previous files count against existing limits", t => {
+  const old = build(t);
+  const next = build(t);
+  const file = "web/assets/Deck-ABCxyz12.js";
+  writeFileSync(join(old, file), "ABC");
+  writeFileSync(join(next, file), "XYZ");
+  assert.throws(() => packApplication(next, packApplication(old)), /Conflicting/);
+  rmSync(join(next, file));
+  for (let i = 0; i < 397; i++) writeFileSync(join(next, "web/assets/s" + i + ".js"), "1");
+  assert.doesNotThrow(() => packApplication(next));
+  assert.throws(() => packApplication(next, packApplication(old)), /Invalid file list/);
+  const large = build(t);
+  writeFileSync(join(old, file), Buffer.alloc(3400000, 1));
+  writeFileSync(join(large, "web/assets/app-qwerty12.js"), Buffer.alloc(3200000, 2));
+  assert.doesNotThrow(() => packApplication(large));
+  assert.throws(() => packApplication(large, packApplication(old)), /Application size/);
 });
 
 const shell = process.platform === "win32" ? join(process.env.ProgramFiles, "Git/usr/bin/dash.exe") : "/bin/sh";

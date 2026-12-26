@@ -5,11 +5,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const policy = ["install.sh", "tttp.service", "tttp.conf"];
-const maxLength = 8 * 1024 * 1024;
+export const maxLength = 8 * 1024 * 1024;
 const maxFiles = 400;
 const root = dirname(fileURLToPath(import.meta.url));
 const required = ["api/main.mjs", "web/index.html"];
 const asset = /^web\/(?:assets|game)\/(?:[a-zA-Z0-9_-]+\/){0,6}[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.(?:css|js|png|jpg|svg|woff2|ogg)$/;
+const chunk = /^web\/assets\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*-[a-zA-Z0-9_-]{8}\.(?:js|css)$/;
 
 function allowed(name) {
   return typeof name === "string" && name.length < 220 && !name.includes("..") &&
@@ -26,7 +27,26 @@ export function digest(data) {
   return createHash("sha256").update(data).digest("hex");
 }
 
-export function packApplication(build) {
+function retainPreviousChunks(files, previous) {
+  const current = new Map(files.filter(([name]) => chunk.test(name)));
+  const missing = [];
+  const inherited = [];
+  let afterIndex = false;
+  for (const [name, bytes] of validate(previous)) {
+    if (name === "web/index.html") afterIndex = true;
+    if (!chunk.test(name)) continue;
+    const data = bytes.toString("base64");
+    if (current.has(name)) {
+      if (current.get(name) !== data) throw new Error("Conflicting web chunk");
+      if (!afterIndex) current.delete(name);
+    } else {
+      (afterIndex ? inherited : missing).push([name, data]);
+    }
+  }
+  files.push(...(missing.length || current.size ? missing : inherited));
+}
+
+export function packApplication(build, previous) {
   const files = [];
   let size = 0;
   function collect(name) {
@@ -46,6 +66,7 @@ export function packApplication(build) {
   if (!lstatSync(join(build, "api")).isDirectory()) throw new Error("Invalid API directory");
   collect("api/main.mjs");
   collect("web");
+  if (previous) retainPreviousChunks(files, previous);
   const packet = Buffer.from(JSON.stringify([fingerprint(), files]));
   validate(packet);
   return packet;
