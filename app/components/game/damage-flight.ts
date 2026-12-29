@@ -18,10 +18,10 @@ export function movesPiece(move?: Move): move is Move & { to: number } {
 
 export function duelTiming(count: number, move?: Move) {
   const lead = movesPiece(move) ? 295 : 200;
-  const gap = Math.min(42, Math.floor(240 / Math.max(1, count - 1)));
-  const hit = lead + 430;
+  const gap = Math.min(64, Math.floor(240 / Math.max(1, count - 1)));
+  const hit = lead + 500;
   const last = hit + Math.max(0, count - 1) * gap;
-  return { lead, gap, hit, last, finish: last + 88 };
+  return { lead, gap, hit, last, finish: last + 270 };
 }
 
 export function pendingDamage(gain: number, count: number, landed: number) {

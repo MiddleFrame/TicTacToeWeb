@@ -262,25 +262,42 @@ test("a round reward opens above the result and releases its controls on defer, 
     "./duel/text": { duelText: () => ({ name: key => cards.CARDS[key].name, deckName: deck => cards.DECKS[deck].name }) },
     "../../game/path-rewards": paths, "../../game/progression-copy": { progressionCopy },
     "../../game/localization": { useLocalization: () => ({ language: "ru" }) },
-    "./ElementProgress": { ElementProgress: () => null }, "./PathChoice": { PathChoice: () => null },
+    "./Image": { Image: () => null }, "./ElementProgress": { ElementProgress: () => null }, "./PathChoice": { PathChoice: () => null },
   });
   const passes = progression.initialPasses();
   passes.regular.xp = 7;
   const battle = catalog.battleCollection([]);
   const rewards = { cards: [], received: card => rewards.cards.push(card) };
-  let link, firstCard;
+  let link, firstCard, earned;
+  let accepted = false;
   const render = (automatic = false, collectionId = "regular", lineup) => {
     portal = null;
     const after = passes[collectionId].xp;
     const element = hooks.render(RoundExperience, {
       result: { awards: [{ collectionId, before: 0, after, amount: after }] },
-      progression: { passes, battle }, automatic, rewards, lineup,
+      progression: { passes, battle, take: () => accepted }, stage: "actions", wallet: 220, automatic, rewards, lineup,
     });
     hooks.commit();
-    link = React.Children.toArray(element.props.children).find(child => child.type === "button");
-    const content = React.Children.toArray(element.props.children).flatMap(row => React.Children.toArray(row.props.children));
-    firstCard = content.find(child => child.props?.collectionId)?.props.firstCard;
-    return content.find(child => child.type === "button");
+    const items = React.Children.toArray(element.props.children);
+    const claim = items.find(child => child.type === "button" && child.key.includes("$" + collectionId));
+    link = items.find(child => child.type === "button" && child !== claim);
+    earned = items.find(child => child.props.gained);
+    const award = { collectionId, before: 0, after, amount: after };
+    for (const stage of ["show", "fly", "land"]) {
+      const row = hooks.render(RoundExperience, { progression: { passes, battle }, stage, result: { awards: [award] }, wallet: 220, coins: 50 });
+      hooks.commit();
+      const tickets = React.Children.toArray(row.props.children);
+      const ticket = tickets.find(child => child.props.className === "outcome-award");
+      const coins = tickets.find(child => child.props.gained);
+      assert.equal(coins.props.landed, stage === "land");
+      assert.equal(coins.props.gained, 50);
+      assert.equal(coins.props.total, 220);
+      const progress = React.Children.toArray(ticket.props.children).find(child => child.props.className === "outcome-ticket").props.children[1];
+      assert.equal(progress.props.xp, stage === "land" ? after : 0);
+      firstCard = progress.props.firstCard;
+      assert.doesNotMatch(renderToStaticMarkup(row), /<button/);
+    }
+    return claim;
   };
   passes.ice.xp = 12;
   assert.equal(render(false, "ice"), undefined);
@@ -290,6 +307,17 @@ test("a round reward opens above the result and releases its controls on defer, 
   assert.equal(firstCard, false);
   delete passes.ice.practiceXp;
   const collection = battle.owned;
+  const empty = hooks.render(RoundExperience, { stage: "land", progression: { passes, battle }, result: { awards: [] } });
+  assert.equal(React.Children.toArray(empty.props.children).length, 0);
+  battle.owned = [...new Set([...collection, ...catalog.cardsInCollection("regular")])];
+  render().props.onClick({ currentTarget: trigger });
+  render();
+  assert.equal(earned, undefined);
+  accepted = true;
+  render().props.onClick({ currentTarget: trigger });
+  render();
+  assert.equal(earned.props.gained, 50);
+  assert.equal(earned.props.total, 220);
   battle.owned = [...new Set([...collection, ...catalog.cardsInCollection("ice")])];
   render(false, "ice");
   assert.equal(firstCard, false);

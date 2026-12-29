@@ -1,5 +1,5 @@
 import { findScoringCells, orthogonalNeighbours } from "../board-rules.ts";
-import { availableCards, current, other, type Card, type Move, type Table } from "./cards.ts";
+import { availableCards, current, other, remaining, type Card, type Move, type Table } from "./cards.ts";
 import {
   across, anchored, besideAlly, besideEnemies, edgeCount, group, jumps, landing, lane, neighbours, rays, square, squares, vacant,
 } from "./patterns.ts";
@@ -20,13 +20,13 @@ function singleTarget(table: Table, card: Card, at: number): boolean {
   switch (card) {
     case "bonfire": return empty && besideEnemies(table, at).length >= 2;
     case "socket": return empty && touchesPair(table.game, at);
-    case "center": return empty && edgeCount(at, size) === 0;
+    case "center": return empty && (table.rules === 2 || edgeCount(at, size) === 0);
     case "rim": return empty && edgeCount(at, size) === 1;
     case "aid": return empty && besideAlly(table.game, at);
     case "brand": return enemy && !table.burning.includes(at);
     case "flash": return enemy && (table.burning.includes(at) || touchesPair(table.game, at));
     case "fall": return empty && landing(table.game, at);
-    case "place": return empty || (current(table).hot && enemy && besideAlly(table.game, at));
+    case "place": return (table.rules !== 2 && empty) || (current(table).hot && enemy && besideAlly(table.game, at));
     case "thaw": return table.burning.includes(at) ? ally : enemy && besideAlly(table.game, at);
     case "frost": return empty && (table.growth !== "fixed" || board.some((cell, i) => i !== at && cell === null && !frozen[i]));
     case "anchor": return (ally && !anchored(table, at)) || (empty && edgeCount(at, size) === 2 && !besideAlly(table.game, at));
@@ -159,8 +159,13 @@ function cardMoves(table: Table, card: Card): Move[] {
 
 export function legalMoves(table: Table, card?: Card): Move[] {
   const cards = availableCards(table);
-  if (card) return cards.includes(card) ? cardMoves(table, card) : [];
-  return cards.flatMap((kind) => cardMoves(table, kind));
+  if (card && (card !== "place" || table.rules !== 2)) return cards.includes(card) ? cardMoves(table, card) : [];
+  const moves = cards.flatMap((kind) => cardMoves(table, kind));
+  if (table.rules === 2 && !moves.length && table.game.phase === "playing" && remaining(table) > 0 &&
+      !table.played.includes("reserve") && table.game.board.some((_, at) => vacant(table.game, at))) {
+    return [{ card: "place", at: -1 }];
+  }
+  return card ? moves.filter(move => move.card === card) : moves;
 }
 
 export function blockedByAnchor(table: Table, card: Card): boolean {

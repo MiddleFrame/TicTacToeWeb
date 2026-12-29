@@ -62,7 +62,7 @@ test("new elemental alternatives differ from the first build without replacing s
   const firstBuilds = {
     fire: [["spark", "brand", "corner", "step", "flank"], ["ember", "flash", "leap", "follow", "swap"]],
     ice: [["frost", "thaw", "center", "flank", "corner"], ["slide", "fall", "aid", "exchange", "swap"]],
-    storm: [["arc", "bolt", "step", "corner", "flank"], ["chain", "bridge", "leap", "aid", "swap"]],
+    storm: [["arc", "bolt", "step", "corner", "center"], ["chain", "bridge", "leap", "aid", "follow"]],
     air: [["crossing", "sail", "flank", "rim", "corner"], ["wind", "push", "follow", "leap", "swap"]],
     stone: [["anchor", "wall", "corner", "center", "flank"], ["slab", "block", "leap", "aid", "swap"]],
     echo: [["trace", "ring", "center", "corner", "flank"], ["mirror", "twins", "exchange", "follow", "swap"]],
@@ -83,7 +83,8 @@ test("new elemental alternatives differ from the first build without replacing s
     assert.notDeepEqual(second, original, deck);
     assert.ok(second.flat().filter(card => cardCollection(card) === deck).length >= 3, deck);
     assert.ok(second.flat().filter(card => !first.flat().includes(card)).length >= 2, deck);
-    const saved = { index: 1, choices: [first, original] };
+    const prior = deck === "storm" ? [["arc", "bolt", "step", "corner", "flank"], ["chain", "bridge", "leap", "aid", "swap"]] : first;
+    const saved = { index: 1, choices: [prior, original] };
     const lineup = { x: deck, o: deck, presets: { [seat]: { [deck]: saved } } };
     const restored = storedBattle([], { version: 1, lineup });
     assert.deepEqual(battlePresets(restored, seat, deck), saved);

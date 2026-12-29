@@ -13,6 +13,13 @@ import { openLeague } from "../../vps/league/service.mjs";
 const schema = readFileSync(new URL("../../vps/league/001.sql", import.meta.url), "utf8");
 const plain = loadout(battleCollection([]), "x");
 
+function basicOpening(match) {
+  const { kits } = match.recent.at(-1).table;
+  const card = kits[1].draw.cards.find(c => ["corner", "center", "rim"].includes(c));
+  assert.ok(card);
+  return { move: { card, at: card === "rim" ? 1 : 0 } };
+}
+
 function game(t, file) {
   let db;
   let league;
@@ -258,7 +265,7 @@ test("seats are private and server checks turn, deck, command and receipt across
   assert.equal(request(a, ticket).match.id, match.id);
   assert.equal(request(c, null, query).match, null);
   assert.throws(() => request(b, search(b)), /already-playing/);
-  const move = { move: { card: "place", at: 4 } };
+  const move = basicOpening(request(x).match);
   for (const outsider of [o,c]) assert.throws(() => request(outsider, order(outsider, match, move)), /stale-order/);
   assert.throws(() => request(x, order(x, match, { move: { card: "spark", at: 0 } })), /stale-order/);
   const first = order(x, match, move);
@@ -270,7 +277,7 @@ test("seats are private and server checks turn, deck, command and receipt across
   assert.deepEqual(view.recent[0].table.kits[1].pile, []);
   restart();
   assert.equal(request(x, first, query).match.step, 2);
-  assert.equal(request(o, null, query).match.recent[1].table.game.board[4], 1);
+  assert.equal(request(o, null, query).match.recent[1].table.game.board[move.move.at], 1);
   assert.throws(() => request(o, order(o, match, move)), /stale-order/);
   assert.throws(() => request(x, { ...order(x, match, { resign: true }), id: first.id }), /operation-conflict/);
   const resign = order(o, view, { resign: true });
@@ -369,7 +376,7 @@ test("weekly awards, XP, a lost reply and Glicko settlement commit together, wit
   restart();
   const logs = db.prepare("SELECT event FROM rank_events WHERE match=? ORDER BY step").all(gameOver.id).map(r => JSON.parse(r.event));
   const first = logs.shift();
-  let replay = startMatch(gameOver.id, first.start, first.seed, first.now);
+  let replay = startMatch(gameOver.id, first.start, first.seed, first.now, first.rules);
   for (const evt of logs) {
     replay = evt.clock ? runClock(replay, evt.now, evt.seed, evt.abandoned, evt.seen) :
       giveOrder(replay, evt.side, evt.order, evt.now, evt.roll);
@@ -385,12 +392,16 @@ test("weekly awards, XP, a lost reply and Glicko settlement commit together, wit
     const coins = win ? 100 : 50;
     assert.equal(match.awards.length, gameOver.rounds.length);
     assert.equal(match.result.coins, coins);
+    assert.equal(match.result.wallet, 100 + coins);
     assert.equal(profile.weekly.coins, coins);
     const total = gameOver.rounds.reduce((sum,winner) => sum + (winner === match.side ? 30 : winner ? 10 : 0), 0);
     const state = JSON.parse(db.prepare("SELECT state FROM element_progress WHERE user_id=?").get(actor.id).state);
     assert.equal(state.passes.regular.xp, total);
     assert.equal(db.prepare("SELECT coins FROM wallets WHERE user_id=?").get(actor.id).coins, 100 + coins);
     assert.deepEqual(db.prepare("SELECT balance_after FROM reward_ledger WHERE user_id=?").get(actor.id).balance_after, 100 + coins);
+    db.prepare("UPDATE wallets SET coins=coins-25 WHERE user_id=?").run(actor.id);
+    assert.equal(request(actor, null, { match: gameOver.id }).match.result.wallet, 100 + coins,
+      "a late reply shows this grant's balance even after spending on another device");
   }
 });
 
@@ -636,7 +647,7 @@ test("a late first outage grants one recovery window based on server contact, in
   assert.equal(request(x).profile.rank.games, 1);
   const log = db.prepare("SELECT event FROM rank_events WHERE match=? ORDER BY step").all(match.id).map(r => JSON.parse(r.event));
   const first = log.shift();
-  let replay = startMatch(match.id, first.start, first.seed, first.now);
+  let replay = startMatch(match.id, first.start, first.seed, first.now, first.rules);
   for (const event of log) replay = runClock(replay, event.now, event.seed, event.abandoned, event.seen);
   assert.equal(replay.finish, "timeout");
   assert.equal(replay.step, finish.step);
@@ -724,7 +735,7 @@ test("an unacknowledged seat left after a lost cancellation never creates a rank
   const { match } = request(b, search(b));
   const query = { view: "tick", match: match.id };
   request(b, null, query);
-  if (match.side === 1) request(b, order(b, match, { move: { card: "place", at: 4 } }));
+  if (match.side === 1) request(b, order(b, match, basicOpening(match)));
   advance(10_000);
   request(a, null, { view: "summary" });
   request(a, null, { ticket: ticket.id, view: "tick" });
@@ -784,4 +795,49 @@ test("deletion drops archives retained only for an erased player, keeping the su
   assert.deepEqual(history(), before);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM rank_matches").get().n, 50);
   assert.equal(db.prepare("PRAGMA foreign_key_check").get(), undefined);
+});
+
+test("live split-1 seasons pair each generation separately and keep the original rules across reconnection", t => {
+  const ctx = game(t);
+  const { db, request, search, a, b, c, order } = ctx;
+  const d = addPlayer(db, "four");
+  const legacy = "split-1";
+  const updated = "split-2";
+  const current = { rules: updated };
+  request(a);
+  db.prepare("UPDATE rank_seasons SET rules=?").run(legacy);
+  assert.equal(request(a).profile.rules, legacy);
+  assert.equal(request(b, null, current).profile.rules, updated);
+  const ticket = { ...search(a), rules: legacy };
+  assert.ok(request(a, ticket).queue);
+  assert.ok(request(b, search(b), current).queue);
+  ctx.advance(3000);
+  assert.equal(request(a).match, null);
+  assert.equal(request(b, null, current).match, null);
+  request(c, { ...search(c), rules: legacy });
+  request(d, search(d), current);
+  ctx.advance(2000);
+  const old = request(a).match;
+  const next = request(b, null, current).match;
+  assert.equal(old.id, request(c).match.id);
+  assert.equal(next.id, request(d, null, current).match.id);
+  assert.notEqual(old.id, next.id);
+  assert.equal(old.rules, legacy);
+  assert.equal(next.rules, updated);
+  const row = db.prepare("SELECT state FROM rank_matches WHERE id=?").get(old.id);
+  const state = JSON.parse(row.state);
+  delete state.table.rules;
+  for (const frame of state.recent) delete frame.table.rules;
+  db.prepare("UPDATE rank_matches SET state=? WHERE id=?").run(JSON.stringify(state), old.id);
+  ctx.restart();
+  const free = { move: { card: "place", at: 4 } };
+  const first = old.side === 1 ? a : c;
+  const revised = next.side === 1 ? b : d;
+  assert.equal(request(first, order(first, old, free)).match.step, 2);
+  assert.throws(() => request(revised, order(revised, next, free), current), /stale-order/);
+  const fresh = request(revised, null, current).match;
+  assert.equal(fresh.step, next.step);
+  assert.equal(fresh.recent[0].table.rules, 2);
+  assert.equal(request(revised, order(revised, fresh, basicOpening(fresh)), current).match.step, 2);
+  assert.equal(request(a, ticket).match.id, old.id);
 });

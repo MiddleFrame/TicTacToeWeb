@@ -58,7 +58,7 @@ test("both clients complete a simultaneous handshake before rendering and share 
   await first.clock.tickTimer();
   const a = first.render().link;
   const table = duel({ x: "basic", o: "echo", unlock: "split", match: true });
-  const command = { move: { card: "place", at: 0 } };
+  const command = { move: { card: "corner", at: 0 } };
   assert.equal(a.send(table, command), true);
   assert.equal(a.send(table, command), false);
   assert.equal(first.outbox.length, 3);
@@ -123,7 +123,7 @@ test("a peer leaving after sending the last action leaves it available for settl
   await second.clock.tickTimer();
   const a = first.render().link;
   const table = duel({ x: "basic", o: "echo", unlock: "split", match: true });
-  assert.equal(a.send(table, { move: { card: "place", at: 0 } }), true);
+  assert.equal(a.send(table, { move: { card: "corner", at: 0 } }), true);
   second.callbacks.onMessage(first.outbox.at(-1));
   second.callbacks.onSnapshot({ phase: "opponent-left", side: 2 });
   const b = second.render().link;

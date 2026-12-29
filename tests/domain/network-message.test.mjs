@@ -50,7 +50,8 @@ test("action indices are integers, and invalid, oversized or ambiguous commands 
   for (const command of [{ end: false }, { end: 1 }, { end: true, move: action.command.move }, null, {},
     ...[null, { card: "place" }, { card: "unknown", at: 1 }, { card: "reply", at: 0 }, { card: "place", at: 0, to: "5" },
       { card: "place", at: 0, to: null }, { card: "place", at: 0, hidden: 0 }, { card: "step", at: 0, to: -1 },
-      ...[{}, "0", true, null, NaN, -1, 1.1, 65536].map((at) => ({ card: "place", at }))].map(move => ({ move }))]) {
+      { card: "place", at: -1, to: 0 }, { card: "center", at: -1 },
+      ...[{}, "0", true, null, NaN, -2, 1.1, 65536].map((at) => ({ card: "place", at }))].map(move => ({ move }))]) {
     assert.equal(isNetworkMessage({ ...action, command }), false, JSON.stringify(command));
   }
   for (const command of [{ end: true }, { move: { card: "fuse", at: -1 } }, { move: { card: "leap", at: 30, to: 42 } }]) {

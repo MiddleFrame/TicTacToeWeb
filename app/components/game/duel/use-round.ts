@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { showTime } from "./show-time.ts";
 import type { PlaySound } from "../hooks/useGameAudio";
 import { duelTiming, flyingCells, movesPiece } from "../damage-flight.ts";
 import { finishTurn, play } from "../../../game/duel/battle.ts";
@@ -70,6 +71,7 @@ type Timeline = {
   effect: Round["effect"];
   elapsed: number;
   impacts: number;
+  sounded?: boolean;
 };
 
 function moveDuration(move?: Move) {
@@ -93,42 +95,41 @@ export function useMoveDelay(frame: Frame, active: boolean) {
   }, [frame]);
 }
 
-export function playSequence(track: Timeline, finish: () => void, hit: (count: number) => void, playSfx?: PlaySound, bot = false) {
+export function playSequence(track: Timeline, finish: () => void, hit: (count: number) => void, playSfx?: PlaySound, bot = false, surface: Element | null = null) {
   const count = flyingCells(track.frame.table).length;
-  const motion = duelTiming(count, track.frame.move);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const started = performance.now();
-  const timers = new Set<number>();
-  function schedule(ms: number, callback: () => void) {
-    const id = window.setTimeout(() => {
-      if (timers.delete(id)) callback();
-    }, Math.max(0, ms - track.elapsed));
-    timers.add(id);
-  }
-
   if (track.effect === "clear") {
-    if (!track.elapsed) playSfx?.("erase", .31);
-    for (let i = track.impacts + 1; i <= count; i++) {
-      if (reduced && i < count) continue;
-      schedule(reduced ? 60 : motion.hit + (i - 1) * motion.gap, () => {
-        track.impacts = i;
-        playSfx?.("impact", .46);
-        hit(i);
-      });
-    }
+    const motion = duelTiming(count, track.frame.move);
+    return showTime(surface, track, reduced ? 330 : motion.finish, /^(lab-flight|lab-impact|lab-hit-out|lab-travel|cross-ink|circle-ink)$/, finish, ms => {
+      if (!track.sounded) {
+        track.sounded = true;
+        playSfx?.("erase", .31);
+      }
+      const next = reduced ? ms >= 60 ? count : 0 : ms < motion.hit ? 0
+        : motion.gap ? Math.min(count, 1 + Math.floor((ms - motion.hit) / motion.gap)) : count;
+      if (next <= track.impacts) return;
+      track.impacts = next;
+      playSfx?.("impact", .46);
+      hit(next);
+    });
   }
   const pass = bot && (count || !track.frame.move) ? 90 : moveDuration(track.frame.move);
-  const stage = track.effect === "grow" ? 560 : track.effect === "clear" ? motion.finish : pass;
-  const brief = track.effect === "clear" || track.effect === "grow" ? 180 : 80;
-  schedule(reduced ? brief : stage, finish);
+  const duration = track.effect === "grow" ? reduced ? 180 : 560 : reduced ? 80 : pass;
+  const started = performance.now();
+  let active = true;
+  const timer = window.setTimeout(() => {
+    if (active) finish();
+    active = false;
+  }, Math.max(0, duration - track.elapsed));
   return () => {
+    active = false;
     track.elapsed += performance.now() - started;
-    timers.forEach((id) => window.clearTimeout(id));
-    timers.clear();
+    window.clearTimeout(timer);
   };
 }
 
 export function useRound(start: () => Table, active: boolean, strategy: Strategy, autoEnd: boolean, seed = "0", playSfx?: PlaySound, session?: MatchSession) {
+  const surface = useRef<HTMLElement>(null);
   const progress = useRef<Timeline | null>(null);
   const thinking = useRef<{ frame: Frame; elapsed: number } | null>(null);
   const [state, setState] = useState(() => initial(start));
@@ -164,7 +165,7 @@ export function useRound(start: () => Table, active: boolean, strategy: Strategy
     const finish = () => setState((now) => now.frame !== frame || now.effect !== phase ? now
       : effect ? { ...now, effect: null } : advance(now, { end: true }, !practice || phase !== "pass"));
     const hit = (hits: number) => setState((now) => now.frame === frame && now.effect === "clear" ? { ...now, hits } : now);
-    return playSequence(progress.current, finish, hit, playSfx, botTurn);
+    return playSequence(progress.current, finish, hit, playSfx, botTurn, surface.current);
   }, [active, botTurn, passing, effect, table, frame, phase, strategy, seed, playSfx, practice]);
 
   const delay = useMoveDelay(frame, active && !!peer);
@@ -208,7 +209,7 @@ export function useRound(start: () => Table, active: boolean, strategy: Strategy
 
   return {
     first: state.first, commands: state.commands,
-    ...state.frame, hits: state.hits, send, undo, waiting, viewing, passing, collecting: effect === "clear", growing: effect === "grow",
+    ...state.frame, surface, hits: state.hits, send, undo, waiting, viewing, passing, collecting: effect === "clear", growing: effect === "grow",
     canUndo: state.previous.length > 0, reset: () => setState(initial(start)),
   };
 }

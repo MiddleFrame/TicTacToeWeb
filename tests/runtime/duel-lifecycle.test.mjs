@@ -20,6 +20,7 @@ function game(table, { lesson = false, reduced = false, session } = {}) {
   const { window } = clock.globals;
   window.matchMedia = () => ({ matches: reduced });
   const { useRound } = loadFrontendModule("app/components/game/duel/use-round.ts", {
+    "./show-time.ts": loadFrontendModule("app/components/game/duel/show-time.ts", {}, clock.globals),
     "../../../game/game-presentation.ts": presentation, "../../../game/network-message.ts": network, "../../../game/duel/cards.ts": cards,
     react: hooks.react, "../damage-flight.ts": timing, "../../../game/duel/battle.ts": battle,
     "../../../game/duel/targets.ts": targets, "../../../game/duel/bot.ts": bot,
@@ -31,8 +32,17 @@ function game(table, { lesson = false, reduced = false, session } = {}) {
     return round;
   }
   async function step() {
-    await clock.tickTimer();
-    return render();
+    if (!clock.frames.size) {
+      await clock.tickTimer();
+      return render();
+    }
+    const before = render();
+    for (let n = 0; n < 150; n++) {
+      await clock.tickFrame();
+      const shown = render();
+      if (shown.collecting !== before.collecting || shown.hits !== before.hits) return shown;
+    }
+    throw new Error("Impact did not advance");
   }
 
   return { hooks, clock, render, step, audio };
@@ -80,7 +90,7 @@ test("hits follow the moving edge of the health bar and the final one carries ev
 test("the bot considers a forced finish once and returns a fresh hand within a simple turn", async () => {
   const start = battle.duel({ x: "basic", o: "basic", unlock: "split", deal: { seed: "3" } });
   const g = game(start);
-  g.render().send({ move: { card: "place", at: 4 } });
+  g.render().send({ move: { card: "center", at: 4 } });
   let round = g.render();
   const frames = [];
   for (let i=0; (round.waiting || round.passing) && i<15; i++) {
@@ -125,7 +135,7 @@ test("changing the plan at pause cancels the previous search and leaves both act
 test("a pause in bot thinking spends only the unfinished part of the reaction", async () => {
   const start = battle.duel({ x: "basic", o: "basic", unlock: "split", deal: { seed: "3" } });
   const g = game(start);
-  g.render().send({ move: { card: "place", at: 4 } });
+  g.render().send({ move: { card: "center", at: 4 } });
   g.render();
   await g.step();
   await g.step();
@@ -237,7 +247,8 @@ test("two actions spend cards in one hand, then exactly one new triple is dealt"
   second.send({ move: next });
   second.send({ move: next });
   const end = g.render();
-  assert.deepEqual(end.table.played, ["center", "place"]);
+  assert.equal(next.at, -1);
+  assert.deepEqual(end.table.played, ["center", "reserve"]);
   assert.deepEqual(dealt(end.table.kits[1]), dealt(t.kits[1]));
   assert.equal(end.passing, true);
   const botTurn = await g.step();
@@ -261,8 +272,9 @@ for (const reduced of [false, true]) {
     assert.equal(first.table.game.lastGain, 3);
     const partial = await g.step();
     assert.equal(partial.hits, reduced ? 3 : 1);
-    const old = [...g.clock.timers.values()][0].callback;
+    const old = [...g.clock.frames.values()][0];
     g.render(false);
+    assert.equal(g.clock.frames.size, 0);
     assert.equal(g.clock.timers.size, 0);
     old();
     assert.equal(g.render(false).hits, partial.hits);
@@ -342,6 +354,26 @@ test("duel input uses the release position, cancels drags and closes card detail
   assert.equal(clock.frames.size, 0);
   assert.equal(render().drag, null);
   assert.equal(drops.length, 1);
+  for (const action of ["read", "drag"]) {
+    next.onPointerDown(pointer(0));
+    if (action === "read") {
+      await clock.tickTimer();
+      assert.equal(render().inspect, "center");
+    } else {
+      next.onPointerMove(pointer(23));
+      await clock.tickFrame();
+      assert.equal(render().drag.card, "center");
+    }
+    render(false);
+    next.onLostPointerCapture(pointer(0));
+    next.onPointerUp(pointer(0));
+    const resumed = render();
+    assert.equal(resumed.inspect, null);
+    assert.equal(resumed.drag, null);
+    resumed.bind("center").onClick({ detail: 1 });
+    assert.deepEqual(selects, []);
+    assert.equal(drops.length, 1);
+  }
   next.onPointerDown(pointer(0));
   const read = [...clock.timers.values()][0].callback;
   hooks.unmount();
@@ -356,7 +388,7 @@ test("local Plus passes the device and a fresh hand to O, without production und
   const g = game(opening, { session: { mode: "local", viewer: 1 } });
   const first = g.render();
   assert.equal(first.viewing, 1);
-  first.send({ move: choice(opening, "place") });
+  first.send({ move: choice(opening) });
   assert.equal(g.render().canUndo, false);
   const second = await g.step();
   assert.equal(second.viewing, 2);
@@ -364,7 +396,7 @@ test("local Plus passes the device and a fresh hand to O, without production und
   assert.equal(second.canUndo, false);
   assert.equal(g.clock.timers.size, 0);
   assert.equal(dealt(second.table.kits[2]).length, 3);
-  second.send({ move: choice(second.table, "place") });
+  second.send({ move: choice(second.table) });
   assert.ok(g.render().passing);
   const third = await g.step();
   assert.equal(third.viewing, 1);
@@ -414,7 +446,7 @@ test("online peers resolve a voluntary pass and a two-action turn even when anim
   const oMoves = await o.step();
   assert.equal(oMoves.table.game.turn, 2);
   assert.equal(oMoves.waiting, false);
-  oMoves.send({ move: choice(oMoves.table, "place") });
+  oMoves.send({ move: choice(oMoves.table) });
   const second = o.render();
   assert.equal(remaining(second.table), 1);
   const target = targets.legalMoves(second.table)[0];
@@ -426,7 +458,7 @@ test("online peers resolve a voluntary pass and a two-action turn even when anim
   assert.deepEqual((await x.step()).table, second.table);
   await x.step();
   for (const g of [x, o]) {
-    while (g.clock.timers.size) await g.step();
+    while (g.clock.timers.size || g.clock.frames.size) await g.step();
   }
   const resumed = x.render();
   assert.equal(resumed.table.turnNumber, 3);
@@ -491,4 +523,106 @@ test("Photon orders queued during sleep play the two steps of a slide in sequenc
     g.hooks.unmount();
     assert.equal(g.clock.timers.size, 0);
   }
+});
+
+test("a delayed paint cannot run the final impact and remove the board in the same batch", async () => {
+  const start = battle.duel({ x: "basic", o: "basic", unlock: "split", match: true });
+  start.game.board[0] = start.game.board[1] = 1;
+  start.game.scores[1] = start.game.scoreToWin - 3;
+  const g = game(start);
+  g.render().send({ move: { card: "corner", at: 2 } });
+  assert.equal(g.render().collecting, true);
+  assert.equal(g.clock.timers.size, 0);
+  assert.equal(g.clock.frames.size, 1);
+  await g.clock.tickFrame(1600);
+  assert.equal(g.render().hits, 0);
+  let frame = g.render();
+  let elapsed = 0;
+  while (frame.hits < 3 && elapsed < 30) {
+    await g.clock.tickFrame(200);
+    frame = g.render();
+    elapsed++;
+  }
+  assert.equal(frame.hits, 3);
+  assert.ok(frame.collecting);
+  const old = [...g.clock.frames.values()][0];
+  g.render(false);
+  assert.equal(g.clock.frames.size, 0);
+  old(16000);
+  await g.clock.tickFrame(5000);
+  assert.ok(g.render().collecting);
+  await g.clock.tickFrame(150);
+  assert.ok(g.render().collecting);
+  for (let i = 0; i < 10; i++) await g.clock.tickFrame(50);
+  assert.equal(g.render().collecting, false);
+  assert.equal(g.clock.frames.size, 0);
+  g.hooks.unmount();
+  assert.equal(g.audio.filter(sound => sound === "impact").length, 3);
+});
+
+test("cell hold suppresses the matching tap, guards stale gestures, and leaves the next tap and keyboard usable", async () => {
+  const hooks = createHookRuntime();
+  const clock = createAnimationClock();
+  const events = Object.assign(new EventTarget(), clock.globals.window, { innerHeight: 640 });
+  const doc = new EventTarget();
+  const { useCellHold } = loadFrontendModule("app/components/game/duel/use-hand.ts", {
+    react: hooks.react, "../../../game/card-interaction": interaction,
+  }, { ...clock.globals, document: doc, window: events });
+  const table = battle.duel({ x: "echo", o: "stone" });
+  const taps = [];
+  const render = (enabled = true, state = table) => {
+    const input = hooks.render(() => useCellHold(state, enabled, at => taps.push(at)));
+    hooks.commit();
+    return input;
+  };
+  const button = { setPointerCapture() {}, getBoundingClientRect: () => ({ top: 410 }) };
+  const event = { pointerId: 5, isPrimary: true, button: 0, currentTarget: button, clientX: 80, clientY: 123 };
+  const release = cell => {
+    cell.onPointerUp({ ...event, type: "pointerup" });
+    cell.onLostPointerCapture({ ...event, type: "lostpointercapture" });
+    cell.onClick({ detail: 1 });
+  };
+  const cell = render().bind(1);
+  cell.onPointerDown(event);
+  assert.equal(render().reading, null);
+  assert.equal([...clock.timers.values()][0].duration, 420);
+  cell.onPointerMove({ ...event, type: "pointermove", clientX: 84 });
+  await clock.tickTimer();
+  assert.equal(render().reading.at, 1);
+  assert.equal(render().reading.above, false);
+  release(cell);
+  assert.equal(render().reading, null);
+  assert.deepEqual(taps, []);
+  const next = render().bind(2);
+  next.onPointerDown(event);
+  cell.onBlur();
+  release(next);
+  assert.deepEqual(taps, [2]);
+  for (const stop of ["blur", "pagehide", "visibilitychange", "tttp-app-pause", "pointermove", "pointercancel", "lostpointercapture", "disabled", "change"]) {
+    cell.onPointerDown(event);
+    const late = [...clock.timers.values()][0].callback;
+    if (stop === "disabled") render(false);
+    else if (stop === "change") render(true, { ...table });
+    else if (stop === "pointermove") cell.onPointerMove({ ...event, type: stop, clientX: 95 });
+    else if (stop === "pointercancel") cell.onPointerCancel({ ...event, type: stop });
+    else if (stop === "lostpointercapture") cell.onLostPointerCapture({ ...event, type: stop });
+    else (stop === "visibilitychange" ? doc : events).dispatchEvent(new Event(stop));
+    late();
+    assert.equal(clock.timers.size, 0, stop);
+    assert.equal(render().reading, null, stop);
+    release(cell);
+    assert.deepEqual(taps, [2], stop);
+  }
+  cell.onKeyDown({ code: "KeyI", currentTarget: button, preventDefault() {} });
+  assert.equal(render().reading.above, true);
+  cell.onKeyDown({ key: "Escape" });
+  assert.equal(render().reading, null);
+  cell.onClick({ detail: 0 });
+  assert.deepEqual(taps, [2, 1]);
+  cell.onPointerDown(event);
+  const old = [...clock.timers.values()][0].callback;
+  hooks.unmount();
+  old();
+  assert.equal(clock.timers.size, 0);
+  assert.equal(hooks.writesAfterUnmount(), 0);
 });

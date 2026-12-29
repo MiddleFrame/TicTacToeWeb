@@ -1,21 +1,21 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { showTime } from "./show-time";
 import { extraDamage } from "../../../game/duel/battle";
-import { RESULT_PRESENTATION_MS, ONLINE_ROUND_ADVANCE_MS } from "../../../game/round-transition";
-import type { Player } from "../../../game/engine";
+import { RESULT_PRESENTATION_MS, ONLINE_ROUND_PAUSE_MS } from "../../../game/round-transition";
 import type { RoundProgressResult } from "../hooks/useRoundProgression";
-import { ResultAnimation, RoundProgress } from "../GameOverlays";
+import { ResultAnimation } from "../GameOverlays";
 import { BackIcon, Figure } from "../Primitives";
 import { motionWindow } from "../window-motion";
 import { presetsFor, type Options, type Seat } from "../../../game/duel/presets";
 import { DECKS, dealt, deckList, type Deck, type Table } from "../../../game/duel/cards";
-import { useDuelUI } from "./presentation";
+import { useDuelUI, type ResultStage } from "./presentation";
 import { duelText } from "./text";
 import { Sample, Sign } from "./ink";
 
 export type Page = "pause" | "options" | "lessons" | "rules" | "variants" | "looks";
 
 export function damageText(table: Table, en: boolean, total = false) {
-  const { name } = duelText(en);
+  const { name } = duelText(en, undefined, table.rules ?? 1);
   const card = table.bonusSource;
   const gain = table.game.lastGain;
   const extra = table.bonus ? extraDamage(table.lastCells.length) : 0;
@@ -29,11 +29,11 @@ export function damageText(table: Table, en: boolean, total = false) {
   return cells + (extra ? " + " + extra + " за сбор" : " урона") + (card ? " + 1 за «" + name(card) + "»" : "") + survived;
 }
 
-export function Sheet({ title, children, back, wide = false, result = false, onClick, intro, covered }: {
+export function Sheet({ title, children, back, wide = false, result = false, onClick, intro, covered, stage, brief, panel }: {
   title: string; children: ReactNode; back?: () => void; wide?: boolean; result?: boolean; onClick?: () => void; intro?: ReactNode;
-  covered?: boolean;
+  covered?: boolean; stage?: ResultStage; brief?: boolean; panel?: RefObject<HTMLElement | null>;
 }) {
-  const { en } = useDuelUI();
+  const { en, active } = useDuelUI();
   useEffect(() => {
     if (!back || covered) return;
     function escape(e: KeyboardEvent) {
@@ -44,8 +44,9 @@ export function Sheet({ title, children, back, wide = false, result = false, onC
   }, [back, covered]);
 
   return <div {...motionWindow(result ? "result" : "pause")} className="modal-backdrop lab-cover" inert={covered}
-    style={intro ? { "--result-duration": RESULT_PRESENTATION_MS + "ms" } as CSSProperties : undefined}>
-    <section className={"pause-modal lab-sheet" + (wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={title}
+    data-outcome={stage} data-brief={brief || undefined} data-resting={!active || undefined}
+    style={intro ? { "--result-duration": (brief ? 720 : RESULT_PRESENTATION_MS) + "ms" } as CSSProperties : undefined}>
+    <section ref={panel} className={"pause-modal lab-sheet" + (wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={title}
       onClickCapture={event => { if (event.currentTarget.contains(event.target as Node)) onClick?.(); }}>
       {intro}
       <h2>{back && <button className="lab-back" onClick={back} aria-label={en ? "Back" : "Назад"}><BackIcon /></button>}{title}</h2>
@@ -115,25 +116,79 @@ function NextHand({ next }: { next: Table }) {
   const local = session?.mode === "local";
   const viewer = local ? next.game.turn : session?.viewer ?? 1;
   const first = next.game.turn === 1 ? "X" : "O";
-  const opening = next.secondStart === "empty"
-    ? en ? "Start on an empty board." : "Начнёте с пустого поля."
-    : en ? "One mark each in the center." : "В центре уже будет по одной фигуре.";
-  const title = local ? (en ? "First hand · " : "Первая рука · ") + first : en ? "Your opening hand" : "Ваша первая рука";
+  const title = local ? (en ? "First hand · " : "Первая рука · ") + first : en ? "Opening hand" : "Первая рука";
+  const firstMove = local ? (en ? "First move " : "Ходит ") + first : next.game.turn === viewer
+    ? en ? "You start" : "Ходите вы" : session?.peer ? en ? "They start" : "Начнёт соперник" : en ? "Bot starts" : "Начнёт бот";
   return <>
-    <p>{next.round === 2 ? (en ? "Tier II only. " : "Дальше только II уровень. ") + opening
-      : en ? "Both tiers in hand. Two actions in any order." : "В руке оба уровня. Два действия в любом порядке."}</p>
+    <p>{firstMove} · {next.round === 2 ? en ? "Tier II" : "Карты II уровня" : en ? "Two actions" : "Два действия"}</p>
     <div className="lab-upcoming" role="group" aria-label={title}>
       {dealt(next.kits[viewer]).map((card, i) => <span key={card} data-motion-anchor={"duel-card-" + i}><Sample viewing={viewer} card={card} />{name(card)}</span>)}
     </div>
-    <small>{title}{!local && " · "}{!local && (next.game.turn === viewer ? en ? "You go first" : "Ходите вы" : session?.peer ? en ? "They go first" : "Начнёт соперник" : en ? "Bot goes first" : "Ходит бот")}</small>
   </>;
 }
 
-export function RoundMark({ winner }: { winner: Player | null }) {
-  return <div className="lab-round-mark" aria-hidden="true">
-    {winner !== 2 && <Figure player={1} />}
-    {winner !== 1 && <Figure player={2} />}
+type OutcomeProps = {
+  title: string;
+  nextTitle: string;
+  intro: ReactNode;
+  game: Table["game"];
+  pending?: boolean;
+  onAdvance?: () => void;
+  onPresented?: () => void;
+  receipt?: (stage: ResultStage) => ReactNode;
+  children: ReactNode;
+};
+
+export function Outcome({ title, nextTitle, intro, game, pending, onAdvance, onPresented, receipt, children }: OutcomeProps) {
+  const { active, playSfx } = useDuelUI();
+  const [stage, setStage] = useState<ResultStage>("show");
+  const panel = useRef<HTMLElement>(null);
+  const elapsed = useRef({ stage, elapsed: 0 });
+  const callbacks = useRef({ onAdvance, onPresented });
+  useEffect(() => { callbacks.current = { onAdvance, onPresented }; }, [onAdvance, onPresented]);
+  const hasReceipt = !!receipt;
+  const auto = !!onAdvance;
+  const more = game.phase === "round-over";
+  const actions = stage === "actions";
+
+  useEffect(() => {
+    if (!active || (actions && !auto)) return;
+    if (elapsed.current.stage !== stage) elapsed.current = { stage, elapsed: 0 };
+    const seen = elapsed.current;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (actions) {
+      let open = true;
+      const timer = window.setTimeout(() => {
+        if (open) callbacks.current.onAdvance?.();
+        open = false;
+      }, ONLINE_ROUND_PAUSE_MS);
+      return () => {
+        open = false;
+        window.clearTimeout(timer);
+      };
+    }
+    const ms = pending ? 4000 : stage === "show" ? reduced ? 0 : more ? 1000 : 1160
+      : stage === "fly" ? 1210 : reduced ? 1600 : 820;
+    const names = stage === "show" ? /^(result-|ink-line|lift-sticker)/ : stage === "fly" ? /^prize-(in|flight)$/ : /^prize-bank$/;
+    return showTime(panel.current, seen, ms, names, () => {
+      if (pending || stage === "land") {
+        callbacks.current.onPresented?.();
+        setStage("actions");
+      } else setStage(stage === "show" && !reduced && hasReceipt ? "fly" : "land");
+    });
+  }, [actions, active, auto, more, pending, stage, hasReceipt]);
+
+  const score = !game.singleRound && <div className="outcome-score" aria-label={"X " + game.roundWins[1] + ", O " + game.roundWins[2]}>
+    <Figure player={1} small /> {game.roundWins[1]} – {game.roundWins[2]} <Figure player={2} small />
   </div>;
+  if (actions) return <Sheet key="actions" title={nextTitle} result stage={stage} onClick={() => playSfx?.("click", .38)}>
+    {!more && score}
+    {children}
+  </Sheet>;
+  return <Sheet key="result" panel={panel} title={title} result intro={intro} stage={stage} brief={more}>
+    {score}
+    {receipt?.(stage)}
+  </Sheet>;
 }
 
 export function Finish({ table, progress, next, index, success, advance, rematch, swapMode, retry, choose }: {
@@ -145,66 +200,52 @@ export function Finish({ table, progress, next, index, success, advance, rematch
   const local = session?.mode === "local";
   const online = session?.mode === "online";
   const puzzle = index === undefined ? null : lesson(index);
-  const { lastGain, gameWinner, phase, roundWinner, roundWins, singleRound } = table.game;
+  const { lastGain, gameWinner, phase, roundWinner } = table.game;
   const more = phase === "round-over";
   const closed = session?.peer?.closed;
   const canAdvance = !progress?.pending && !progress?.failed;
-  const proceed = useRef(advance);
-  useEffect(() => { proceed.current = advance; }, [advance]);
-  useEffect(() => {
-    if (!online || !more || closed || !canAdvance) return;
-    let active = true;
-    const timer = window.setTimeout(() => {
-      if (active) proceed.current();
-      active = false;
-    }, ONLINE_ROUND_ADVANCE_MS);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [online, more, closed, canAdvance]);
   const last = index !== undefined && index + 1 === exercises.lessonRange(index).end;
   const leaveLesson = onMenu ? en ? "All combos" : "Все связки" : en ? "Back" : "Назад";
   const winner = more ? roundWinner : gameWinner;
-  const title = puzzle
-    ? success ? en ? "Well played!" : "Получилось!" : en ? "Try again" : "Ещё попытка"
-    : !winner ? en ? "Draw" : "Ничья"
+  if (puzzle) return <Sheet title={success ? en ? "Well played!" : "Получилось!" : en ? "Try again" : "Ещё попытка"}
+    result onClick={() => playSfx?.("click", .38)}>
+    {winner && <Figure player={winner} className="lab-solved" />}
+    {lastGain > 0 && <strong>{success && lastGain < puzzle.health
+      ? puzzle.health + (en ? " damage this turn" : " урона за ход") : damageText(table, en, true)}</strong>}
+    <p>{success ? puzzle.lesson : puzzle.tip}</p>
+    <button className="primary-button" onClick={success ? advance : retry}>
+      {success ? last ? leaveLesson : en ? "Next" : "Дальше" : en ? "Retry" : "Повторить"}
+    </button>
+    {(!success || !last) && <button className="secondary-button" onClick={swapMode}>{leaveLesson}</button>}
+    {!onMenu && <button className="lab-quiet" onClick={choose}>{en ? "Choose combo" : "Выбрать приём"}</button>}
+    {onMenu && <button className="lab-quiet" onClick={onMenu}>{en ? "Main menu" : "Главное меню"}</button>}
+  </Sheet>;
+  const title = !winner ? en ? "Draw" : "Ничья"
     : local ? (winner === 1 ? "X" : "O") + (more ? en ? " wins the round" : " берёт раунд" : en ? " wins!" : " побеждает!")
     : winner === viewer ? more ? en ? "Round won!" : "Раунд за вами!" : en ? "Victory!" : "Победа!"
     : online ? more ? en ? "Round lost" : "Раунд за соперником" : en ? "Defeat" : "Поражение"
     : more ? en ? "Round lost" : "Раунд за ботом" : en ? "Bot wins" : "Бот победил";
-  const intro = puzzle ? null : more ? <RoundMark winner={winner} />
-    : <ResultAnimation tone={!winner ? "draw" : local || winner === viewer ? "victory" : "defeat"} winner={winner} />;
-  return <Sheet title={title} result intro={intro} onClick={() => playSfx?.("click", .38)}>
-    {puzzle && winner && <Figure player={winner} className="lab-solved" />}
-    {!singleRound && (onMenu ? <RoundProgress game={table.game} /> : <strong>Счёт матча {roundWins[1]} — {roundWins[2]}</strong>)}
-    {progress && session?.experience(progress, roundWinner === null, online && more, !more)}
-    {lastGain > 0 && <strong>{puzzle && success && lastGain < puzzle.health
-      ? puzzle.health + (en ? " damage this turn" : " урона за ход") : damageText(table, en, true)}</strong>}
-    {puzzle ? <p>{success ? puzzle.lesson : puzzle.tip}</p> : !lastGain && <p>{en
-      ? "The board is full. Remaining health decides the outcome." : "Поле заполнено. Исход определило оставшееся здоровье."}</p>}
-    {puzzle ? <>
-      <button className="primary-button" onClick={success ? advance : retry}>
-        {success ? last ? leaveLesson : en ? "Next" : "Дальше" : en ? "Retry" : "Повторить"}
-      </button>
-      {(!success || !last) && <button className="secondary-button" onClick={swapMode}>{leaveLesson}</button>}
-      {!onMenu && <button className="lab-quiet" onClick={choose}>{en ? "Choose combo" : "Выбрать приём"}</button>}
-    </> : more && closed ? <p>{closedTitle(closed, en)}</p> : more ? <>
-      {next?.unlock === "split" && <NextHand next={next} />}
+  const heading = more && closed ? closedTitle(closed, en) : more ? (en ? "Round " : "Раунд ") + (table.round + 1) : title;
+  const experience = (stage: ResultStage) => progress && session?.experience(progress, roundWinner === null, online && more, !more, stage);
+  return <Outcome title={title} nextTitle={heading} game={table.game}
+    intro={<ResultAnimation tone={!winner ? "draw" : local || winner === viewer ? "victory" : "defeat"} winner={winner} />}
+    pending={progress?.pending} onAdvance={online && more && !closed && canAdvance ? advance : undefined}
+    receipt={session && !progress?.failed && !progress?.unverified ? experience : undefined}>
+    {more && !closed && next?.unlock === "split" && <NextHand next={next} />}
+    {more && !closed ? <>
       {progress?.failed ? <button className="secondary-button" onClick={advance}>{en ? "Continue without XP" : "Продолжить без опыта"}</button>
-        : online ? canAdvance && <small>{en ? "Next round starts automatically" : "Следующий раунд начнётся автоматически"}</small>
-        : <button className="primary-button" disabled={!canAdvance} onClick={advance}>{en ? "Round" : "Раунд"} {table.round + 1}</button>}
+        : online ? canAdvance && <small>{en ? "Starts automatically" : "Начнётся автоматически"}</small>
+        : <button className="primary-button" disabled={!canAdvance} onClick={advance}>{en ? "Start round" : "Начать раунд"}</button>}
       {!session && <button className="lab-quiet" onClick={choose}>{en ? "New match" : "Новый матч"}</button>}
-    </> : !online && <>
+    </> : !more && !online && <>
       <button className="primary-button" onClick={rematch}>{en ? "Rematch" : "Реванш"}</button>
-      <small>{session ? en ? "New deal, other player goes first" : "Новая раздача, первым ходит другой игрок"
-        : en ? "Same deals, other player goes first" : "Те же раздачи, первым ходит другой игрок"}</small>
       <button className="secondary-button" onClick={advance}>{en ? "Play again" : "Сыграть ещё"}</button>
       {!session && <>
         <button className="secondary-button" onClick={choose}>{en ? "New match" : "Новый матч"}</button>
         <button className="lab-quiet" onClick={swapMode}>{en ? "Combos" : "Связки"}</button>
       </>}
     </>}
+    {experience("actions")}
     {onMenu && <button className="lab-quiet" onClick={onMenu}>{en ? "Main menu" : "Главное меню"}</button>}
-  </Sheet>;
+  </Outcome>;
 }

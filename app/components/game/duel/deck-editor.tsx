@@ -136,7 +136,7 @@ export function DeckEditor({ deck, chill, initial, save, owned, focus, saving, c
     </div>
     {combo && <div className="lab-pair" role="group" aria-label={en ? "Try this combo" : "Связка из тренировки"}>
       {(ready || !practice) && <b>{ready ? en ? "Combo" : "Связка" : en ? "Example" : "Пример"}</b>}
-      {combo.solution.map(({ card: item }) => item === "place" ? <span key={item}>X</span> : <button key={item}
+      {combo.solution.map(({ card: item }) => item === "place" ? <span key={item}>{en ? "Capture" : "Захват"}</span> : <button key={item}
         onClick={() => locate(item)} data-missing={!cards.includes(item) || undefined}
         aria-label={(en ? "Find " : "Найти ") + name(item)}>{name(item)}</button>)}
       {practice && <button className="lab-try" onClick={() => practice({ deck, build: draft, combo })}>

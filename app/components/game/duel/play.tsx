@@ -39,7 +39,7 @@ export function Play({ start, visible, paused, strategy, seed, index, ...props }
   const round = useRound(start, running, strategy, index === undefined && !props.example, seed, playSfx, session);
   const { table } = round;
   const progress = useRoundProgression(table.game, session, session && seed ? {
-    v: 1, seed, round: table.round, first: round.first, viewer: session.viewer, opponent: session.opponent, commands: round.commands,
+    v: table.rules ?? 1, seed, round: table.round, first: round.first, viewer: session.viewer, opponent: session.opponent, commands: round.commands,
   } : undefined);
   return <PlaySurface {...props} visible={visible} paused={paused} round={round} index={index} progress={progress} />;
 }
@@ -54,10 +54,10 @@ type SurfaceProps = Omit<PlayProps, "start" | "strategy" | "seed"> & {
 
 export function PlaySurface({ round, progress, visible, paused, index, example, open, swapMode, prepare, advance, rematch,
   previewLooks, clock, blocked }: SurfaceProps) {
-  const { active: foreground, en, name, info, deckName, direct, need, lesson, playSfx, session, league, exercises } = useDuelUI();
+  const { active: foreground, en, name, info, deckName, direct, need, lesson, playSfx, session, league, exercises } = useDuelUI(round.table.rules ?? 1);
   const { lessonRange, nextClue, solved } = exercises;
   const running = foreground && visible && !paused;
-  const { table, waiting, passing, collecting, growing, move } = round;
+  const { table, waiting, passing, collecting, growing, move, surface, hits, canUndo } = round;
   const viewing = round.viewing ?? 1;
   const local = session?.mode === "local";
   const mark = (text: string) => viewing === 1 ? text : text.replace(/\b[XO]\b/g, (letter) => letter === "X" ? "O" : "X");
@@ -66,6 +66,7 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
   const [hint, showHint] = useState(!!example);
   const [notice, tell] = useState("");
   const split = table.unlock === "split";
+  const modern = table.rules === 2;
   const range = lessonRange(index ?? 0);
   const puzzle = index === undefined ? null : lesson(index);
   const practice = !!puzzle || !!example;
@@ -74,7 +75,7 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
   const peer = session?.peer;
   const locked = !running || done || waiting || passing || collecting || growing || !!peer?.closed || !!blocked;
   const cue = useDuelCues(round, running, practice, playSfx);
-  const wins = (side: 1 | 2) => table.game.roundWins[side] - Number(collecting && round.hits < flyingCells(table).length && table.game.roundWinner === side);
+  const wins = (side: 1 | 2) => table.game.roundWins[side] - Number(collecting && hits < flyingCells(table).length && table.game.roundWinner === side);
   const available = availableCards(table);
   const mine = table.kits[viewing];
   const opponent = table.kits[other(viewing)];
@@ -83,13 +84,21 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
     [example, index, table, nextClue]);
   const stuck = practice && !done && !clue;
   const after = table.played.length > 0;
+  const special = modern && !waiting && table.game.turn === viewing ? legalMoves(table, "place")[0] : undefined;
+  const reserve = special?.at === -1;
+  const spentReserve = modern && !waiting && table.played.includes("reserve");
+  const capture = !!special && !reserve;
+  const captureName = en ? "Capture" : "Захват";
+  const randomName = en ? "Random" : "Наугад";
+  const actionName = (card: Card | "reserve") => card === "reserve" ? randomName
+    : card !== "place" ? name(card) : !modern ? "X" : captureName;
   const input = useHand({
-    enabled: !locked, select, drop: (card, at) => act(card, at, null),
+    enabled: !locked, select, reserve, drop: (card, at) => act(card, at, null),
     canDrop: (card, at) => legalMoves(table, card).some((m) => m.at === at),
   });
   const dragging = input.drag?.card;
   const choosing = dragging ?? picked;
-  const active = choosing ?? (!locked && (mine.hot || (hint && clue?.card === "place")) && available.includes("place") ? "place" : null);
+  const active = choosing ?? (!modern && !locked && (mine.hot || (hint && clue?.card === "place")) && available.includes("place") ? "place" : null);
   const guided = !locked && !practice && session?.mode === "bot" && session.tips?.enabled;
   const from = dragging ? null : source;
   const forecast = guided || (example && hint && !locked);
@@ -106,20 +115,25 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
   }
   const next = table.game.phase === "round-over" && !collecting && !paused ? prepare?.(table) : undefined;
   const moves = active ? legalMoves(table, active) : [];
-  const askCard = hint && clue && clue.card !== "place" && !choosing ? clue.card : null;
+  const askCard = hint && clue && (modern || clue.card !== "place") && !choosing ? clue.card : null;
   const hintMove = hint && active === clue?.card ? clue : null;
   const suggested = from === null ? hintMove?.at : from === hintMove?.at ? hintMove.to : undefined;
   const targets = finish ? [...finish.keys()] : askCard ? [] : suggested !== undefined && suggested >= 0 ? [suggested]
       : moves.flatMap((m) => from === null ? [m.at] : m.at === from && m.to !== undefined ? [m.to] : []);
   const cards: Card[] = split || table.game.turn === 2 ? dealt(mine) : hand(table);
+  const deal = league ? cards.join("-") : mine.draw?.choice;
+  if (reserve || spentReserve) cards.push("place");
   if (!split && (table.game.turn === 2 || !table.played.includes("place"))) cards.unshift("place");
   const usable = new Set(locked ? [] : cards.filter((card) => legalMoves(table, card).length));
+  if (capture && !locked) usable.add("place");
   const selecting = !!(picked || (hint && !example) || notice);
   const optional = !practice && after && !locked;
   const free = !waiting && legalMoves(table, "breeze").length > 0;
   const left = remaining(table);
 
   function describe(card: Card) {
+    if (card === "place" && reserve) return en ? "No other move. Tap to place X in a random empty cell. Costs one action."
+      : "Других ходов нет. Нажмите, чтобы поставить X на случайную свободную клетку. Стоит одно действие.";
     const note = frozen === card ? en ? "Frozen until the end of your turn. " : "Карта во льду до конца вашего хода. " : "";
     const text = note + info(card, split, table.chill);
     if (card === "place" && mine.hot) return text + (en ? " Replace an adjacent O or ice." : " Теперь можно заменить чужой знак или лёд рядом с X по прямой.");
@@ -156,7 +170,7 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
     playSfx?.("click", .26);
     if (picked !== card) {
       if (split && !usable.has(card)) return tell(unavailable(card));
-      if (card === "fuse" && usable.has(card)) act(card, -1);
+      if ((card === "fuse" || (card === "place" && reserve)) && usable.has(card)) act(card, -1);
       else {
         pick(card);
         showHint(hint && card === clue?.card);
@@ -187,7 +201,11 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
   }
 
   function tap(at: number) {
-    if (askCard) return;
+    if (askCard || locked) return;
+    if (modern && !picked) {
+      if (!reserve) tell(en ? "Choose a card first." : "Сначала выберите карту.");
+      return;
+    }
     if (split && !picked && table.played.includes("place")) return tell(en ? "You placed X already. Choose a card." : "X уже поставлен. Выберите карту.");
     act(picked ?? "place", at);
   }
@@ -196,9 +214,13 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
     if (growing) return en ? "Board expanded to " + table.game.size + " × " + table.game.size + ". Keep playing." : table.game.lastAction + ". Раунд продолжается.";
     if (collecting) return damageText(table, en);
     if (done) return "";
-    if (waiting) return move ? name(move.card) : "";
+    if (waiting) {
+      if (modern && move?.card === "place") return move.at === -1 ? randomName : captureName;
+      return move ? name(move.card) : "";
+    }
     if (passing) return table.repeated !== null ? en ? "Echo restored a mark." : "Эхо вернуло фигуру." : "";
     if (notice && !dragging) return notice;
+    if (!reserve && askCard === "place") return en ? "Choose Capture." : "Нажмите «Захват».";
     if (askCard) return en ? "Choose " + name(askCard) + "." : "Выберите карту «" + name(askCard) + "».";
     if (from !== null) {
       if (picked === "spark") return en ? "Take the adjacent empty corner." : "Поставьте X в соседний свободный угол.";
@@ -212,7 +234,7 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
     }
     if (stuck) return en ? "One move is not enough. Undo and try again." : "Одним действием уже не успеть. Верните ход.";
     if (hint && puzzle && clue && (!dragging || dragging === clue.card)) {
-      if (after && clue.at >= 0) return en ? "Play " + name(clue.card) + " on the marked cell." : "Сыграйте карту «" + name(clue.card) + "» на выделенной клетке.";
+      if (after && clue.at >= 0) return en ? "Use " + actionName(clue.card) + " on the marked cell." : "Примените «" + actionName(clue.card) + "» на выделенной клетке.";
       return puzzle.tip;
     }
     if (active && !moves.length) return unavailable(active);
@@ -220,10 +242,11 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
     if (active === "slab") return mine.anchor === null
       ? en ? "Anchor one corner of an empty 2 × 2 square." : "Поставьте опору в углу пустого квадрата 2 × 2."
       : en ? "Move the anchor to an empty 2 × 2 square." : "Перенесите опору в пустой квадрат 2 × 2.";
+    if (reserve && (!active || active === "place")) return en ? "No targets. Tap Random to place X." : "У карт нет цели. Нажмите «Наугад», чтобы поставить X.";
     if (active === "place" && mine.hot) return en ? "Take O or ice beside X." : "Можно занять O или лёд рядом с X.";
     if (active === "corner" && mine.find) return en ? "Take the corner to draw an advanced card next turn." : "Займите угол и получите сложную карту на следующий ход.";
     if (active) {
-      if (guided && hasScoreBonus(active)) return direct(active) + (en ? " +1 damage if you score." : " +1 урон за сбор.");
+      if (guided && hasScoreBonus(active) && active !== "center" && modern) return direct(active) + (en ? " +1 damage if you score." : " +1 урон за сбор.");
       return direct(active);
     }
     if (example) {
@@ -234,10 +257,11 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
     if (puzzle) return after && clue ? direct(clue.card) : puzzle.guide;
     if (after && split) {
       if (follow) {
-        const label = (card: Card) => card === "place" ? "X" : name(card);
-        const pair = label(table.played[0]) + " → " + label(follow.card);
+        const pair = actionName(table.played[0]) + " → " + actionName(follow.card);
         return pair + (en ? " · up to " + follow.gain + " damage on action 2." : " · до " + follow.gain + " урона вторым действием.");
       }
+      if (modern) return capture ? en ? "Use Capture or play a second card." : "Выберите «Захват» или вторую карту."
+        : en ? "Play a second card or end your turn." : "Сыграйте вторую карту или завершите ход.";
       if (table.played.includes("place")) return en ? "You can play one more card." : "Можно сыграть ещё карту.";
       return usable.size ? en ? "Choose a card or place X." : "Выберите карту или поставьте X." : direct("place");
     }
@@ -247,22 +271,30 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
     if (mine.echo && !table.game.board[mine.echo.at] && !table.game.frozen[mine.echo.at]) return en ? "Play an Echo card to restore X on the trace." : "Карта Эха вернёт X на свободный след.";
     if (allowance(table) < turnLimit(table)) return "Иней уменьшил лимит на одну карту.";
     if (split) {
+      if (follow) {
+        const win = table.game.scores[viewing] + follow.gain >= table.game.scoreToWin;
+        const card = actionName(follow.card);
+        return win ? en ? card + " can win the round." : "С помощью «" + card + "» можно выиграть раунд."
+          : en ? card + " can deal " + follow.gain + " damage." : "«" + card + "» · до " + follow.gain + " урона.";
+      }
+      if (capture) return en ? "Choose Capture to take O or ice beside X." : "«Захват» заменит O или лёд рядом с X.";
       if (finish) return en ? "Complete the line with X to win the round." : "Поставьте X в ряд, чтобы выиграть раунд.";
       if (threats) return threats.length === 1
         ? en ? "O needs one more mark. Block the line in the circle." : "Боту не хватает одного O. Можно перекрыть ряд в кружке."
         : en ? "O can score in several places. Block one line." : "Бот может собрать несколько рядов. Можно перекрыть один.";
-      if (!usable.size) return en ? "No card targets. Place X in an empty cell." : "У карт нет цели. Поставьте X на свободную клетку.";
+      if (!usable.size && !modern) return en ? "No card targets. Place X in an empty cell." : "У карт нет цели. Поставьте X на свободную клетку.";
       if (bonus && advice?.decisive) return en ? name(bonus) + " gives +1 for the line. Enough to win the round."
         : "«" + name(bonus) + "» даст +1 за ряд. Этого хватит для победы в раунде.";
       if (bonus) return en ? "Finish the line with " + name(bonus) + " for 1 extra damage."
         : "Замкните ряд картой «" + name(bonus) + "». Бонус за сбор +1.";
       if (guided && table.turnNumber <= 2) {
-        if (table.round === 1) return en ? "Line up 3 X marks for 3 damage. Tap a cell or a card." : "3 X в ряд наносят 3 урона. Нажмите на поле или карту.";
+        if (table.round === 1) return en ? "Line up 3 X marks for 3 damage. Choose a card." : "3 X в ряд наносят 3 урона. Выберите карту.";
         if (table.round === 2) return en ? "Tier II only. Tap a card to see its targets." : "Сейчас только карты II. Нажмите на карту, чтобы увидеть цели.";
-        return en ? "Two actions. Play two cards, or one card and an X." : "Два действия. Сыграйте две карты или карту и X.";
+        return en ? "Two actions. Play up to two cards." : "Два действия. Можно сыграть две карты.";
       }
       if (guided && table.round === 1 && table.turnNumber <= 4) return en ? "A fresh hand each turn. Hold a card to read it."
         : "Каждый ход новая тройка. Зажмите карту, чтобы прочесть её.";
+      if (modern) return table.turnNumber <= 2 ? en ? "Choose a card. Hold a cell to inspect it." : "Выберите карту. Чтобы изучить клетку, зажмите её." : "";
       if (table.turnNumber <= 2) return en ? "Tap the board for X or pick a card." : "Нажмите на поле для X или выберите карту.";
     }
     if (table.turnNumber <= 2 && allowance(table) > 1) return "В этот ход можно сыграть до " + left + " карт.";
@@ -292,19 +324,20 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
     open(page);
   }
 
-  const title = example ? <strong>{example.solution.map(m => name(m.card)).join(" → ")}</strong> : puzzle ? <button className="lab-quiet" onClick={() => menu("lessons")}>
+  const title = example ? <strong>{example.solution.map(m => actionName(m.card)).join(" → ")}</strong> : puzzle ? <button className="lab-quiet" onClick={() => menu("lessons")}>
     {puzzle.title} <small>{(index ?? 0) - range.start + 1} / {range.end - range.start}</small>
   </button> : <span>{deckName(opponent.deck)}{opponent.hot ? en ? " · Fuse" : " · Запал" : ""}{clock}</span>;
 
   return <>
     <main {...motionWindow("battle")} data-looks={previewLooks.join(" ")} data-resting={!running || undefined} inert={!running || (done && !collecting)}
       data-trial={example ? "" : undefined} className={"unity-game-shell lab-game" + (waiting ? " opponent-turn" : "")}>
-      <section className="unity-game-stage">
-        <button className="lab-undo" aria-label={en ? "Undo" : "Отменить"} disabled={!round.canUndo && !selecting} onClick={undo}><BackIcon /></button>
+      <section ref={surface} className="unity-game-stage">
+        <button className="lab-undo" aria-label={en ? "Undo" : "Отменить"} disabled={!canUndo && !selecting} onClick={undo}><BackIcon /></button>
         {example ? <button className="lab-quiet trial-back" onClick={swapMode}>{en ? "Back" : "Назад"}</button>
           : <button className="unity-pause-button" aria-label={league ? en ? "Match menu" : "Меню матча" : en ? "Pause and menu" : "Пауза и меню"} onClick={() => menu("pause")} />}
         <Board viewing={viewing} table={table} targets={targets} gains={preview ?? finish} threats={threats} source={from} hover={input.drag?.hoverIndex} card={active} move={move} cue={cue}
-          collecting={collecting} hits={round.hits} growing={growing} disabled={locked} onCell={tap} heading={title} text={mark(message())} />
+          collecting={collecting} hits={hits} growing={growing} disabled={locked}
+          readable={running && !done && !passing && !collecting && !growing && !input.drag && !input.inspect} onCell={tap} heading={title} text={mark(message())} />
         <section className="unity-controls">
           <div className="lab-round">
             {example ? <strong>{en ? "Practice · Round 3" : "Проба · Раунд 3"}</strong> : puzzle ? <strong>{deckName(mine.deck)}</strong> : <>
@@ -312,9 +345,11 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
               {!table.game.singleRound && <span className="lab-score" aria-label={"X " + wins(1) + ", O " + wins(2)}>
                 <Figure small player={1} />{wins(1)} – {wins(2)}<Figure small player={2} />
               </span>}
-              {split && !session && !league ? <button className="lab-quiet" onClick={() => menu("options")}>{deckName(mine.deck)}</button>
+              {capture ? null : split && !session && !league ? <button className="lab-quiet" onClick={() => menu("options")}>{deckName(mine.deck)}</button>
                 : <span>{local && (viewing === 1 ? "X · " : "O · ")}{deckName(mine.deck)}</span>}
             </>}
+            {capture && <button className="lab-quiet lab-capture" disabled={locked} aria-pressed={active === "place"}
+              onClick={() => select("place")}>{captureName}</button>}
           </div>
           {stuck ? <button className="unity-end-turn" onClick={undo}>{en ? "Undo move" : "Вернуть ход"}</button> : practice
             ? <button className="unity-end-turn" disabled={locked} aria-pressed={hint}
@@ -324,13 +359,13 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
                 : left === 0 ? "" : en ? left + (left === 1 ? " action" : " actions") : split ? left + (left === 1 ? " действие" : " действия")
                   : left === 1 ? "Одна карта" : "До " + left + " карт"}</span>}
         </section>
-        <Hand key={viewing} viewing={viewing} hint={askCard ?? follow?.card ?? bonus} discarding={!waiting && passing && !collecting && !growing} opening={table.turnNumber === 1}
-          deal={league ? cards.join("-") : mine.draw?.choice} spent={split && table.game.turn === viewing ? table.played : []}
-          deck={split ? mine.deck : undefined} cards={cards} hot={mine.hot} input={input} picked={active} describe={(card) => mark(describe(card))} frozen={frozen}
+        <Hand key={viewing} viewing={viewing} label={card => split && card === "place" ? randomName : name(card)} hint={reserve ? "place" : askCard ?? follow?.card ?? bonus} discarding={!waiting && passing && !collecting && !growing} opening={table.turnNumber === 1}
+          deal={deal} spent={split && table.game.turn === viewing ? table.played : []}
+          deck={split ? mine.deck : undefined} cards={cards} hot={mine.hot && !reserve} input={input} picked={active} describe={(card) => mark(describe(card))} frozen={frozen}
           allowed={(card) => usable.has(card)} locked={locked} />
       </section>
     </main>
-    {!league && done && !collecting && !paused && (example ? <TrialResult example={example} table={table} success={success}
+    {!league && done && !collecting && !paused && (example ? <TrialResult example={example} table={table} actions={table.played.map(actionName).join(" → ")} success={success}
       close={swapMode} retry={() => { clear(); showHint(true); round.reset(); }} />
       : <Finish table={table} progress={progress} next={next} index={index} success={success} advance={() => advance(next)}
       rematch={rematch} swapMode={swapMode} retry={() => { clear(); round.reset(); }}
@@ -338,16 +373,16 @@ export function PlaySurface({ round, progress, visible, paused, index, example, 
   </>;
 }
 
-function TrialResult({ example, table, success, close, retry }: {
-  example: Combo; table: Table; success: boolean; close: () => void; retry: () => void;
+function TrialResult({ example, table, actions, success, close, retry }: {
+  example: Combo; table: Table; actions: string; success: boolean; close: () => void; retry: () => void;
 }) {
-  const { en, name } = useDuelUI();
+  const { en } = useDuelUI();
   const won = table.game.gameWinner === 1;
   const total = example.health + table.game.scores[1] - table.game.scoreToWin;
   const last = table.game.lastGain;
   const title = success ? en ? "Well played!" : "Получилось!" : won ? en ? "Another solution!" : "Другое решение!" : en ? "Try again" : "Ещё попытка";
   return <Sheet result title={title}>
-    <strong>{table.played.map(name).join(" → ")}</strong>
+    <strong>{actions}</strong>
     <p>{!won ? total + " / " + example.health + (en ? " damage" : " урона")
       : last < total ? [total - last, last].join(" + ") + " = " + total + (en ? " damage" : " урона")
       : damageText(table, en, true)}</p>

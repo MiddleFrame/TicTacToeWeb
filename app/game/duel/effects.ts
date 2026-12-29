@@ -1,6 +1,6 @@
 import { findScoringCells, placeFigure, type GameState } from "../engine.ts";
 import { current, other, type Kit, type Move, type Table } from "./cards.ts";
-import { besideEnemies, group, lane, square } from "./patterns.ts";
+import { besideEnemies, edgeCount, group, lane, square, vacant } from "./patterns.ts";
 
 export function withKit(table: Table, changes: Partial<Kit>): Table {
   return { ...table, kits: { ...table.kits, [table.game.turn]: { ...current(table), ...changes } } };
@@ -12,7 +12,15 @@ function clearLines(game: GameState, extra: number[] = []): GameState {
   return clearingCells.length ? { ...game, clearingCells, phase: "clearing" } : game;
 }
 
-function movePiece(game: GameState, move: Move, to: number) {
+function beyond(size: number, at: number, to: number) {
+  const dx = Math.sign(to % size - at % size);
+  const dy = Math.sign(Math.floor(to / size) - Math.floor(at / size));
+  const x = to % size + dx;
+  return x < 0 || x >= size ? -1 : to + dy * size + dx;
+}
+
+function movePiece(table: Table, move: Move, to: number) {
+  const { game } = table;
   const { card, at } = move;
   const board = [...game.board];
   if (card === "slide") {
@@ -31,7 +39,15 @@ function movePiece(game: GameState, move: Move, to: number) {
     if (card === "wind" && board[at] === null && row.some((i) => game.board[i] === other(game.turn))) board[at] = game.turn;
     return clearLines({ ...game, board });
   }
-  board[at] = ["swap", "crossing", "pivot", "exchange"].includes(card) ? board[to] : null;
+  const swap = card === "swap" || card === "pivot" || card === "exchange";
+  board[at] = swap || card === "crossing" ? board[to] : null;
+  if (table.rules === 2) {
+    if ((card === "step" || card === "leap") && edgeCount(to, game.size) === 2) board[at] = game.turn;
+    if (swap) {
+      const extra = beyond(game.size, at, to);
+      if (vacant(game, extra)) board[extra] = game.turn;
+    }
+  }
   board[to] = null;
   if (card !== "ram") return placeFigure({ ...game, board }, to);
   const frozen = { ...game.frozen };
@@ -144,13 +160,25 @@ function directedMove(table: Table, move: Move, to: number): Table {
   }
   const moved = card === "wind" || card === "gale" ? lane(game.size, at, to) : [at, to];
   const burning = table.burning.filter((i) => !moved.includes(i));
-  const next = { ...table, burning, game: movePiece(game, move, to) };
+  const next = { ...table, burning, game: movePiece(table, move, to) };
   return card === "wisp" ? { ...next, burning: ignite(next, besideEnemies(next, to)) } : next;
+}
+
+function reinforce(table: Table, card: "corner" | "follow", at: number): Table {
+  const { game } = table;
+  const { board, turn, size } = game;
+  const opposite = board.length - 1 - at;
+  const extra = card === "corner" ? vacant(game, opposite) ? [opposite] : []
+    : besideEnemies(table, at).filter(i => board[beyond(size, at, i)] === turn);
+  const next = [...board];
+  for (const cell of extra) next[cell] = turn;
+  return { ...table, burning: table.burning.filter(i => !extra.includes(i)), game: placeFigure({ ...game, board: next }, at) };
 }
 
 export function changeBoard(table: Table, move: Move): Table {
   const { card, at, to } = move;
   const { game } = table;
+  if (table.rules === 2 && (card === "corner" || card === "follow")) return reinforce(table, card, at);
   if (["trace", "ring", "chord", "note", "mirror", "twins", "copy", "axis"].includes(card)) return echo(table, move);
   if (card === "socket") return conduct(table, at, at);
   if (card === "chain" || card === "bridge") return conduct(table, at, to);

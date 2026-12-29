@@ -47,7 +47,7 @@ function fixture(focus = null, afterMatch = false, reduce = false, en = false, e
     ...deps, "./presentation": { useDuelUI: () => ({ ...duelText(en), onMenu: () => visits.push("menu") }) },
     "./ink": { Sample: "card" }, "../window-motion": { motionWindow: () => ({}) }, "../Primitives": {},
   };
-  const dialogDeps = { ...common, react: page.react, "../../../game/duel/presets": presets,
+  const dialogDeps = { ...common, "./show-time": {}, react: page.react, "../../../game/duel/presets": presets,
     "../../../game/duel/battle": battleRules,
     "../GameOverlays": {}, "../../../game/round-transition": {}, "./text": { duelText } };
   const dialogs = load("dialogs.tsx", dialogDeps);
@@ -255,7 +255,7 @@ test("back from ideas keeps manual work and discard after applying an idea leave
   for (let i = 0; i < 2; i++) button(f.picker("x"), "Ваша колода · Следующая колода").onClick();
   button(f.picker("x"), "Ваша колода · Собрать колоду").onClick();
   button(f.edit(), "Шаг").onClick();
-  button(f.edit(), "Центр").onClick();
+  button(f.edit(), "Фигура").onClick();
   button(f.edit(), "Заменить «Шаг»").onClick();
   button(f.edit(), "Идеи сборок").onClick();
   button(f.ideas(), "Искра → Вспышка").onClick();
@@ -266,7 +266,7 @@ test("back from ideas keeps manual work and discard after applying an idea leave
   close();
   assert.equal(button(f.ideas(), "Искра → Вспышка")["aria-pressed"], true);
   f.back();
-  assert.equal(button(f.edit(), "Центр")["aria-pressed"], true);
+  assert.equal(button(f.edit(), "Фигура")["aria-pressed"], true);
   button(f.edit(), "Идеи сборок").onClick();
   button(f.ideas(), "Примерить в сборке 1").onClick();
   f.back();
@@ -525,7 +525,7 @@ test("the first Core reward leaves room for a different build and previews the l
   assert.equal(duplicate().length, 1);
   assert.equal(button(f.edit(), "Шаг")["aria-pressed"], true);
   assert.match(report(), /10 \/ 10/);
-  button(f.edit(), "Угол").onClick();
+  button(f.edit(), "Углы").onClick();
   assert.match(report(), /10 → 9 \/ 10/);
   duplicate()[0].props.onClick();
   assert.equal(button(f.edit(), "Косая")["aria-pressed"], true);
@@ -647,7 +647,7 @@ test("inspecting a locked card cannot equip it, and an interrupted save keeps th
   assert.ok(locked["data-locked"]);
   locked.onClick();
   assert.equal(elements(f.edit(), n => n.props.className === "primary-button").length, 0);
-  button(f.edit(), "Центр").onClick();
+  button(f.edit(), "Фигура").onClick();
   button(f.edit(), "Заменить «Шаг»").onClick();
   const write = f.storage.setItem;
   f.storage.setItem = () => { throw Error("quota"); };
@@ -696,7 +696,7 @@ test("refreshing the other build while editing keeps the local card and the newl
   for (let n = 0; n < 2; n++) button(f.picker("x"), "Ваша колода · Следующая колода").onClick();
   button(f.picker("x"), "Ваша колода · Собрать колоду").onClick();
   button(f.edit(), "Шаг").onClick();
-  button(f.edit(), "Центр").onClick();
+  button(f.edit(), "Фигура").onClick();
   button(f.edit(), "Заменить «Шаг»").onClick();
   const other = f.refresh("x", "fire");
   button(f.edit(), "Сохранить сборку").onClick();

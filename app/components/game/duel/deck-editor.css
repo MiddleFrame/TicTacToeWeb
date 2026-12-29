@@ -48,7 +48,7 @@
   box-shadow: 1px 3px var(--ink), 0 0 0 2px #a5bace80;
 }
 .lab-deck-edit:active { transform: translateY(2px); }
-.lab-game .lab-round .lab-quiet { text-decoration: underline; text-underline-offset: 3px; min-height: 36px; padding: 0; font-size: 13px; }
+.lab-game .lab-round .lab-quiet:not(.lab-capture) { text-decoration: underline; text-underline-offset: 3px; min-height: 36px; padding: 0; font-size: 13px; }
 @media (prefers-reduced-motion: no-preference) {
   .lab-cover:not([data-motion-ghost]) .lab-editor > .lab-card-text { animation: ink-down .3s var(--draw) .18s backwards; }
   .lab-cover:not([data-motion-ghost]) [data-ideas] > .secondary-button { animation: ink-line .31s var(--draw) .16s backwards; }

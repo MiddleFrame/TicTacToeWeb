@@ -119,6 +119,8 @@
   to { clip-path: inset(0); }
 }
 .lab-game .unity-controls { align-self: stretch; min-height: 54px; }
+.lab-game .lab-capture { border: 2px solid currentColor; border-radius: 9px; min-height: 40px; font-size: 13px; padding: 3px 8px; }
+.lab-game .lab-capture[aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .lab-game .unity-end-turn[aria-pressed=true] { color: var(--paper); background: var(--ink); }
 .lab-game .cell:not(:disabled) { cursor: pointer; }
 .lab-game .cell.targetable { background-color: #eff5f9; }
@@ -136,14 +138,14 @@
 .lab-game .cell[data-slide] { overflow: visible; z-index: 2; }
 .lab-game .unity-board .cell > .figure { animation: none; }
 .lab-game .cell[data-written] > .figure { --entrance: var(--mark-stroke) 195ms linear; }
-.lab-game .cell[data-wind] > .figure { --entrance: var(--mark-stroke) 180ms linear 105ms backwards; }
+.lab-game .cell[data-trail] > .figure { --entrance: var(--mark-stroke) 180ms linear 105ms backwards; }
 .lab-game .cell[data-slide] > .figure { --entrance: lab-travel 235ms var(--land); }
 @media (prefers-reduced-motion: no-preference) {
   .lab-game:not([data-motion-ghost]) .unity-board .cell > .figure:not(.placement-preview) {
     animation: var(--entrance, none);
   }
   .lab-game:not([data-motion-ghost]) .unity-board .cell.clearing > .figure.field-figure-flying {
-    animation: var(--entrance, none), lab-flight 480ms linear var(--flight-delay) both;
+    animation: var(--entrance, none), lab-flight 560ms linear var(--flight-delay) both;
   }
   .lab-game .unity-health-meta[data-cue] { position: relative; }
   .lab-game .unity-health-meta[data-cue="opening"] { --cue-start: 320ms; --cue-time: 300ms; }
@@ -172,8 +174,11 @@
   color: var(--ink);
   font-size: 19px;
   font-style: normal;
-  animation: lab-impact var(--duration) var(--impact) both;
   pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lab-damage { animation: lab-impact 220ms var(--impact) backwards, lab-hit-out 260ms var(--release) forwards; }
 }
 .lab-round { display: flex; flex-wrap: wrap; align-items: center; gap: 2px .65em; font-size: 15px; }
 .lab-round span, .lab-action { color: var(--muted); font-size: 13px; }
@@ -194,8 +199,10 @@
 .lab-reading small { margin-top: 10px; font-size: 11px; color: var(--muted); }
 .lab-slot .unity-hand-card { grid-template-rows: 1fr auto; padding: 9px 5px 15px; }
 .lab-draw .lab-slot {
-  --hand-step: min(calc(var(--hand-card-width) + 4px), calc((100% - var(--hand-card-width) - 18px) / 2));
+  --hand-step: min(calc(var(--hand-card-width) + 4px), calc((100% - var(--hand-card-width) - 18px) / max(1, var(--fan-center) * 2)));
 }
+.lab-draw[data-reserve] .lab-slot { --hand-card-width: clamp(62px, calc(25vw - 9px), 88px); }
+.lab-draw[data-reserve] .unity-hand-card strong { font-size: clamp(11px, 3.2vw, 13px); }
 .lab-slot .unity-hand-card[data-hint] { outline: 2px solid var(--mana); outline-offset: 3px; translate: 0 -7px; }
 .lab-slot .unity-hand-card strong, .lab-carried strong { font-size: 13px; line-height: 1; }
 .lab-slot .unity-hand-card.unavailable { color: var(--muted); border-color: #777; }
@@ -226,7 +233,7 @@
   .lab-game:not([data-motion-ghost]) .lab-draw[data-discard] .unity-hand-card-slot:nth-child(n) {
     --arrival-x: calc(-45px - 10px * var(--fan-index));
     --tilt: calc(-12deg + 4deg * var(--fan-index));
-    animation: pull-sticker 176ms var(--lift) calc(23ms * (2 - var(--fan-index))) both;
+    animation: pull-sticker 176ms var(--lift) calc(23ms * (2 * var(--fan-center) - var(--fan-index))) both;
   }
   .lab-game:not([data-motion-ghost])[data-resting] *, .lab-game[data-resting] *::after, .lab-game[data-resting] *::before {
     animation-play-state: paused !important;
@@ -265,17 +272,20 @@
 .lab-reading p { font-size: 14px; margin: 8px 0 0; line-height: 1.26; text-wrap: balance; }
 @keyframes lab-read { from { transform: translateY(10%) scale(.72) rotate(-4deg); } }
 @keyframes lab-impact {
-  from, 18% { scale: .01; }
-  41% { scale: 1.14; }
-  54%,78% { scale: 1; }
-  to { scale: 0; }
+  from { scale: 0; rotate: -9deg; }
+  58% { scale: 1.22; }
+  to { scale: 1; }
+}
+@keyframes lab-hit-out {
+  from, 62% { scale: 1; }
+  to { scale: 0; translate: 0 -95%; }
 }
 @keyframes lab-travel { from { translate: var(--from-dx) var(--from-dy); } }
 @keyframes lab-flight {
   from { transform: none; animation-timing-function: var(--land); }
   18% { transform: scale(1.09); animation-timing-function: cubic-bezier(.39,.01,.54,.91); }
   83% { transform: translate(var(--flight-fade-dx), var(--flight-fade-dy)) scale(.35); }
-  89.58% { transform: translate(var(--flight-dx), var(--flight-dy)) scale(.18); }
+  89.29% { transform: translate(var(--flight-dx), var(--flight-dy)) scale(.18); }
   to { transform: translate(var(--flight-dx), var(--flight-dy)) scale(0); }
 }
 @keyframes lab-pen {
@@ -285,4 +295,30 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .lab-game .field-figure-flying { display: none; }
+}
+
+.lab-game .cell { touch-action: none; }
+.lab-game .cell[data-inspected] { outline: 3px solid var(--ink); outline-offset: -4px; }
+.lab-reading.cell-reading {
+  display: block;
+  bottom: calc(12px + var(--safe-area-bottom));
+  width: min(338px, 91vw);
+  padding: 14px 18px 16px;
+  transform-origin: 50% 100%;
+  text-align: left;
+}
+.cell-reading[data-above] {
+  bottom: auto;
+  top: max(12px, env(safe-area-inset-top));
+  transform-origin: 50% 0;
+}
+.cell-reading strong { display: block; font-size: 17px; }
+.cell-reading p + strong { margin-top: 11px; padding-top: 10px; border-top: 1px dashed var(--muted); }
+.cell-reading p { margin-top: 4px; text-wrap: pretty; line-height: 1.32; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .lab-reading.cell-reading {
+    top: 50%; bottom: auto; left: auto; right: 12px;
+    width: min(44vw, 340px); padding: 10px 12px; translate: 0 -50%;
+  }
+  .cell-reading p { font-size: 13px; line-height: 1.24; }
 }

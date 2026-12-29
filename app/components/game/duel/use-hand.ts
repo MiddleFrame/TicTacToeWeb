@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { findClosestCardTarget, resolveCardDrop } from "../../../game/card-interaction";
-import type { Card } from "../../../game/duel/cards";
+import type { Card, Table } from "../../../game/duel/cards";
 
 type Point = { x: number; y: number };
 type Grip = Point & { card: Card; pointer: number; moved: boolean; reading: boolean };
@@ -8,6 +8,7 @@ type Location = { overField: boolean; hoverIndex: number | null; onFigure: boole
 export type Drag = Point & Location & { card: Card };
 type Options = {
   enabled: boolean;
+  reserve?: boolean;
   canDrop: (card: Card, index: number) => boolean;
   select: (card: Card) => void;
   drop: (card: Card, index: number) => void;
@@ -34,28 +35,10 @@ function locate(card: Card, x: number, y: number, canDrop: Options["canDrop"]): 
   return { overField: !!field, hoverIndex, onFigure };
 }
 
-export function useHand({ enabled, canDrop, select, drop }: Options) {
-  const grip = useRef<Grip | null>(null);
-  const queued = useRef<number | null>(null);
-  const reading = useRef<number | null>(null);
-  const suppress = useRef(false);
-  const [drag, paint] = useState<Drag | null>(null);
-  const [inspect, enlarge] = useState<Card | null>(null);
+const holdMs = 420;
+const movement = 7;
 
-  const clear = useCallback(() => {
-    if (queued.current !== null) cancelAnimationFrame(queued.current);
-    if (reading.current !== null) window.clearTimeout(reading.current);
-    queued.current = null;
-    reading.current = null;
-    grip.current = null;
-  }, []);
-
-  const cancel = useCallback(() => {
-    clear();
-    paint(null);
-    enlarge(null);
-  }, [clear]);
-
+function useCancelGesture(enabled: boolean, cancel: () => void, clear: () => void) {
   useEffect(() => {
     if (!enabled) return;
     document.addEventListener("visibilitychange", cancel);
@@ -70,6 +53,34 @@ export function useHand({ enabled, canDrop, select, drop }: Options) {
       clear();
     };
   }, [cancel, clear, enabled]);
+}
+
+export function useHand({ enabled, canDrop, select, drop, reserve }: Options) {
+  const grip = useRef<Grip | null>(null);
+  const queued = useRef<number | null>(null);
+  const reading = useRef<number | null>(null);
+  const suppress = useRef(false);
+  const [drag, paint] = useState<Drag | null>(null);
+  const [inspect, enlarge] = useState<Card | null>(null);
+  if (!enabled && drag) paint(null);
+  if (!enabled && inspect) enlarge(null);
+
+  const clear = useCallback(() => {
+    if (queued.current !== null) cancelAnimationFrame(queued.current);
+    if (reading.current !== null) window.clearTimeout(reading.current);
+    if (grip.current) suppress.current = true;
+    queued.current = null;
+    reading.current = null;
+    grip.current = null;
+  }, []);
+
+  const cancel = useCallback(() => {
+    clear();
+    paint(null);
+    enlarge(null);
+  }, [clear]);
+
+  useCancelGesture(enabled, cancel, clear);
 
   function begin(e: PointerEvent<HTMLButtonElement>, card: Card) {
     if (!enabled || !e.isPrimary || e.button !== 0 || grip.current) return;
@@ -82,14 +93,14 @@ export function useHand({ enabled, canDrop, select, drop }: Options) {
       if (grip.current !== held || held.moved) return;
       held.reading = true;
       enlarge(card);
-    }, 420);
+    }, holdMs);
   }
 
   function move(e: PointerEvent<HTMLButtonElement>) {
     const held = grip.current;
     if (!held || held.pointer !== e.pointerId) return;
     const { clientX: x, clientY: y } = e;
-    if (!held.moved && Math.hypot(x - held.x, y - held.y) < 7) return;
+    if (!held.moved && Math.hypot(x - held.x, y - held.y) < movement) return;
     held.moved = true;
     if (queued.current !== null) cancelAnimationFrame(queued.current);
     queued.current = requestAnimationFrame(() => {
@@ -103,13 +114,13 @@ export function useHand({ enabled, canDrop, select, drop }: Options) {
   function finish(e: PointerEvent<HTMLButtonElement>) {
     const held = grip.current;
     if (!held || held.pointer !== e.pointerId) return;
-    const moved = held.moved || Math.hypot(e.clientX - held.x, e.clientY - held.y) >= 7;
-    suppress.current = moved || held.reading;
+    const moved = held.moved || Math.hypot(e.clientX - held.x, e.clientY - held.y) >= movement;
     cancel();
+    suppress.current = moved || held.reading;
     if (!enabled || !moved) return;
     const { card } = held;
     const target = locate(card, e.clientX, e.clientY, canDrop);
-    const result = resolveCardDrop(card === "fuse" ? "none" : "empty", target);
+    const result = resolveCardDrop(card === "fuse" || (reserve && card === "place") ? "none" : "empty", target);
     if (card === "fuse" && target.onFigure) select(card);
     else if (result.type === "play") drop(card, result.targetIndex ?? -1);
   }
@@ -129,4 +140,74 @@ export function useHand({ enabled, canDrop, select, drop }: Options) {
   }
 
   return { drag, inspect, bind, cancel };
+}
+
+type Contact = Point & { id: number; at: number; timer?: number };
+type Reading = { at: number; table: Table; above: boolean };
+
+export function useCellHold(table: Table, enabled: boolean, tap: (at: number) => void) {
+  const grip = useRef<Contact | null>(null);
+  const suppress = useRef(false);
+  const [reading, show] = useState<Reading | null>(null);
+  if (reading && (!enabled || reading.table !== table)) show(null);
+  const clear = useCallback(() => {
+    const held = grip.current;
+    if (!held) return;
+    if (held.timer !== undefined) window.clearTimeout(held.timer);
+    grip.current = null;
+    suppress.current = true;
+  }, []);
+  const cancel = useCallback(() => {
+    clear();
+    show(null);
+  }, [clear]);
+  useCancelGesture(enabled, cancel, clear);
+  useEffect(() => clear, [clear, table]);
+
+  function begin(e: PointerEvent<HTMLButtonElement>, at: number) {
+    if (!enabled || !e.isPrimary || e.button !== 0 || grip.current) return;
+    const held: Contact = { id: e.pointerId, x: e.clientX, y: e.clientY, at };
+    grip.current = held;
+    suppress.current = false;
+    e.currentTarget.setPointerCapture(held.id);
+    held.timer = window.setTimeout(() => {
+      if (grip.current !== held) return;
+      held.timer = undefined;
+      suppress.current = true;
+      show({ at, table, above: held.y > window.innerHeight / 2 });
+    }, holdMs);
+  }
+
+  function pointer(e: PointerEvent<HTMLButtonElement>) {
+    const held = grip.current;
+    if (!held || held.id !== e.pointerId) return;
+    const moved = Math.hypot(e.clientX - held.x, e.clientY - held.y) >= movement;
+    if (e.type === "pointermove" && (!moved || held.timer === undefined)) return;
+    const short = e.type === "pointerup" && !moved && held.timer !== undefined;
+    cancel();
+    suppress.current = !short;
+  }
+
+  function bind(at: number) {
+    return {
+      "aria-keyshortcuts": "I",
+      onPointerDown: (e: PointerEvent<HTMLButtonElement>) => begin(e, at),
+      onPointerMove: pointer, onPointerUp: pointer, onPointerCancel: pointer, onLostPointerCapture: pointer,
+      onContextMenu: (e: MouseEvent) => e.preventDefault(),
+      onKeyDown: (e: KeyboardEvent<HTMLButtonElement>) => {
+        if (e.key === "Escape") cancel();
+        if (!enabled || e.repeat || e.code !== "KeyI") return;
+        e.preventDefault();
+        show(reading?.at === at ? null : { at, table, above: e.currentTarget.getBoundingClientRect().top > window.innerHeight / 2 });
+      },
+      onBlur: () => { if (grip.current?.at === at || reading?.at === at) cancel(); },
+      onClick: (e: MouseEvent<HTMLButtonElement>) => {
+        if (enabled && (!e.detail || !suppress.current)) {
+          cancel();
+          tap(at);
+        }
+      },
+    };
+  }
+  return { bind, reading: enabled && reading?.table === table ? reading : null };
 }

@@ -79,7 +79,7 @@ test("the four extra sample hands can only be solved with the advertised pair in
 });
 
 test("a suggested replacement retains a card opener whenever another slot could do so, for both tiers and all decks", () => {
-  const stock = { air: [9, 9], basic: [10, 10], echo: [10, 9], fire: [6, 9], ice: [10, 10], stone: [10, 10], storm: [6, 9] };
+  const stock = { air: [9, 9], basic: [10, 10], echo: [10, 9], fire: [6, 9], ice: [10, 10], stone: [10, 10], storm: [9, 9] };
   for (const deck of deckList) {
     for (const [i, build] of battlePresets(fresh, "x", deck).choices.entries()) {
       assert.equal(openingOptions(deck, build, 1).playable, stock[deck][i]);

@@ -3,7 +3,7 @@ import { isBattleCard, validLoadout, type Loadout } from "./duel/catalog.ts";
 import type { Move, Table } from "./duel/cards.ts";
 import { isLegal } from "./duel/targets.ts";
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 export type Command = { move: Move } | { end: true };
 type Envelope = { v: typeof PROTOCOL; room: string; side: Player };
 export type Hello = Envelope & { type: "hello"; nonce: string; loadout: Loadout };
@@ -24,8 +24,8 @@ export function validCommand(value: unknown): value is Command {
   if (Object.hasOwn(value, "end")) return value.end === true;
   const { move } = value;
   return record(move) && Object.hasOwn(value, "move") && Object.hasOwn(move, "card") && Object.hasOwn(move, "at") &&
-    (move.card === "place" || isBattleCard(move.card)) && bounded(move.at, move.card === "fuse" ? -1 : 0, 65535) &&
-    (Object.hasOwn(move, "to") ? Object.keys(move).length === 3 && bounded(move.to, 0, 65535) : Object.keys(move).length === 2);
+    (move.card === "place" || isBattleCard(move.card)) && bounded(move.at, move.card === "fuse" || move.card === "place" ? -1 : 0, 65535) &&
+    (Object.hasOwn(move, "to") ? move.at !== -1 && Object.keys(move).length === 3 && bounded(move.to, 0, 65535) : Object.keys(move).length === 2);
 }
 
 export function isNetworkMessage(value: unknown): value is NetworkMessage {

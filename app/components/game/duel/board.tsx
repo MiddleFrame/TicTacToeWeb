@@ -3,6 +3,7 @@ import type { Player } from "../../../game/engine";
 import { buildFlights, duelTiming, flyingCells, movesPiece, pendingDamage } from "../damage-flight";
 import { Figure } from "../Primitives";
 import { other, type Card, type Move, type Table } from "../../../game/duel/cards";
+import { useCellHold } from "./use-hand";
 import { useDuelUI } from "./presentation";
 import { Sign } from "./ink";
 import { anchored, lane } from "../../../game/duel/patterns";
@@ -25,6 +26,7 @@ type BoardProps = {
   hits: number;
   growing: boolean;
   disabled: boolean;
+  readable: boolean;
   onCell: (at: number) => void;
   heading: ReactNode;
   text: string;
@@ -50,7 +52,7 @@ function Health({ table, side, collecting, hits, viewing, cue, move }: Pick<Boar
   const value = <strong aria-live="polite">
     {hp}/{maximum}
     {damaged && <em aria-hidden="true" className="lab-damage"
-      style={{ "--impact": hit - 215 + "ms", "--duration": last - hit + 300 + "ms" } as CSSProperties}>−{lastGain}</em>}
+      style={{ "--impact": hit - 135 + "ms", "--release": last + "ms" } as CSSProperties}>−{lastGain}</em>}
   </strong>;
   return <section className={"unity-health " + (mine ? "player" : "enemy") + (turn === side ? " active" : "")}
     aria-label={label}>
@@ -75,6 +77,40 @@ function label(table: Table, at: number, en: boolean) {
   const name = ice ? (en ? "Ice " : "Лёд ") + (ice.owner === 1 ? "X" : "O") + " · " + ice.turns : mark;
   const repeats = trails(table, at).map((side) => (en ? "Echo " : "Эхо ") + (side === 1 ? "X" : "O") + " × " + table.kits[side].echo?.left);
   return [address(at, size), name, ...repeats, anchored(table, at) && (en ? "Anchor" : "Опора"), table.burning.includes(at) && (en ? "Burning" : "Горит")].filter(Boolean).join(" · ");
+}
+
+function CellReading({ table, at, above, en }: { table: Table; at: number; above: boolean; en: boolean }) {
+  const { board, frozen, size } = table.game;
+  const piece = board[at];
+  const ice = frozen[at];
+  const echo = trails(table, at);
+  const pin = anchored(table, at);
+  const burning = table.burning.includes(at);
+  const sign = (side: Player) => side === 1 ? "X" : "O";
+  const quiet = piece && !ice && !echo.length && !pin && !burning;
+  const plain = en ? "No effects" : "Без эффектов";
+  const cell = en ? "Cell " : "Клетка ";
+  const mark = en ? "Mark " : "Фигура ";
+  return <aside role="status" className="lab-reading cell-reading" data-above={above || undefined}>
+    <strong>{cell}{address(at, size)}{quiet && " · " + mark + sign(piece)}</strong>
+    {!ice && !echo.length && <p>{piece ? plain : en ? "Empty" : "Свободна"}</p>}
+    {ice && <p><b>{en ? "Ice" : "Лёд"} · {sign(ice.owner)}</b><br />{en
+      ? "Blocked. At the start of " + (ice.turns === 1 ? "the next turn" : "the second turn") + " for " + sign(ice.owner) + ", the ice becomes their mark."
+      : "Клетка занята. В начале " + (ice.turns === 1 ? "следующего" : "второго") + " хода " + sign(ice.owner) + " лёд станет фигурой " + sign(ice.owner) + "."}</p>}
+    {echo.map(side => <p key={side}><b>{en ? "Echo" : "След Эха"} · {sign(side)} × {table.kits[side].echo?.left}</b><br />
+      {en ? "When free, this cell gets a " + sign(side) + " as they play Echo elsewhere."
+        : "Если клетка свободна, карта Эха в другом месте вернёт сюда " + sign(side) + "."}</p>)}
+    {piece && !quiet && <>
+      <strong>{mark}{sign(piece)}</strong>
+      {!pin && !burning && <p>{plain}</p>}
+      {pin && <p><b>{en ? "Anchor" : "Опора"}</b><br />{en
+        ? "Resists fire, ice, shifts and capture. Survives one clear. Only Block counts its damage."
+        : "Защищена от огня, льда, сдвига и захвата. Переживёт один сбор. Урон нанесёт только с «Блоком»."}</p>}
+      {burning && <p><b>{en ? "Burning" : "Огонь"}</b><br />{en
+        ? "Becomes " + sign(other(piece)) + " at the end of " + sign(piece) + "’s turn. Move, score, anchor or freeze it to stop the fire."
+        : "В конце хода " + sign(piece) + " станет " + sign(other(piece)) + ". Чтобы потушить, сдвиньте, соберите, укрепите или заморозьте фигуру."}</p>}
+    </>}
+  </aside>;
 }
 
 function sources(move: Move | undefined, size: number, before: Table["game"]["board"]) {
@@ -116,14 +152,17 @@ function useTrajectory({ table, move, collecting }: BoardProps) {
       travel.current = sources(move, table.game.size, before.board);
       cells.forEach((cell, index) => {
         const mark = table.game.board[index] ?? (collecting && table.lastCells.includes(index) ? table.game.turn : null);
-        const trail = move?.card === "wind" && move.at === index && !travel.current.has(index) && !!mark;
+        const trail = move?.at === index && (move.card === "wind" || move.card === "step" || move.card === "leap")
+          && !travel.current.has(index) && !!mark;
         cell.toggleAttribute("data-written", !!mark && before.size === table.game.size && before.board[index] !== mark);
-        cell.toggleAttribute("data-wind", trail);
+        cell.toggleAttribute("data-trail", trail);
         cell.toggleAttribute("data-slide", travel.current.has(index));
       });
       previous.current = table;
     }
-    if (collecting && target) {
+    for (const [end, start] of travel.current) position(cells[end], cells[start]);
+    if (!collecting || !target) return;
+    const aim = () => {
       const { turn, scores } = table.game;
       const side = other(turn);
       const strikes = flyingCells(table);
@@ -135,8 +174,10 @@ function useTrajectory({ table, move, collecting }: BoardProps) {
         style.setProperty("--flight-fade-dx", flight.fadeDx + "px");
         style.setProperty("--flight-fade-dy", flight.fadeDy + "px");
       }
-    }
-    for (const [end, start] of travel.current) position(cells[end], cells[start]);
+    };
+    aim();
+    window.addEventListener("resize", aim);
+    return () => window.removeEventListener("resize", aim);
   }, [table, move, collecting]);
   return field;
 }
@@ -155,6 +196,7 @@ export function Board(props: BoardProps) {
   const { table, targets, source, move, hover, collecting, card } = props;
   const { size, board, frozen, turn } = table.game;
   const field = useTrajectory(props);
+  const inspection = useCellHold(table, props.readable, at => { if (!props.disabled) props.onCell(at); });
   const paper = printFor(session?.passes ?? league, collectionId(table.kits[props.viewing].deck));
   const strikes = flyingCells(table);
   const { lead, gap } = duelTiming(strikes.length, move);
@@ -181,10 +223,11 @@ export function Board(props: BoardProps) {
           const classes = ["cell", target && "targetable", source === at && "lab-source", hover === at && "drag-hover",
             target && (hot || card === "brand" || card === "flash") && (cell || ice) && "lab-burnable", target && group && "lab-live",
             ice && "lab-ice", pinned && "lab-anchor", burnt && "lab-heat", hit >= 0 && "clearing"];
-          return <button key={at} className={classes.filter(Boolean).join(" ")} disabled={props.disabled}
+          return <button key={at} className={classes.filter(Boolean).join(" ")} disabled={!props.readable}
+            {...inspection.bind(at)} data-inspected={inspection.reading?.at === at || undefined}
             {...(owner === props.viewing ? paper : {})}
             aria-label={label(table, at, en) + (gain ? (en ? " · Damage " : " · Урон ") + gain : threat ? en ? " · Threat" : " · Угроза" : "")}
-            data-cell-index={at} onClick={() => props.onCell(at)}>
+            data-cell-index={at}>
             {cell && <Sign key={"mark-" + cell} side={cell} ink={ink} />}
             {threat && <span className="lab-threat" aria-hidden="true" />}
             {ice && <><span className="lab-frost"><Sign side={ice.owner} ink="ice" /></span>
@@ -201,6 +244,7 @@ export function Board(props: BoardProps) {
       </div>
       <div className="lab-prompt" aria-live="polite">{props.text}</div>
     </div>
+    {inspection.reading && <CellReading {...inspection.reading} en={en} />}
     <Health table={table} viewing={props.viewing} side={props.viewing} collecting={collecting} hits={props.hits} move={move} />
   </>;
 }

@@ -60,7 +60,7 @@ export function GameNavigation(props: GameNavigationProps) {
 
   if (screen === "game" || screen === "lineup" || screen === "guide") {
     return <DeferredScreen key={screen} onBack={onMenu}>
-      <PlusScreen key={mode} entry={screen} mode={mode} active={active} focus={props.focus}
+      <PlusScreen coins={collection.coins} key={mode} entry={screen} mode={mode} active={active} focus={props.focus}
         playSfx={audio.playSfx} progression={collection.progression} onMenu={editingForLeague && screen === "lineup" ? () => league("lobby") : onMenu}
         onArchive={() => { props.onFocus(null); onNavigate("collection"); }} onBot={() => onStart("bot")} />
     </DeferredScreen>;

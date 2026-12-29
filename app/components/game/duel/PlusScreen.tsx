@@ -17,6 +17,7 @@ import { Guide, MatchMenu } from "./Guide";
 import "./screen.css";
 
 type Props = {
+  coins: number;
   entry: "game" | "lineup" | "guide";
   mode: PlusMode;
   focus: Trick | null;
@@ -52,7 +53,7 @@ function Match({ props, x, o, peer, tips, next, rewards }: MatchProps) {
   const viewer = peer?.match.side ?? 1;
   const session: MatchSession = {
     mode, viewer, deck: viewer === 1 ? x : o, opponent: viewer === 1 ? o : x, peer, tips, record: progression.recordRound, passes: progression.passes,
-    experience: (result, draw, automatic, final) => <RoundExperience result={result} progression={progression}
+    experience: (result, draw, automatic, final, stage) => <RoundExperience stage={stage} wallet={props.coins} result={result} progression={progression}
       draw={draw} automatic={automatic} rewards={rewards}
       lineup={final && next ? (back, origin) => <Lineup progression={progression} focus={null} back={back} origin={origin} /> : undefined} />,
   };

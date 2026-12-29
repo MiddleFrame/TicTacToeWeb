@@ -88,6 +88,7 @@ function starterBuild(deck: Deck, build: Build): Build {
   const row = (i: 0 | 1) => {
     const cards = build[i].filter((card) => startingCards.includes(card));
     if (!cards.some((card) => grants[deck][i].includes(card))) cards.unshift(grants[deck][i][0]);
+    if (deck === "storm") cards.push(i === 0 ? "center" : "follow");
     return [...new Set([...cards, ...grants.basic[i]])].slice(0, SLOTS);
   };
   return [row(0), row(1)];

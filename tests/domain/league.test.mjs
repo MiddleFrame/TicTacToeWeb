@@ -12,30 +12,31 @@ const id = "bb987889-a913-4490-b488-581511cb8524";
 const seat = (deck) => ({ deck, build: starter(deck) });
 const initial = () => startMatch(id, { 1: seat("fire"), 2: seat("ice") }, "private randomness", 400);
 const order = (step, command) => ({ v: 1, match: id, step, command });
-const center = order(0, { move: { card: "place", at: 4 } });
+const reserve = order(0, { move: { card: "place", at: -1 } });
 
 test("ranked commands have one owner, one ruleset and a monotonic step including automatic ends", () => {
   const match = initial();
-  assert.equal(giveOrder(match, 2, center, 408, 11), null);
+  assert.equal(giveOrder(match, 2, reserve, 408, 11), null);
   for (const invalid of [
-    { ...center, v: 2 }, { ...center, step: 1 }, { ...center, match: "a".repeat(36) },
-    { ...center, side: 1 }, order(0, { end: true }), order(0, { resign: true, end: true }),
-    order(0, { move: { card: "place", at: 9 } }), order(0, { move: { card: "frost", at: 4 } }),
+    { ...reserve, v: 2 }, { ...reserve, step: 1 }, { ...reserve, match: "a".repeat(36) },
+    { ...reserve, side: 1 }, order(0, { end: true }), order(0, { resign: true, end: true }),
+    order(0, { move: { card: "place", at: 4 } }), order(0, { move: { card: "frost", at: 4 } }),
     order(0, { move: { card: "place", at: 4, win: true } }), order(0, { win: 1 }),
   ]) assert.equal(giveOrder(match, 1, invalid, 408, 11), null);
-  const next = giveOrder(match, 1, center, 500, 177);
-  assert.equal(match.table.game.board[4], null);
-  assert.equal(next.table.game.board[4], 1);
+  const next = giveOrder(match, 1, reserve, 500, 177);
+  assert.deepEqual(match.table.game.board.filter(Boolean), []);
+  assert.deepEqual(next.table.game.board.filter(Boolean), [1]);
+  assert.deepEqual(giveOrder(match, 1, reserve, 502, 178).table.game.board, next.table.game.board);
   assert.equal(next.table.game.turn, 2);
   assert.equal(next.due, 500 + TURN_MS);
   assert.deepEqual(next.recent.map((f) => f.step), [0, 1, 2]);
-  assert.equal(giveOrder(next, 1, center, 900, 12), null);
-  assert.equal(giveOrder(next, 2, { ...center, step: 2 }, 900, 12), null);
+  assert.equal(giveOrder(next, 1, reserve, 900, 12), null);
+  assert.equal(giveOrder(next, 2, { ...reserve, step: 2 }, 900, 12), null);
   assert.equal(giveOrder(next, 1, order(2, { resign: true }), 900, 12).table.game.gameWinner, 2);
 });
 
 test("reconnect returns public events since the cursor without revealing either seed or the other hand", () => {
-  const match = giveOrder(initial(), 1, center, 500, 177);
+  const match = giveOrder(initial(), 1, reserve, 500, 177);
   for (const side of [1, 2]) {
     const view = JSON.parse(JSON.stringify(viewMatch(match, side, 0)));
     assert.equal(view.recent.length, 2);
@@ -54,7 +55,7 @@ test("reconnect returns public events since the cursor without revealing either 
 test("the server clock resolves a forfeit exactly at expiry and cancels abandoned games without a winner", () => {
   const match = initial();
   assert.equal(runClock(match, match.due - 1, "x"), match);
-  assert.equal(giveOrder(match, 1, center, match.due, 11), null);
+  assert.equal(giveOrder(match, 1, reserve, match.due, 11), null);
   const timed = runClock(match, match.due, "x");
   assert.equal(timed.finish, "timeout");
   assert.equal(timed.table.game.gameWinner, 2);

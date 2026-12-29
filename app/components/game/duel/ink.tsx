@@ -51,10 +51,10 @@ const layouts = {
   axis: ["echo", "x.", ".x"],
   flank: ["", ".X", ".."],
   cut: ["", "X.", ".X"],
-  center: ["", "...", ".X.", "..."],
+  corner: ["", "X..", "...", "..X"],
   rim: ["", ".X.", "...", "..."],
   aid: ["", "XX"],
-  follow: ["", "XO"],
+  follow: ["", "XOX"],
   exchange: ["", ".O", "X."],
   pivot: ["", "X.O"],
 } as const satisfies Partial<Record<Card, readonly [Ink, ...string[]]>>;
@@ -78,7 +78,7 @@ function Sketch({ card, hot }: { card: Card; hot: boolean }) {
     case "thaw": return <><Sign side={1} /><span className="lab-frost" /></>;
     case "anchor": return <Sign side={1} ink="stone" />;
     case "wall": return <><Sign side={1} ink="stone" /><Sign side={1} /></>;
-    case "corner": return <Sign side={1} />;
+    case "center": return <Sign side={1} />;
     case "arc": return <><Sign side={1} /><Sign side={2} /><Sign side={1} ink="storm" /></>;
     case "chain": return <><Sign side={1} /><Sign side={1} ink="storm" /><Sign side={1} /></>;
     case "push": return <><Sign side={1} /><Sign side={1} ink="air" /><Sign side={2} /></>;
@@ -101,10 +101,10 @@ export function Sample({ card, hot = false, viewing = 1 }: { card: Card; hot?: b
   </span>;
 }
 
-export function Face({ card, hot = false, viewing = 1 }: { card: Card; hot?: boolean; viewing?: Player }) {
+export function Face({ card, hot = false, viewing = 1, label }: { card: Card; label?: string; hot?: boolean; viewing?: Player }) {
   const { name } = useDuelUI();
   return <>
     <span className="unity-card-art"><Sample viewing={viewing} card={card} hot={hot} /></span>
-    <strong>{name(card)}</strong>
+    <strong>{label ?? name(card)}</strong>
   </>;
 }

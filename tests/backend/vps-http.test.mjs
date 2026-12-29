@@ -439,3 +439,24 @@ test("the public progression and pack endpoints reconcile only the authenticated
   assert.deepEqual(await command({ ...request, reconcile: undefined }), skipped);
   assert.deepEqual(await call(path, "POST", { ...pack, reconcile: undefined }, 200), kept);
 });
+
+test("one VPS profile accepts a queued old round and a new hand-only round with a reserve across a restart", async t => {
+  const { call, restart } = await start(t);
+  await call("/api/account/guest", "POST", null, 201);
+  const old = complete(1);
+  const latest = complete(2, 1, 1, undefined, 2);
+  assert.ok(old.proof.commands.some(({ move }) => move?.card === "place" && move.at >= 0));
+  assert.ok(latest.proof.commands.some(({ move }) => move?.card === "place" && move.at === -1));
+  const send = input => call("/api/progression", "POST", { ...input, operationId: roundId(input.proof) }, 200);
+  const first = await send(old);
+  assert.ok(first.progress.passes.regular.xp > 0);
+  restart();
+  const next = await send(latest);
+  assert.ok(next.progress.passes.regular.xp > first.progress.passes.regular.xp);
+  restart();
+  await send(old);
+  await send(latest);
+  const { progress } = await call("/api/progress", "GET", null, 200);
+  assert.equal(progress.passes.regular.xp, next.progress.passes.regular.xp);
+  assert.equal(progress.coins, first.progress.coins);
+});

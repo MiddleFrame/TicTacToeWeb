@@ -1,5 +1,5 @@
 import { DAY, INITIAL, PLACEMENTS, REVIEW_MS, SEASON_REWARDS, TOP_GAMES, division, resetRating, seasonCoins, updateRating, weeklyCoins } from "../../app/game/league/season.ts";
-import { RULESET } from "../../app/game/league/match.ts";
+import { RULESET, supportedRules } from "../../app/game/league/match.ts";
 import { digest, writeProgress } from "../player.mjs";
 
 export function standing(db, season, id) {
@@ -47,7 +47,7 @@ export function openSeason(db, season) {
   db.prepare(`INSERT INTO rank_seasons (id,number,opens,closes,rules,rewards) VALUES (?,?,?,?,?,?)
     ON CONFLICT(id) DO NOTHING`).run(season.id, season.number, season.start, season.end, RULESET, SEASON_REWARDS);
   const stored = db.prepare("SELECT * FROM rank_seasons WHERE id=?").get(season.id);
-  return stored.rules === RULESET && stored.rewards === SEASON_REWARDS && stored.number === season.number &&
+  return supportedRules(stored.rules) && stored.rewards === SEASON_REWARDS && stored.number === season.number &&
     stored.opens === season.start && stored.closes === season.end && stored.phase === "open";
 }
 

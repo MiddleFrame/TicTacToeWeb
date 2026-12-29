@@ -5,7 +5,12 @@ import { validLoadout, type Loadout } from "../duel/catalog.ts";
 import { legalMoves } from "../duel/targets.ts";
 import { validCommand, type Command } from "../network-message.ts";
 
-export const RULESET = "split-1";
+export const LEGACY_RULESET = "split-1";
+export const RULESET = "split-2";
+type Rules = typeof LEGACY_RULESET | typeof RULESET;
+export const supportedRules = (rules: unknown): rules is Rules => rules === RULESET || rules === LEGACY_RULESET;
+const version = (rules: Rules) => rules === RULESET ? 2 : 1;
+export const matchesRules = (rules: Rules, table: Table) => supportedRules(rules) && (table.rules ?? 1) === version(rules);
 export const TURN_MS = 60_000;
 export const ABSENT_MS = 9_000;
 export const ROUND_MS = 4_800;
@@ -17,7 +22,7 @@ export type MatchOrder = { v: 1; match: string; step: number; command: Orders };
 export type Pair<T> = Record<Player, T>;
 export type Frame = { step: number; table: Table; move?: Move };
 export type Match = {
-  rules: typeof RULESET;
+  rules: Rules;
   id: string;
   seats: Pair<Loadout>;
   opened: number;
@@ -43,19 +48,20 @@ export function validOrder(value: unknown): value is MatchOrder {
         "resign" in command && command.resign === true));
 }
 
-function newRound(seats: Pair<Loadout>, entropy: string, previous?: Table) {
+function newRound(seats: Pair<Loadout>, entropy: string, rules: Rules, previous?: Table) {
   return duel({
-    match: true, unlock: "split", first: 1,
+    match: true, unlock: "split", first: 1, rules: version(rules),
     x: seats[1].deck, o: seats[2].deck, buildX: seats[1].build, buildO: seats[2].build,
     deal: { seed: entropy, independent: true },
   }, previous?.game);
 }
 
-export function startMatch(id: string, seats: Pair<Loadout>, entropy: string, now: number): Match {
+export function startMatch(id: string, seats: Pair<Loadout>, entropy: string, now: number, rules: Rules = RULESET): Match {
+  if (!supportedRules(rules)) throw new Error("invalid-rules");
   if (!validLoadout(seats[1]) || !validLoadout(seats[2])) throw new Error("invalid-build");
-  const table = newRound(seats, entropy);
+  const table = newRound(seats, entropy, rules);
   return {
-    id, seats, rules: RULESET, opened: now, due: now + TURN_MS, step: 0,
+    id, seats, rules, opened: now, due: now + TURN_MS, step: 0,
     finish: null, table, recent: [{ step: 0, table }], rounds: [], recovered: [], reconnecting: null,
   };
 }
@@ -108,7 +114,7 @@ function pass(match: Match, now: number, roll: number) {
 }
 
 export function giveOrder(match: Match, side: Player, order: MatchOrder, now: number, roll: number): Match | null {
-  if (!validOrder(order) || match.rules !== RULESET || order.match !== match.id || order.step !== match.step ||
+  if (!validOrder(order) || !matchesRules(match.rules, match.table) || order.match !== match.id || order.step !== match.step ||
       match.finish || now < match.opened || now >= match.due || (side !== 1 && side !== 2)) return null;
   const { command } = order;
   if ("resign" in command) return forfeit(match, side, now, "resign");
@@ -123,10 +129,10 @@ export function giveOrder(match: Match, side: Player, order: MatchOrder, now: nu
 
 export function runClock(match: Match, now: number, entropy: string, abandoned = false, seen?: number): Match {
   if (match.finish || (!abandoned && now < match.due)) return match;
-  if (match.rules !== RULESET || abandoned || now >= match.opened + MATCH_LIMIT_MS) {
+  if (!matchesRules(match.rules, match.table) || abandoned || now >= match.opened + MATCH_LIMIT_MS) {
     return append(match, { ...match.table, lastCells: [] }, now, undefined, "aborted");
   }
-  if (match.table.game.phase === "round-over") return append(match, newRound(match.seats, entropy, match.table), now);
+  if (match.table.game.phase === "round-over") return append(match, newRound(match.seats, entropy, match.rules, match.table), now);
   const side = match.table.game.turn;
   if (seen !== undefined && now - seen >= ABSENT_MS && seen + TURN_MS > now &&
       match.step + 1 < MAX_STEPS && !match.recovered.includes(side)) {

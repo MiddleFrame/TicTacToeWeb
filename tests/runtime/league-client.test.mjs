@@ -162,7 +162,7 @@ test("reopening a page after a profile update never shows an old place or match 
 test("lost moves keep their id and step through suspension, Retry-After and repeat acknowledgements", async t => {
   const { client, last, calls, view, clock, refreshes } = fixture(t);
   await last().good({ profile, match: first });
-  const command = { move: { card: "place", at: 4 } };
+  const command = { move: { card: "rim", at: 1 } };
   client.play(id, 0, command);
   const old = last();
   assert.equal(old.body.order.match, id);

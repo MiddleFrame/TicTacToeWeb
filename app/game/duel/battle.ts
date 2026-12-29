@@ -7,12 +7,14 @@ import {
   current, kit, other, type Budget, type Card, type Deck, type Kit, type Move, type Table, type Unlock, type SecondStart,
 } from "./cards.ts";
 import { isLegal, legalMoves } from "./targets.ts";
+import { edgeCount, vacant } from "./patterns.ts";
 import { changeBoard, withKit } from "./effects.ts";
 import { sameBuild, starter, type Build } from "./builds.ts";
 import { draw } from "./draw.ts";
 import { expandTable, type Growth } from "./expansion.ts";
 
 export type Setup = {
+  rules?: 1 | 2;
   x: Deck;
   o: Deck;
   buildX?: Build;
@@ -77,7 +79,7 @@ export function duel(setup: Setup, previous?: GameState): Table {
   };
   return {
     game: { ...game, turn: first, singleRound: !match, completedRounds: completed, roundWins: previous?.roundWins ?? game.roundWins },
-    kits, unlock, secondStart,
+    kits, unlock, secondStart, rules: unlock === "split" ? setup.rules ?? 2 : 1,
     budget: setup.budget ?? "stages",
     round,
     chill: setup.chill ?? "card",
@@ -130,14 +132,25 @@ function resolve(before: GameState, table: Table, card?: Card): Table {
   return withKit({ ...next, game: { ...game, board } }, { anchor: null });
 }
 
+function reserveCell(table: Table) {
+  const { board } = table.game;
+  const cells = board.flatMap((_, i) => vacant(table.game, i) ? [i] : []);
+  const seed = current(table).draw!.seed;
+  const roll = operationRandom([seed, table.round, table.turnNumber, table.played.length, "reserve"].join("/"));
+  return cells[Math.floor(roll() * cells.length)];
+}
+
 function playLegal(table: Table, move: Move): Table {
-  const played = [...table.played, move.card];
+  const reserve = move.card === "place" && move.at === -1;
+  const played: Table["played"] = [...table.played, reserve ? "reserve" : move.card];
   const next = withKit({ ...table, played, repeated: null }, {
     hot: move.card === "fuse" || move.card === "ember",
     anchor: move.card === "wall" || move.card === "truss" ? move.at
       : move.card === "pillar" ? move.to : current(table).anchor,
   });
-  return resolve(table.game, changeBoard(next, move), move.card);
+  const placed = reserve ? { ...move, at: reserveCell(table) } : move;
+  const outside = move.card === "center" && table.rules === 2 && edgeCount(move.at, table.game.size) > 0;
+  return resolve(table.game, changeBoard(next, placed), outside ? undefined : move.card);
 }
 
 export function play(table: Table, move: Move): Table {
@@ -151,6 +164,7 @@ export function outcomes(table: Table) {
 export function targetDamage(table: Table, card: Card, source: number | null) {
   const gains = new Map<number, number>();
   for (const move of legalMoves(table, card)) {
+    if (move.at < 0) continue;
     if (source === null ? move.to !== undefined : move.at !== source || move.to === undefined) continue;
     const gain = playLegal(table, move).game.lastGain;
     if (gain > 0) gains.set(move.to ?? move.at, gain);
@@ -167,31 +181,33 @@ type TurnAdvice = {
 };
 
 export function turnAdvice(table: Table): TurnAdvice | undefined {
-  if (table.played.length) {
-    if (table.round !== 3) return;
+  const modern = table.rules === 2;
+  if (table.played.length || modern) {
+    if (table.played.length && table.round !== 3) return;
     let follow: TurnAdvice["follow"];
-    for (const { move, next } of outcomes(table)) {
+    const choices = outcomes(table);
+    for (const { move, next } of choices) {
+      if (move.at < 0) continue;
       const gain = next.game.lastGain;
       if (gain && (!follow || gain > follow.gain || (gain === follow.gain && follow.card === "place"))) {
         follow = { card: move.card, gain };
       }
     }
-    return follow ? { follow } : undefined;
+    if (follow) return { follow };
+    if (modern && !table.played.length) {
+      const blocks = choices.flatMap(({ move, next }) => {
+        if (move.at < 0 || next.game.size !== table.game.size) return [];
+        const at = move.to ?? move.at;
+        return next.game.board[at] === table.game.turn ? [at] : [];
+      });
+      return threatAdvice(table, new Set(blocks));
+    }
+    return;
   }
   const plain = targetDamage(table, "place", null);
   if (!plain.size) {
-    const { board, size, frozen, turn } = table.game;
-    if (size !== 3 || table.burning.length) return;
-    const enemy = other(turn);
-    if (Object.values(frozen).some(ice => ice.owner === enemy && ice.turns === 1)) return;
-    const threats = legalMoves(table, "place").flatMap(({ at }) => {
-      if (board[at] || frozen[at]) return [];
-      const next = board.slice();
-      next[at] = enemy;
-      return findScoringCells(next, size, enemy, frozen).includes(at) ? [at] : [];
-    });
-    if (threats.length && !outcomes(table).some(({ next }) => next.game.lastGain)) return { threats };
-    return;
+    if (outcomes(table).some(({ next }) => next.game.lastGain)) return;
+    return threatAdvice(table, legalMoves(table, "place").map(({ at }) => at));
   }
   const { turn, scores, scoreToWin } = table.game;
   const needed = scoreToWin - scores[turn];
@@ -208,6 +224,20 @@ export function turnAdvice(table: Table): TurnAdvice | undefined {
   if (bonus) return { bonus };
 }
 
+function threatAdvice(table: Table, cells: Iterable<number>): TurnAdvice | undefined {
+  const { board, size, frozen, turn } = table.game;
+  if (size !== 3 || table.burning.length) return;
+  const enemy = other(turn);
+  if (Object.values(frozen).some(ice => ice.owner === enemy && ice.turns === 1)) return;
+  const threats = [...cells].filter(at => {
+    if (board[at] || frozen[at]) return false;
+    const next = board.slice();
+    next[at] = enemy;
+    return findScoringCells(next, size, enemy, frozen).includes(at);
+  });
+  return threats.length ? { threats } : undefined;
+}
+
 function rotate(table: Table): Kit {
   const active = current(table);
   if (active.draw) {
@@ -220,7 +250,7 @@ function rotate(table: Table): Kit {
   const inHand = active.pile.slice(0, drawn);
   pile.push(...inHand.filter((card) => !table.played.includes(card)));
   for (const card of table.played) {
-    if (card !== "place" && card !== active.loan) pile.push(card);
+    if (card !== "place" && card !== "reserve" && card !== active.loan) pile.push(card);
   }
   const held = active.loan && !table.played.includes(active.loan) ? active.loan : null;
   const loan = table.played.includes("corner") && active.find ? active.find : held;

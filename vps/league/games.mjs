@@ -12,10 +12,11 @@ function journal(db, id, step, now, action) {
 }
 
 export function startGame(db, season, a, b, now) {
+  if (a.rules !== b.rules) throw new RequestError("update-required", 409);
   const [x,o] = randomInt(2) ? [a,b] : [b,a];
   const seats = { 1: JSON.parse(x.deck), 2: JSON.parse(o.deck) };
   const seed = entropy();
-  const match = startMatch(randomUUID(), seats, seed, now);
+  const match = startMatch(randomUUID(), seats, seed, now, x.rules);
   db.prepare(`INSERT INTO rank_matches (id,season,week,rules,opened,due,state) VALUES (?,?,?,?,?,?,?)`)
     .run(match.id, season.id, season.week, match.rules, now, now + JOIN_MS, JSON.stringify(match));
   for (const [i, ticket] of [x,o].entries()) {
@@ -170,10 +171,17 @@ export function readGame(db, player, target, since, now, acknowledged) {
   const row = db.prepare("SELECT * FROM rank_matches WHERE id=?").get(id);
   if (row.archived) return null;
   const game = JSON.parse(row.state);
-  const from = id === target && since >= 0 && since <= game.step ? since : Math.max(-1, game.step - 1);
+  const from = id === target && since >= 0 && since <= game.step ? since : Math.max(-1, game.step - 2);
   const view = viewMatch(game, seat.side, from);
+  const result = row.finished ? entry(row, seat, opponent) : null;
+  if (result?.coins) {
+    const reward = db.prepare(`SELECT balance_after FROM reward_ledger
+      WHERE user_id=? AND created_at=? AND currency='coins' AND reason='rank-week' AND amount=?`)
+      .get(player, row.finished, result.coins);
+    if (reward) result.wallet = reward.balance_after;
+  }
   return {
     ...view, opponent: opponent.code, online: opponent.seen + ABSENT_MS > now,
-    awards: JSON.parse(seat.awards), result: row.finished ? entry(row, seat, opponent) : null,
+    awards: JSON.parse(seat.awards), result,
   };
 }

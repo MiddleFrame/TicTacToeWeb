@@ -129,8 +129,8 @@ test("preferences follow the account, refund and level checks always win over an
 });
 
 test("round records replay both seats, each tier and both starters; altered results and incomplete games fail", async t => {
-  for (const round of [1, 2, 3]) for (const first of [1, 2]) for (const viewer of [1, 2]) {
-    const { proof, loadout, outcome } = complete(round, first, viewer);
+  for (const version of [1, 2]) for (const round of [1, 2, 3]) for (const first of [1, 2]) for (const viewer of [1, 2]) {
+    const { proof, loadout, outcome } = complete(round, first, viewer, undefined, version);
     const replay = value => replayRound(value, loadout, viewer === 2, roundId(proof));
     assert.equal(replay(proof), outcome);
     assert.throws(() => replay({ ...proof, commands: proof.commands.slice(0, -1) }), /invalid-round-record/);
@@ -138,11 +138,16 @@ test("round records replay both seats, each tier and both starters; altered resu
     assert.throws(() => replay({ ...proof, commands: [{ move: { card: "place", at: -100 } }] }), /invalid-round-record/);
   }
   const { send, read } = fixture(t);
-  const real = complete(1);
+  const real = complete(1, 1, 1, undefined, 2);
   const key = roundId(real.proof);
   await assert.rejects(send(real), /invalid-round-record/);
   await assert.rejects(send({ ...real, outcome: "draw" }, key), /invalid-round-record/);
   assert.equal((await read()).regular.xp, 0);
+  await send(real, key);
+  const xp = (await read()).regular.xp;
+  assert.ok(xp > 0);
+  await send(real, key);
+  assert.equal((await read()).regular.xp, xp);
 });
 
 test("the first elemental choice takes 30 verified XP even on rotation, with no paid advantage", () => {

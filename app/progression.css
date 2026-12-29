@@ -297,8 +297,6 @@
 .deck-library-controls button { padding: 10px 14px; font-size: 13px; }
 .deck-library-controls p { margin: 0; font-size: 13px; color: var(--muted); }
 .round-experience { text-align: left; width: 100%; display: grid; gap: 10px; padding: 12px 0; }
-.round-experience h3 { font-size: 15px; margin: 0; }
-.round-experience > div > strong { font-size: 13px; }
 .round-experience button { padding: 8px 14px; min-height: 36px; font-size: 12px; }
 .path-dialog .path-link, .round-experience .path-link {
   justify-self: center;

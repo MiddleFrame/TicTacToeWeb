@@ -1,4 +1,4 @@
-import { RULESET, validOrder } from "../../app/game/league/match.ts";
+import { LEGACY_RULESET, RULESET, validOrder } from "../../app/game/league/match.ts";
 import { seasonAt } from "../../app/game/league/season.ts";
 import { extendSchema, transaction } from "../sqlite.mjs";
 import { digest, requireSession, RequestError } from "../player.mjs";
@@ -38,7 +38,7 @@ function command(db, season, session, body, now) {
   return match;
 }
 
-function profile(db, season, player, now, enabled) {
+function profile(db, season, player, now, enabled, rules) {
   const { rating, games, wins, losses, best, excluded, complete } = standing(db, season, player.id);
   const medals = db.prepare(`SELECT season,best,place,coins,awarded FROM rank_medals WHERE player=?
     ORDER BY awarded DESC,season DESC LIMIT 50`).all(player.id);
@@ -49,7 +49,7 @@ function profile(db, season, player, now, enabled) {
   const review = db.prepare(`SELECT s.id,s.closes,r.best FROM rank_seasons s JOIN rank_standings r ON s.id=r.season
     WHERE r.player=? AND s.phase='review' ORDER BY s.number DESC LIMIT 1`).get(player.id) ?? null;
   return {
-    season, rules: RULESET, linked: Boolean(player.binding), code: player.code,
+    season, rules, linked: Boolean(player.binding), code: player.code,
     active: enabled && !excluded && available(season, now), until: cooldown(db, player.id)?.until ?? 0,
     rank: { rating: Math.round(rating), games, wins, losses, best, complete },
     weekly: weekly(db, season, player.id), badges, medals, review,
@@ -83,7 +83,10 @@ function respond(db, { session, body, url }, now) {
     db.prepare("SELECT match FROM rank_receipts WHERE player=? AND operation=?").get(player.id, search)?.match);
   const match = readGame(db, player.id, requested, requested === target ? since : -1, now, target);
   const result = { v: 1, now, queue, match, accepted: body?.id ?? null };
-  if (view !== "tick" || (!queue && !match) || match?.finish) result.profile = profile(db, season, player, now, enabled);
+  if (view !== "tick" || (!queue && !match) || match?.finish) {
+    const rules = params.has("rules") ? RULESET : LEGACY_RULESET;
+    result.profile = profile(db, season, player, now, enabled, rules);
+  }
   if (view === "ladder") result.ladder = ladder(db, season, player.id, now);
   if (view === "history") result.history = history(db, player.id);
   return result;

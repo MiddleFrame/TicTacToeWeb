@@ -17,10 +17,10 @@ function Rules({ back, practice }: { back: () => void; practice?: () => void }) 
     <div className="lab-manual">
       <p>{en ? "Line up at least three marks to damage your opponent. Three deal 3 damage, four deal 5, five deal 7. Win two rounds to win the match."
         : "Соберите линию из трёх или больше фигур. Три фигуры наносят 3 урона, четыре — 5, пять — 7. Для победы нужны два раунда."}</p>
-      <p>{en ? "Tap an empty cell to place a mark or choose a card and its target. Drag to play, hold to read the effect. A normal placement costs one action and works once per turn."
-        : "Нажмите свободную клетку или выберите карту и укажите цель. Карту можно перетащить на поле. Удерживайте её, чтобы прочитать эффект. Постановка без карты тратит одно действие и доступна раз за ход."}</p>
-      <p>{en ? "Discard your hand after each turn. The next three cards come from your deck. No duplicates within a hand."
-        : "В конце хода рука сбрасывается целиком. Следующие три карты приходят из вашей колоды. В одной тройке дублей нет."}</p>
+      <p>{en ? "Choose a card, then its target. You can also drag a card onto the board. Hold a card to read it. Hold a cell to inspect the space and its mark."
+        : "Выберите карту, затем цель. Можно перетащить карту на поле. Зажмите карту, чтобы прочитать её описание, или клетку, чтобы узнать об эффектах клетки и фигуры."}</p>
+      <p>{en ? "Discard your hand after each turn. The next three cards come from your deck. If nothing can be played, tap Random to place your mark in a random empty cell."
+        : "В конце хода рука сбрасывается целиком. Следующие три карты приходят из вашей колоды. Если ходов нет, нажмите «Наугад». Четвёртая карта поставит фигуру на случайную свободную клетку."}</p>
       <p>{en ? "Choose five cards per tier. Round 1 uses tier I, round 2 uses tier II and starts with two marks in the center. One action per turn in both."
         : "В колоде по пять карт каждого уровня. В первом раунде приходит I уровень, во втором — II. Оба дают по одному действию за ход. Второй начинается с двух фигур в центре."}</p>
       <p>{en ? "Round 3 mixes both tiers. Take two actions in any order or end your turn after one. A full board gains one row and one column. The loser starts the next round."

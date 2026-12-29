@@ -1,5 +1,5 @@
 import { validLoadout, storedBattle } from "../../app/game/duel/catalog.ts";
-import { MATCH_LIMIT_MS, RULESET } from "../../app/game/league/match.ts";
+import { LEGACY_RULESET, MATCH_LIMIT_MS, RULESET, supportedRules } from "../../app/game/league/match.ts";
 import { distance, DAY } from "../../app/game/league/season.ts";
 import { RequestError, requireSession } from "../player.mjs";
 import { cooldown, standing } from "./ranking.mjs";
@@ -63,8 +63,8 @@ function validTicket(db, ticket, now) {
 }
 
 export function prune(db, season, now) {
-  db.prepare("DELETE FROM rank_queue WHERE season!=? OR rules!=? OR seen<=? OR ?=0")
-    .run(season.id, RULESET, now - TICKET_LIFE, Number(available(season, now)));
+  db.prepare("DELETE FROM rank_queue WHERE season!=? OR rules NOT IN (?,?) OR seen<=? OR ?=0")
+    .run(season.id, RULESET, LEGACY_RULESET, now - TICKET_LIFE, Number(available(season, now)));
 }
 
 function sameWave(queue) {
@@ -118,6 +118,12 @@ function neighborPlan(queue, season, now, opponents) {
 export function pairQueue(db, season, now) {
   prune(db, season, now);
   const incoming = db.prepare("SELECT * FROM rank_queue ORDER BY joined,ticket").all();
+  for (const rules of new Set(incoming.map(ticket => ticket.rules))) {
+    pairVersion(db, season, now, incoming.filter(ticket => ticket.rules === rules));
+  }
+}
+
+function pairVersion(db, season, now, incoming) {
   if (incoming.length < 2) return;
   const equalPair = incoming.length === 2 && incoming[0].rating === incoming[1].rating;
   if (!equalPair && incoming.length < MAX_WAITING && now - incoming[0].joined < LEAGUE_TICK_MS &&
@@ -157,7 +163,7 @@ export function pairQueue(db, season, now) {
 
 export function queueStatus(db, season, player, ticket, now) {
   const row = db.prepare("SELECT ticket,joined,deck,seen,season,rules FROM rank_queue WHERE player=?").get(player);
-  if (!row || row.seen <= now - TICKET_LIFE || row.season !== season.id || row.rules !== RULESET || !available(season, now)) return null;
+  if (!row || row.seen <= now - TICKET_LIFE || row.season !== season.id || !supportedRules(row.rules) || !available(season, now)) return null;
   if (ticket === row.ticket && row.seen <= now - 3_000) {
     db.prepare("UPDATE rank_queue SET seen=? WHERE player=? AND ticket=?").run(now, player, ticket);
   }
@@ -166,7 +172,7 @@ export function queueStatus(db, season, player, ticket, now) {
 
 export function enqueue(db, season, session, body, now) {
   if (body.season !== season.id || !available(season, now)) throw new RequestError("season-closed", 409);
-  if (body.rules !== RULESET) throw new RequestError("update-required", 409);
+  if (!supportedRules(body.rules)) throw new RequestError("update-required", 409);
   if (typeof body.region !== "string" || !/^[a-z]{2,6}$/.test(body.region) ||
     !Number.isInteger(body.ping) || body.ping < 0 || body.ping > 10_000 ||
     !permitted(db, session.user, body.deck)) throw new RequestError("invalid-build");
@@ -177,5 +183,5 @@ export function enqueue(db, season, session, body, now) {
   if (active(db, user) || queueStatus(db, season, user, null, now)) throw new RequestError("already-playing", 409);
   if (db.prepare("SELECT COUNT(*) AS n FROM rank_queue").get().n >= MAX_WAITING) throw new RequestError("queue-full", 503);
   db.prepare("INSERT INTO rank_queue VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-    .run(user, body.id, hash, season.id, RULESET, JSON.stringify(body.deck), body.region, body.ping, rank.rating, now, now);
+    .run(user, body.id, hash, season.id, body.rules, JSON.stringify(body.deck), body.region, body.ping, rank.rating, now, now);
 }

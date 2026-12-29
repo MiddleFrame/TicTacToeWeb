@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { LeagueClient, LeagueMatch, State } from "../../../game/league/client";
 import { ROUND_MS, TURN_MS } from "../../../game/league/match";
 import { division } from "../../../game/league/season";
-import { ResultAnimation, RoundProgress } from "../GameOverlays";
-import { RoundMark, Sheet } from "../duel/dialogs";
+import { ResultAnimation } from "../GameOverlays";
+import { Outcome, Sheet } from "../duel/dialogs";
 import { PlaySurface } from "../duel/play";
 import { useDuelUI } from "../duel/presentation";
 import { RoundExperience } from "../RoundExperience";
@@ -35,41 +35,46 @@ function Time({ state, match }: Pick<Props, "state" | "match">) {
 
 export function LeagueBattle({ state, match, progression, client, done }: Props) {
   const { en, active, playSfx, onMenu } = useDuelUI();
-  const [leaving, confirm] = useState(false);
-  const { port, current } = useLeagueRound(match, client, active, playSfx);
+  const [leaving, confirm] = useState<number | null>(null);
+  const latest = match.recent.at(-1)!.table;
+  const pause = leaving === latest.round && !match.finish && latest.game.phase === "playing";
+  const { port, current, presenting, presented } = useLeagueRound(match, client, active && !pause, playSfx);
   const { game, round } = port.table;
   const result = match.result;
   const more = !result && game.phase === "round-over";
-  const ended = current && (more || Boolean(result));
+  const ended = presenting || (current && (more || Boolean(result)));
   const winner = result ? result.winner : game.roundWinner;
   const win = winner === match.side;
   const title = match.finish === "aborted" ? en ? "Match cancelled" : "Матч отменён"
     : !winner ? en ? "Draw" : "Ничья"
     : win ? more ? en ? "Round won!" : "Раунд за вами!" : en ? "Victory!" : "Победа!"
       : more ? en ? "Round lost" : "Раунд за соперником" : en ? "Defeat" : "Поражение";
-  const pause = leaving && !ended;
   const awards = match.awards[round-1];
   const rank = state.profile?.rank;
   const disabled = !current || state.busy || !!state.error || game.phase !== "playing";
 
   return <>
     <PlaySurface key={round} visible paused={pause} round={port} blocked={disabled}
-      open={() => confirm(true)} previewLooks={[]} swapMode={done} advance={done}
+      open={() => confirm(round)} previewLooks={[]} swapMode={done} advance={done}
       clock={<Time state={state} match={match} />} />
-    {pause && <Sheet title={en ? "Ranked match" : "Матч на рейтинг"} back={() => confirm(false)}>
+    {pause && <Sheet title={en ? "Ranked match" : "Матч на рейтинг"} back={() => confirm(null)}>
       <p>{en ? "Opponent" : "Соперник"} · {match.opponent}</p>
       <p>{en ? "The clock keeps running. Surrender counts as a loss." :
         "Время хода идёт. Если сдадитесь, засчитаем поражение."}</p>
       <Time state={state} match={match} />
-      <button className="primary-button" onClick={() => confirm(false)}>{en ? "Keep playing" : "Вернуться к игре"}</button>
+      <button className="primary-button" onClick={() => confirm(null)}>{en ? "Keep playing" : "Вернуться к игре"}</button>
       {state.error ? <button className="secondary-button" onClick={onMenu}>{en ? "Main menu · clock runs" : "В меню · время идёт"}</button>
         : <button className="secondary-button" disabled={disabled}
-        onClick={() => { if (client.play(match.id, match.step, { resign: true })) confirm(false); }}>
+        onClick={() => { if (client.play(match.id, match.step, { resign: true })) confirm(null); }}>
         {en ? "Surrender" : "Сдаться"}</button>}
     </Sheet>}
-    {ended && <Sheet title={title} result intro={more ? <RoundMark winner={winner} /> : match.finish !== "aborted" &&
-      <ResultAnimation tone={!winner ? "draw" : win ? "victory" : "defeat"} winner={winner} />}>
-      {(!result || match.finish === "score") && <RoundProgress game={game} />}
+    {ended && <Outcome key={more ? round : "final"} onPresented={more ? presented : undefined} title={title} nextTitle={more ? (en ? "Round " : "Раунд ") + (round + 1) : title}
+      game={game} intro={match.finish !== "aborted" &&
+        <ResultAnimation tone={!winner ? "draw" : win ? "victory" : "defeat"} winner={winner} />}
+      receipt={awards || result?.coins ? stage => <RoundExperience stage={stage}
+        result={{ awards: awards ?? [], pending: false, failed: false, retry: () => undefined }}
+        progression={progression} wallet={result?.wallet} coins={result?.coins}
+        draw={!game.roundWinner && !!awards} automatic /> : undefined}>
       {match.finish === "timeout" && <p>{win ? en ? "Opponent ran out of time." : "У соперника закончилось время."
         : en ? "Time ran out." : "Время хода закончилось."}</p>}
       {match.finish === "resign" && <p>{win ? en ? "Opponent surrendered." : "Соперник сдался."
@@ -78,14 +83,11 @@ export function LeagueBattle({ state, match, progression, client, done }: Props)
         <div className="rank-earned"><Medal tier={division(result.after).tier} games={rank?.games ?? 0} />
           <div><b>{stamp(result.after, rank?.games ?? 0, en, rank?.complete)}</b>
             <strong>{result.after} <span data-loss={result.after < result.before || undefined}>{delta(result.before, result.after)}</span></strong>
-            {result.coins > 0 && <small>{en ? "Weekly reward" : "За неделю"} · +{result.coins}</small>}
           </div>
         </div>)}
-      {awards && <RoundExperience result={{ awards, pending: false, failed: false, retry: () => undefined }}
-        progression={progression} draw={!game.roundWinner} automatic />}
       {result ? <button className="primary-button" onClick={done}>{en ? "Back to season" : "К сезону"}</button>
         : state.error ? <button className="secondary-button" onClick={onMenu}>{en ? "Main menu · clock runs" : "В меню · время идёт"}</button>
-        : <small className="rank-next">{en ? "Round" : "Раунд"} {round + 1} · <Time state={state} match={match} /></small>}
-    </Sheet>}
+        : <small className="rank-next">{en ? "Starts in " : "Начало через "}<Time state={state} match={match} /></small>}
+    </Outcome>}
   </>;
 }

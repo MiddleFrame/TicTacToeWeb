@@ -4,7 +4,7 @@ import { exercises as standard, type Puzzle } from "../../../game/duel/puzzles";
 
 const directions: Record<Card, string> = {
   place: "Поставьте X на свободную клетку.",
-  step: "Выберите X и соседнюю свободную клетку.",
+  step: "Сдвиньте X по прямой. При ходе в угол на старте останется копия.",
   reply: "Поставьте X рядом с O по прямой.",
   fuse: "Сначала нужен свой X на поле.",
   spark: "Выберите O рядом со свободным углом, затем этот угол.",
@@ -16,15 +16,15 @@ const directions: Record<Card, string> = {
   push: "Толкните O от X по прямой или диагонали.",
   anchor: "Укрепите X или выберите угол без соседних X по стороне.",
   wall: "Поставьте X у опоры. Он станет новой опорой.",
-  swap: "Выберите X и соседний O.",
-  corner: "Займите свободный угол.",
+  swap: "Обменяйте X и O по стороне. Если за O пусто, там появится X.",
+  corner: "Займите угол и свободный угол напротив.",
   breeze: "Бесплатный шаг X, можно по диагонали.",
-  leap: "Перенесите X в любую свободную клетку.",
+  leap: "Перенесите X. При ходе в угол на старте останется копия.",
   trace: "Поставьте X на краю поля.",
   ring: "Сдвиньте X на клетку по прямой.",
   chord: "Сдвиньте X на клетку по диагонали.",
   brand: "Подожгите O без опоры. У соперника будет ход на спасение.",
-  ember: "Поставьте X рядом с O, чтобы усилить обычный ход.",
+  ember: "Поставьте X рядом с O, чтобы открыть «Захват».",
   flash: "Заберите горящий O или O рядом хотя бы с двумя X по сторонам.",
   slide: "Выберите X или свой лёд. На старте останется льдина.",
   fall: "Выберите, где остановится летящий сверху X.",
@@ -60,20 +60,20 @@ const directions: Record<Card, string> = {
   copy: "Отразите O через центр. На другой стороне появится X.",
   axis: "Отразите свой X через центр на свободную клетку.",
   cut: "Передвиньте X на клетку по диагонали.",
-  center: "Поставьте X в любую клетку внутри поля, кроме края.",
+  center: "Любая свободная клетка. За сбор не на краю +1 урон.",
   rim: "Поставьте X на край поля, кроме углов.",
   aid: "Поставьте X рядом с другим X по прямой.",
-  follow: "Займите клетку у O по прямой.",
-  exchange: "Поменяйте X и O местами по диагонали.",
-  pivot: "Поменяйте X и O по прямой, если между ними нет преград.",
+  follow: "Зажмите O между двумя X по прямой, чтобы забрать его.",
+  exchange: "Обменяйте X и O по диагонали. Если за O пусто, там появится X.",
+  pivot: "Обменяйте X и O по прямой без преград. Если за O пусто, там появится X.",
 };
 
 const english: Record<Card, [name: string, instruction: string, detail?: string]> = {
   place: ["Mark", "Place X in an empty cell."],
-  step: ["Step", "Move X one space along a row or column.", "Moving a burning mark puts the fire out."],
+  step: ["Step", "Move X one space horizontally or vertically. Land in a corner to leave a copy behind.", "Moving a burning mark puts the fire out."],
   reply: ["Reply", "Place X next to O along a row or column."],
   spark: ["Spark", "Pick O next to an empty corner, then take that corner.", "The O catches fire. It turns into X after the next turn unless moved, scored, anchored or frozen."],
-  fuse: ["Fuse", "You need an X on the board.", "On your next basic move you can take O or ice beside X. Another card puts out the fuse."],
+  fuse: ["Fuse", "You need an X on the board.", "Choose Capture as your next action to take O or ice beside X. Another card puts out the fuse."],
   frost: ["Frost", "Freeze an empty cell. It becomes X on your next turn.", "The first card in the opposing hand also freezes for one turn."],
   thaw: ["Thaw", "Melt your ice or freeze an O beside X.", "You can also freeze a burning X to save it until your next turn."],
   arc: ["Arc", "Jump X over O or ice in a straight line.", "The obstacle disappears. Anchors block the jump. +1 damage if you score."],
@@ -83,14 +83,14 @@ const english: Record<Card, [name: string, instruction: string, detail?: string]
   push: ["Gust", "Push a nearby O away from X in any of eight directions.", "Take its place. The O can wrap around to an empty cell on the opposite edge."],
   anchor: ["Anchor", "Fortify X or take a corner with no X at its sides.", "Your only anchor stops fire, ice, shifts and captures. It survives one collection and deals no damage unless you use Block."],
   wall: ["Masonry", "Place X beside your anchor and move the protection to it.", "Without an anchor, start next to an X without completing a line. The anchor survives a line and deals no damage."],
-  corner: ["Corner", "Place X in an empty corner.", "+1 damage if you score."],
-  swap: ["Swap", "Swap X and O that share a side.", "+1 damage if you score."],
-  leap: ["Leap", "Move X to any empty cell."],
+  corner: ["Corners", "Take a corner and the opposite corner if empty.", "+1 damage if you score."],
+  swap: ["Swap", "Swap X with an adjacent O along a side. Gain an X just beyond O if empty.", "+1 damage if you score."],
+  leap: ["Leap", "Move X to any empty cell. Land in a corner to leave a copy behind."],
   trace: ["Trace", "Place X on an edge.", "Leaves one echo. An Echo card restores X on an empty trace. An occupied trace waits."],
   ring: ["Chime", "Move X one space along a row or column.", "Leaves two echoes. Echo cards restore X on an empty trace."],
   chord: ["Chord", "Move X one space diagonally.", "Leaves three echoes. Echo cards restore X on an empty trace."],
   brand: ["Brand", "Set an unanchored O on fire.", "It turns into X after the next turn unless moved, collected, anchored or frozen."],
-  ember: ["Ember", "Place X beside O to power up your next basic move.", "You can take O or ice beside X. Playing another card puts out the fire."],
+  ember: ["Ember", "Place X beside O to unlock Capture.", "Choose Capture as your next action to take O or ice beside X. Playing another card puts out the fire."],
   flash: ["Flash", "Take a burning O or an O sharing sides with two X marks."],
   slide: ["Glide", "Slide X or your ice as far as it can go.", "X lands at the end and ice remains at the start until your next turn."],
   fall: ["Avalanche", "Drop X from above. Pick where it will land.", "X stops at a mark, ice or the bottom edge. +1 damage if you score."],
@@ -128,10 +128,10 @@ const english: Record<Card, [name: string, instruction: string, detail?: string]
   cut: ["Slant", "Move X one space diagonally.", "+1 damage if you score."],
   rim: ["Rim", "Place X on an edge outside the corners.", "+1 damage if you score."],
   aid: ["Aid", "Place X beside another X along a row or column.", "+1 damage if you score."],
-  center: ["Center", "Place X inside the board, away from the edges.", "+1 damage if you score."],
-  follow: ["Press", "Place X next to O along a row or column.", "+1 damage if you score."],
-  exchange: ["Trade", "Swap X and O on adjacent diagonal cells.", "+1 damage if you score."],
-  pivot: ["Pivot", "Swap X and O in a row or column with a clear path."],
+  center: ["Mark", "Place X in any empty cell. +1 damage if you score off the edge."],
+  follow: ["Press", "Place X beside O. Trap O between two X marks in a row or column to take it.", "Anchors are protected. +1 damage if you score."],
+  exchange: ["Trade", "Swap X with a diagonal neighbor O. Gain an X just beyond O if empty.", "+1 damage if you score."],
+  pivot: ["Pivot", "Swap X and O along a clear row or column. Gain an X just beyond O if empty."],
 };
 
 const decks: Record<Deck, [name: string, first: string, second: string]> = {
@@ -157,7 +157,7 @@ const needs: Partial<Record<Card, Need>> = {
   note: beside, follow: beside, ember: beside, reply: beside,
   flank: ["Нужны свой X и свободный угол.", "You need an X and an empty corner."],
   corner: ["Нужен свободный угол.", "You need an empty corner."],
-  center: ["Нужна пустая клетка внутри поля, не на краю.", "You need an empty cell off the edge."],
+  center: ["Нужна свободная клетка.", "You need an empty cell."],
   rim: ["Нужна пустая клетка на краю, кроме углов.", "You need an empty edge cell outside the corners."],
   leap: ["Нужны свой X и свободная клетка.", "You need an X and an empty cell."],
   exchange: ["X и O должны соседствовать по диагонали.", "X and O must be diagonal neighbors."],
@@ -256,8 +256,26 @@ const combos: Partial<Record<Card, Lesson>> = {
   },
 };
 
-export function duelText(en: boolean, exercises = standard) {
+const previous: Partial<Record<Card, [string, string, string?, string?]>> = {
+  step: ["Сдвиньте X на клетку по прямой.", "Move X one space along a row or column."],
+  leap: ["Перенесите X в любую свободную клетку.", "Move X to any empty cell."],
+  swap: ["Обменяйте X и O по стороне. За сбор +1 урон.", "Swap adjacent X and O along a side. +1 for scoring."],
+  exchange: ["Обменяйте X и O по диагонали. За сбор +1 урон.", "Swap diagonal neighbors X and O. +1 for scoring."],
+  pivot: ["Обменяйте X и O по прямой без преград.", "Swap X and O along a clear row or column."],
+  center: ["Займите клетку внутри поля. За сбор +1 урон.", "Place X away from the edges. +1 for scoring.", "Центр", "Center"],
+  corner: ["Займите свободный угол. За сбор +1 урон.", "Take an empty corner. +1 for scoring.", "Угол", "Corner"],
+  follow: ["Поставьте X рядом с O по стороне. За сбор +1 урон.", "Place X beside O along a side. +1 for scoring."],
+  fuse: ["Следующим ходом без карты замените O или лёд рядом с X. Другая карта погасит запал.",
+    "Take O or ice beside X on your next basic move. Another card puts out the fuse."],
+  ember: ["Поставьте X рядом с O. Следующим ходом без карты можно заменить O или лёд рядом с X.",
+    "Place X beside O. You can take O or ice beside X on your next basic move."],
+};
+
+export function duelText(en: boolean, exercises = standard, rules: Table["rules"] = 2) {
+  const hint = (card: Card) => rules === 1 ? previous[card]?.[en ? 1 : 0] : undefined;
   function info(card: Card, split: boolean, chill?: Table["chill"]) {
+    const old = hint(card);
+    if (old) return old;
     if (!en) return description(card, split, chill);
     const [, prompt, effect] = english[card];
     return effect ? prompt + " " + effect : prompt;
@@ -270,10 +288,10 @@ export function duelText(en: boolean, exercises = standard) {
 
   return {
     en, info, lesson, exercises,
-    name: (card: Card) => en ? english[card][0] : CARDS[card].name,
+    name: (card: Card) => (rules === 1 ? previous[card]?.[en ? 3 : 2] : undefined) ?? (en ? english[card][0] : CARDS[card].name),
     deckName: (deck: Deck) => en ? decks[deck][0] : DECKS[deck].name,
     group: (deck: Deck, tier: Tier) => en ? decks[deck][tier] : ROUNDS[deck][tier - 1].name,
-    need: (card: Card) => needs[card]?.[en ? 1 : 0],
-    direct: (card: Card) => en ? english[card][1] : directions[card],
+    need: (card: Card) => rules === 1 && card === "center" ? hint(card) : needs[card]?.[en ? 1 : 0],
+    direct: (card: Card) => hint(card) ?? (en ? english[card][1] : directions[card]),
   };
 }

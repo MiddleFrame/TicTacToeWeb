@@ -6,7 +6,7 @@ import { battleCollection, loadout } from "../../app/game/duel/catalog.ts";
 import { legalMoves } from "../../app/game/duel/targets.ts";
 import { seededDecision } from "../../app/game/duel/bot.ts";
 import { deckList } from "../../app/game/duel/cards.ts";
-import { ONLINE_ROUND_ADVANCE_MS, RESULT_PRESENTATION_MS } from "../../app/game/round-transition.ts";
+import { ONLINE_ROUND_PAUSE_MS } from "../../app/game/round-transition.ts";
 
 function peers(x, o) {
   const local = battleCollection([]);
@@ -20,18 +20,18 @@ function deal({ x, o, id }, previous) {
 }
 
 test("online rounds allow two seconds after their result animation", () => {
-  assert.equal(ONLINE_ROUND_ADVANCE_MS - RESULT_PRESENTATION_MS, 2000);
+  assert.equal(ONLINE_ROUND_PAUSE_MS, 2000);
 });
 
 test("a legal turn is bound to the exact sender, room, match, step, board and hand", () => {
   const [x, o] = peers("basic", "echo");
   const table = deal(x);
-  const event = actionFor(x, table, { move: { card: "place", at: 2 } });
+  const event = actionFor(x, table, { move: { card: "corner", at: 2 } });
   assert.equal(accepts(o, table, event, 1), true);
   assert.equal(accepts(o, table, event, 2), false);
   for (const patch of [{ side: 2 }, { turn: 2 }, { step: 1 }, { round: 2 }, { room: "another" },
     { match: event.match.split("/").reverse().join("/") }, { command: { end: true } },
-    { command: { move: { card: "place", at: 9 } } }, { command: { move: { card: "trace", at: 1 } } }]) {
+    { v: 3 }, { command: { move: { card: "place", at: 2 } } }, { command: { move: { card: "place", at: -1 } } }, { command: { move: { card: "trace", at: 1 } } }]) {
     assert.equal(accepts(o, table, { ...event, ...patch }, 1), false);
   }
   const played = play(table, event.command.move);

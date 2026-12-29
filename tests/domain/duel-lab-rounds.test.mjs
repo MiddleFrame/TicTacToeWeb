@@ -30,7 +30,7 @@ test("the guide does not ask to block a line that disappears at the start of the
   const collection = battleCollection([]);
   const buildX = battlePresets(collection, "x", "basic").choices[0];
   const buildO = replaceCard("ice", battlePresets(collection, "o", "ice").choices[0], 1, "thaw", "sleet");
-  let table = duel({ x: "basic", o: "ice", buildX, buildO, unlock: "split", match: true, deal: { seed } });
+  let table = duel({ x: "basic", o: "ice", buildX, buildO, unlock: "split", match: true, rules: 1, deal: { seed } });
   for (const move of [{ card: "rim", at: 5 }, { card: "place", at: 1 }, { card: "flank", at: 1, to: 2 }]) {
     const bot = finishTurn(play(table, move));
     table = finishTurn(play(bot, seededDecision(bot, "direct", seed, false).move));
@@ -41,6 +41,7 @@ test("the guide does not ask to block a line that disappears at the start of the
     assert.equal(playCard(reply, "place", 4).game.lastGain, 0);
   }
   assert.equal(turnAdvice(table)?.threats, undefined);
+  assert.equal(turnAdvice({ ...table, rules: 2 })?.threats, undefined);
 });
 
 test("damage labels wait for the destination and resolve both parts of all seven real combos", () => {
@@ -78,7 +79,12 @@ function position(deck, first, rows, second, offsetX = 0) {
   return t;
 }
 
-test("every turn deals three different selected cards, keeps a basic move and refreshes the hand only between turns", () => {
+function firstMove(t) {
+  const { card, at, to } = legalMoves(t)[0];
+  return playCard(t, card, at, to);
+}
+
+test("every turn deals three different selected cards, keeps a legal move and refreshes the hand only between turns", () => {
   for (const size of [3, 4, 5]) {
     const setup = { x: "fire", o: "ice", size, unlock: "split", deal: { seed: "repeat" } };
     let t = duel(setup);
@@ -91,11 +97,11 @@ test("every turn deals three different selected cards, keeps a basic move and re
       assert.ok(cards.every((card) => card !== "place" && current(t).pile.includes(card)));
       assert.notDeepEqual([...cards].sort(), previous[side]);
       previous[side] = [...cards].sort();
-      const mark = legalMoves(t, "place")[0];
+      const mark = legalMoves(t)[0];
       const next = play(t, mark);
       assert.notEqual(next, t);
-      assert.deepEqual(hand(next), cards);
-      assert.deepEqual(legalMoves(next, "place"), []);
+      assert.deepEqual(hand(next), cards.filter(c => c !== mark.card));
+      assert.deepEqual(legalMoves(next, mark.card), []);
       assert.equal(remaining(next), size === 5 ? 1 : 0);
       assert.deepEqual(finishTurn(next), finishTurn(play(t, mark)));
       t = finishTurn(next);
@@ -198,9 +204,9 @@ test("each suggested build offers a playable second-tier opening in most deals w
   }
 });
 
-test("one second-tier swap changes how stone answers an intercepted square in the same round", () => {
+test("in a saved split-1 game, one second-tier swap changes how stone answers an intercepted square in the same round", () => {
   function intercepted(buildX) {
-    const start = duel({ x: "stone", o: "echo", size: 4, unlock: "split", offsetX: 10, buildX });
+    const start = duel({ x: "stone", o: "echo", size: 4, unlock: "split", rules: 1, offsetX: 10, buildX });
     const anchored = finishTurn(playCard(start, "slab", 12));
     const before = finishTurn(playCard(anchored, "place", 15));
     assert.equal(before.kits[1].anchor, 12);
@@ -257,10 +263,10 @@ test("matching hands can diverge next turn, while a seeded mirror follows identi
     const setup = { x: "basic", o: "basic", unlock: "split", deal: { seed } };
     let t = duel(setup);
     const start = hand(t).join("/");
-    const first = playCard(t, "place", 0);
+    const first = firstMove(t);
     t = finishTurn(first);
     assert.deepEqual(hand(t), hand(duel(setup)));
-    const second = finishTurn(playCard(t, "place", 1));
+    const second = finishTurn(firstMove(t));
     const next = hand(second);
     assert.deepEqual(next, dealt(second.kits[2]));
     assert.deepEqual(dealt(finishTurn(first).kits[1]), next);
@@ -308,8 +314,8 @@ test("independent deal streams follow their builds when the seats switch", () =>
       assert.deepEqual(hand(original), hand(reversed));
       assert.equal(current(original).deck, current(reversed).deck);
       assert.notEqual(current(original).draw.seed, original.kits[3 - original.game.turn].draw.seed);
-      original = finishTurn(playCard(original, "place", at));
-      reversed = finishTurn(playCard(reversed, "place", at));
+      original = finishTurn(firstMove(original));
+      reversed = finishTurn(firstMove(reversed));
     }
   }
   assert.equal(samples.size, 100);
@@ -331,7 +337,7 @@ test("playing two cards of one level consumes both actions without refilling or 
   assert.deepEqual(waiting.kits[1].draw, finishTurn(next).kits[1].draw);
 });
 
-test("ordinary placement remains possible with three unusable or chilled cards", () => {
+test("only random placement remains possible with three unusable or chilled cards", () => {
   const t = duel({ x: "ice", o: "stone", unlock: "split" });
   const reply = finishTurn(playCard(t, "frost", 0));
   const blocked = hand(reply)[0];
@@ -339,15 +345,15 @@ test("ordinary placement remains possible with three unusable or chilled cards",
   assert.deepEqual(legalMoves(reply, blocked), []);
   const warm = { ...reply, chill: "off" };
   assert.ok(legalMoves(warm, blocked).length > 0);
-  assert.ok(legalMoves(reply).every((m) => m.card === "place"));
-  const next = finishTurn(playCard(reply, "place", 4));
+  assert.deepEqual(legalMoves(reply), [{ card: "place", at: -1 }]);
+  const next = finishTurn(playCard(reply, "place", -1));
   assert.equal(lockedCard(next, 2), null);
   assert.equal(dealt(next.kits[2]).length, 3);
 });
 
 test("a growing board never changes tiers or grants an early card, and only the decider allows two", () => {
   const t = position("basic", "corner", ["OXO", "XXO", "OO."]);
-  const grown = playCard(t, "place", 8);
+  const grown = playCard(t, "corner", 8);
   assert.equal(grown.game.size, 4);
   assert.equal(grown.round, 1);
   assert.equal(remaining(grown), 0);
@@ -359,7 +365,7 @@ test("a growing board never changes tiers or grants an early card, and only the 
   for (const size of [3, 4, 5]) {
     let table = duel({ x: "air", o: "air", size, unlock: "split" });
     for (let i = 0; i < 6; i++) {
-      table = play(table, legalMoves(table, "place")[0]);
+      table = firstMove(table);
       assert.equal(remaining(table), size === 5 ? 1 : 0);
       if (size !== 5) assert.deepEqual(legalMoves(table), []);
       table = finishTurn(table);
@@ -396,7 +402,7 @@ test("fire can start a delayed takeover, capture immediately or set up an enhanc
   camp.kits[2].anchor = null;
   const lit = playCard(camp, "bonfire", 4);
   assert.deepEqual(lit.burning.sort(), [1, 3]);
-  const reply = playCard(finishTurn(lit), "place", 2);
+  const reply = playCard(finishTurn(lit), "corner", 2);
   const turned = finishTurn(reply);
   assert.equal(turned.game.board[1], 1);
   assert.equal(turned.game.board[3], 1);
@@ -408,7 +414,7 @@ test("fire can start a delayed takeover, capture immediately or set up an enhanc
   assert.deepEqual(playCard(burn, "burnout", 4, 5).game.board.slice(4, 6), [null, 1]);
   const spark = position("fire", "ember", ["....", "....", "..O.", "...."]);
   const hot = playCard(spark, "ember", 9);
-  const again = finishTurn(playCard(finishTurn(hot), "place", 1));
+  const again = finishTurn(playCard(finishTurn(hot), "follow", 5));
   assert.equal(playCard(again, "place", 10).game.board[10], 1);
   assert.equal(play(again, { card: "place", at: 1 }), again);
 });
@@ -417,9 +423,9 @@ test("ice delays both edge signs, follows the occupied column, stops at obstruct
   const open = position("ice", "sleet", ["...", "...", "..."]);
   assert.equal(play(open, { card: "sleet", at: 1, to: 4 }), open);
   const ice = playCard(open, "sleet", 0, 1);
-  const later = finishTurn(playCard(finishTurn(ice), "place", 6));
+  const later = finishTurn(playCard(finishTurn(ice), "corner", 6));
   assert.deepEqual(later.game.frozen[1], { owner: 1, turns: 1 });
-  const result = finishTurn(playCard(finishTurn(playCard(later, "place", 5)), "place", 3));
+  const result = finishTurn(firstMove(finishTurn(firstMove(later))));
   assert.deepEqual(result.game.board.slice(0, 2), [1, 1]);
   const hail = position("ice", "hail", ["O..", "...", "..."]);
   hail.burning = [0];
@@ -659,9 +665,14 @@ test("a real 1–1 match advances the customized roster, clears effects and give
       assert.equal(t.kits[side].anchor, null);
     }
     t.game.scores[first] = t.game.scoreToWin - 1;
-    t.game.board[0] = t.game.board[1] = first;
     t.game.frozen[t.game.board.length - 1] = { owner: first, turns: 2 };
-    const won = playCard(t, "place", 2);
+    const winning = round === 2 ? "ember" : "corner";
+    const cell = round === 2 ? 2 : t.game.size - 1;
+    t.game.board[cell - 2] = t.game.board[cell - 1] = first;
+    if (round === 2) t.game.board[3] = 1;
+    const draw = current(t).draw;
+    if (!draw.cards.includes(winning)) draw.cards[0] = winning;
+    const won = playCard(t, winning, cell);
     if (round === 3) {
       assert.equal(won.game.phase, "game-over");
       assert.deepEqual(won.game.roundWins, { 1: 2, 2: 1 });
@@ -715,10 +726,12 @@ test("mirror statistics follow the opening player and reject unequal fixed hands
 });
 
 test("a beam can put out fire and retain its new support in the very same collection", () => {
-  let t = duel({ x: "stone", o: "fire", unlock: "split", offsetX: 2, offsetO: 2 });
-  for (const [card, at] of [["place", 0], ["place", 4], ["place", 1], ["brand", 1]]) {
-    t = finishTurn(playCard(t, card, at));
-  }
+  const opening = duel({ x: "stone", o: "fire", first: 2, unlock: "split", offsetX: 2, offsetO: 2 });
+  opening.game.board[0] = opening.game.board[1] = 1;
+  opening.game.board[4] = 2;
+  opening.kits[2].draw.cards = ["brand","spark","corner"];
+  opening.kits[1].draw.cards = ["truss","wall","anchor"];
+  const t = finishTurn(playCard(opening, "brand", 1));
   assert.deepEqual(t.burning, [1]);
   const next = playCard(t, "truss", 1, 2);
   assert.deepEqual(next.burning, []);
@@ -737,7 +750,7 @@ test("an anchor survives a normal collection at the price of its own damage, eve
   const opening = position("stone", "aid", ["XX..", "....", "....", "...X"]);
   opening.kits[1].anchor = 0;
   opening.game.scores[1] = opening.game.scoreToWin - 3;
-  const hit = playCard(opening, "place", 2);
+  const hit = playCard({ ...opening, rules: 1 }, "place", 2);
   assert.equal(hit.game.lastGain, 2);
   assert.equal(hit.game.board[0], 1);
   assert.equal(current(hit).anchor, null);
@@ -747,7 +760,7 @@ test("an anchor survives a normal collection at the price of its own damage, eve
   assert.equal(win.bonusSource, "aid");
   assert.equal(win.game.gameWinner, 1);
   opening.kits[1].anchor = 15;
-  const other = playCard(opening, "place", 2);
+  const other = playCard({ ...opening, rules: 1 }, "place", 2);
   assert.equal(other.game.lastGain, 3);
   assert.equal(current(other).anchor, 15);
   assert.equal(other.game.gameWinner, 1);
@@ -760,7 +773,8 @@ test("an anchor survives a normal collection at the price of its own damage, eve
 test("a slab prepares a full block from one friendly corner, an unanchored placement cannot", () => {
   const start = position("stone", "slab", [".....", ".X...", ".....", ".....", "....."], "block", 20);
   assert.ok(hand(start).includes("slab") && hand(start).includes("block"));
-  const placed = playCard(start, "place", 2);
+  start.kits[1].draw.cards = ["slab", "block", "center"];
+  const placed = playCard(start, "center", 2);
   assert.equal(play(placed, { card: "block", at: 2, to: 6 }), placed);
   const prepared = playCard(start, "slab", 2);
   assert.equal(current(prepared).anchor, 2);
@@ -810,7 +824,7 @@ test("a diagonal push before wind scores six while the reverse order only scores
   const reverse = playCard(playCard(start, "wind", 5, 6), "push", 11, 17);
   assert.equal(reverse.game.scores[1], 5);
   let ordinaryBest = 0;
-  for (const first of outcomes(start)) {
+  for (const first of outcomes({ ...start, rules: 1 })) {
     ordinaryBest = Math.max(ordinaryBest, first.next.game.scores[1]);
     for (const second of outcomes(first.next)) {
       if (first.move.card === "place" || second.move.card === "place") {
@@ -828,15 +842,15 @@ function stoneThreat(rows, needed, pin = null) {
   table.game.board = [...rows.join("")].map(c => c === "X" ? 1 : c === "O" ? 2 : null);
   table.kits[1].anchor = pin;
   table.game.scores[1] = table.game.scoreToWin - needed;
-  const wins = move => Array.from(outcomes(finishTurn(play(table, move))))
+  const wins = move => Array.from(outcomes(finishTurn(playCard(table, move.card, move.at, move.to))))
     .filter(x => x.next.game.roundWinner === 1).map(x => x.move);
   return { table, wins };
 }
 
 test("defend covers a lethal anchored diagonal even when the visible square is already contested", () => {
   const { table, wins } = stoneThreat(["XO..", ".X..", "..O.", "OO.."], 2, 0);
-  assert.deepEqual(wins({ card: "place", at: 14 }), [{ card: "block", at: 0, to: 5 }, { card: "block", at: 5, to: 0 }]);
-  assert.deepEqual(wins({ card: "place", at: 4 }), []);
+  assert.deepEqual(wins({ card: "follow", at: 6 }), [{ card: "block", at: 0, to: 5 }, { card: "block", at: 5, to: 0 }]);
+  assert.deepEqual(wins({ card: "follow", at: 4 }), []);
   const answer = seededDecision(table, "defend", "5", false);
   assert.ok(answer.move);
   assert.deepEqual(wins(answer.move), []);
@@ -851,7 +865,7 @@ test("defend counts a line crossing the block just once and prevents the combine
   const block = playCard(greedy, "block", 0, 5);
   assert.equal(block.game.lastGain, 7);
   assert.equal(block.game.roundWinner, 1);
-  assert.deepEqual(wins({ card: "place", at: 4 }), []);
+  assert.deepEqual(wins({ card: "follow", at: 4 }), []);
   const answer = seededDecision(table, "defend", "5", false);
   assert.deepEqual(wins(answer.move), []);
 });

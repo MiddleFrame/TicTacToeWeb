@@ -7,7 +7,7 @@ import { PROGRESSION_VERSION, ROUND_XP, type RoundOutcome } from "./element-prog
 import { validateDeck } from "./saved-decks.ts";
 
 export type RoundRecord = {
-  v: 1;
+  v: 1 | 2;
   seed: string;
   round: number;
   first: Player;

@@ -1,4 +1,4 @@
-import { RULESET, type BoardView, type Finish, type MatchOrder, type Orders, type Pair } from "./match.ts";
+import { RULESET, matchesRules, supportedRules, type BoardView, type Finish, type MatchOrder, type Orders, type Pair } from "./match.ts";
 import type { Player } from "../engine.ts";
 import type { Loadout } from "../duel/catalog.ts";
 import type { XpAward } from "../element-progression.ts";
@@ -13,7 +13,7 @@ export type RecordView = {
 };
 
 export type LeagueMatch = BoardView & {
-  opponent: string; online: boolean; awards: XpAward[][]; result: RecordView | null;
+  opponent: string; online: boolean; awards: XpAward[][]; result: (RecordView & { wallet?: number }) | null;
 };
 
 export type Profile = {
@@ -46,13 +46,13 @@ export const EMPTY_LEAGUE: State = { queue: null, match: null, busy: false, offs
 
 function mergeMatch(previous: LeagueMatch | null, next: LeagueMatch | null) {
   if (!next) return null;
-  if (next.rules !== RULESET || !Array.isArray(next.recent) ||
+  if (!supportedRules(next.rules) || !Array.isArray(next.recent) || next.recent.some(frame => !matchesRules(next.rules, frame.table)) ||
     ![1, 2].includes(next.side)) throw new ProgressRequestError("update-required", 409);
   if (!previous || previous.id !== next.id) {
     if (next.recent.at(-1)?.step !== next.step) throw new Error("incomplete-frame");
     return next;
   }
-  if (next.side !== previous.side || next.step < previous.step) throw new Error("stale-frame");
+  if (next.rules !== previous.rules || next.side !== previous.side || next.step < previous.step) throw new Error("stale-frame");
   if (next.step === previous.step) return { ...next, recent: previous.recent };
   if (next.recent.at(-1)?.step !== next.step || next.recent[0].step <= previous.step) throw new Error("incomplete-frame");
   return { ...next, recent: [...previous.recent, ...next.recent].slice(-10) };
@@ -110,7 +110,7 @@ export function leagueClient(owner: string, publish: (state: State) => void, ref
     const valid = () => !closed && ac === flight && !ac.signal.aborted;
     const command = pending;
     const { match, queue } = state;
-    const params = new URLSearchParams({ view: query });
+    const params = new URLSearchParams({ view: query, rules: RULESET });
     if (match) {
       params.set("match", match.id);
       params.set("since", String(match.step));
