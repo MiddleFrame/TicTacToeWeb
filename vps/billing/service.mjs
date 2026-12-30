@@ -1,7 +1,7 @@
 import { extendSchema } from "../sqlite.mjs";
 import { requireSession, RequestError } from "../player.mjs";
 import { PASS_PRODUCTS, PURCHASE_OPTION } from "../../app/game/pass-products.ts";
-import { createPublisher, readCredentials } from "./publisher.mjs";
+import { createPublisher, PlayReceiptUncertain, readCredentials } from "./publisher.mjs";
 import { createReceipts, validPurchase } from "./receipts.mjs";
 
 const base = "/api/billing/google";
@@ -66,14 +66,20 @@ export function openBilling(store, schema, credentials = readCredentials(), publ
       throw new RequestError("purchase-invalid");
     }
     const results = [];
+    let unresolved;
     for (const item of items) {
       try {
         results.push(await receipts.verify({ ...player, session }, item));
       } catch (error) {
+        if (error instanceof PlayReceiptUncertain) {
+          unresolved = error;
+          continue;
+        }
         if (!(error instanceof RequestError) || !["purchase-account", "purchase-invalid"].includes(error.message)) throw error;
         results.push({ product: item.product, status: error.message });
       }
     }
+    if (unresolved) throw unresolved;
     return { results };
   }
 

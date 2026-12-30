@@ -104,6 +104,31 @@ test("cancel, pending, manual restoration after network loss and automatic retry
   assert.equal(f.buys.length, 2);
 });
 
+test("a Play outage during checkout retries verification without showing the old price or charging again", async t => {
+  const f = fixture(t);
+  const retry = { status: "retry", httpStatus: 503 };
+  await f.clock.tickTimer();
+  f.buy = () => retry;
+  await f.cart();
+  assert.equal(f.states.at(-1).notice, "verify-later");
+  assert.equal(f.states.at(-1).prices[ice], undefined);
+  f.getShop = () => ({ ...catalog, available: false });
+  f.restore = () => retry;
+  await f.clock.tickTimer();
+  await f.cart();
+  assert.equal(f.updates, 0);
+  assert.equal(f.states.at(-1).notice, "verify-later");
+  assert.equal(f.states.at(-1).prices[ice], undefined);
+  f.getShop = () => catalog;
+  f.restore = () => checked;
+  await f.clock.tickTimer();
+  assert.equal(f.active, true);
+  assert.equal(f.updates, 1);
+  assert.equal(f.states.at(-1).prices[ice], undefined);
+  assert.equal(f.buys.length, 1);
+  assert.equal(f.clock.timers.size, 0);
+});
+
 test("catalog reads respect retry-after, reject another owner and hide stale prices", async t => {
   const f = fixture(t, false);
   f.getShop = () => { throw new errors.ProgressRequestError("quota", 429, 23000); };

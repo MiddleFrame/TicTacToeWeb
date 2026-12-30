@@ -13,6 +13,7 @@ const scope = "https://www.googleapis.com/auth/androidpublisher";
 const clientFailure = () => new RequestError("store-unavailable", 503);
 
 export class PlayRetryPending extends RequestError {}
+export class PlayReceiptUncertain extends RequestError {}
 
 export function readCredentials(environment = process.env) {
   const { CREDENTIALS_DIRECTORY: directory, TTTP_PLAY_ISSUER: issuer } = environment;
@@ -93,6 +94,8 @@ export function createPublisher({ issuer, key, denied = new Set() }, transport =
     if (!access || stopped) throw clientFailure();
     const method = post ? "acknowledge" : "purchase";
     const at = denials[method];
+    const appCheckUntil = checkedUntil;
+    const tokenUntil = access.until;
     const result = await send(publisher + path, {
       method: post ? "POST" : "GET",
       headers: { Authorization: "Bearer " + access.value, "Content-Type": "application/json" },
@@ -106,9 +109,15 @@ export function createPublisher({ issuer, key, denied = new Set() }, transport =
       }
       if (result.ok && at === denials[method] && denied.size) denied.delete(method);
     }
-    if (!permissions && !post && [400, 404, 410].includes(result.status)) throw new RequestError("purchase-invalid");
+    if (!permissions && !post && [400, 404, 410].includes(result.status)) {
+      if (result.status === 404 && (checkedUntil !== appCheckUntil || !authorized())) {
+        throw new PlayReceiptUncertain("store-unavailable", 503);
+      }
+      throw new RequestError("purchase-invalid");
+    }
     if (!result.ok || stopped) throw clientFailure();
-    if (post || permissions) return null;
+    if (permissions) return tokenUntil;
+    if (post) return null;
     const data = await result.json();
     if (stopped) throw clientFailure();
     return data;
@@ -124,8 +133,8 @@ export function createPublisher({ issuer, key, denied = new Set() }, transport =
     if (authorized()) return true;
     const at = generation;
     probe ??= call("/purchases/voidedpurchases?maxResults=1&fields=pageInfo(resultPerPage)", false, true)
-      .then(() => {
-        if (!stopped && generation === at) checkedUntil = clock() + 300_000;
+      .then(tokenUntil => {
+        if (!stopped && generation === at) checkedUntil = Math.min(clock() + 300_000, tokenUntil);
       })
       .catch(error => {
         if (!stopped && !(error instanceof PlayRetryPending)) blockedUntil = Math.max(blockedUntil, clock() + 60_000);

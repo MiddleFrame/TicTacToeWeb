@@ -304,6 +304,49 @@ test("only a 401 for the active Play credential can invalidate its successful ch
   assert.equal(checks, 3);
 });
 
+test("a refreshed OAuth token cannot inherit a Play check during a probe, after a 404 or on a receipt-first refresh", async t => {
+  const { privateKey: key } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  let now = Date.now();
+  let issued = 0;
+  let checks = 0;
+  const started = Promise.withResolvers();
+  const late = Promise.withResolvers();
+  const api = createPublisher({ key, issuer: "fixture@test.invalid" }, async url => {
+    if (url.startsWith("https://oauth2.googleapis.com")) {
+      issued++;
+      return Response.json({ access_token: "unit-" + issued, expires_in: issued === 1 ? 60 : 240 });
+    }
+    if (!url.includes("voidedpurchases")) return new Response(null, { status: 404 });
+    checks++;
+    if (checks === 2) {
+      started.resolve();
+      return late.promise;
+    }
+    return new Response(null, { status: checks === 3 ? 404 : 200 });
+  }, () => now);
+  t.after(() => api.close());
+  assert.equal(await api.check(), true);
+  now += 15_000;
+  const pending = api.check();
+  await started.promise;
+  assert.equal(issued, 2);
+  assert.equal(api.authorized(), false);
+  const overlapping = api.check();
+  late.resolve(new Response(null, { status: 404 }));
+  assert.deepEqual(await Promise.all([pending, overlapping]), [false, false]);
+  now += 60_000;
+  assert.equal(await api.check(), false);
+  assert.equal(checks, 3);
+  now += 60_000;
+  assert.equal(await api.check(), true);
+  now += 75_000;
+  await assert.rejects(api.purchase(item.token), { message: "store-unavailable", status: 503 });
+  assert.equal(issued, 3);
+  assert.equal(api.authorized(), false);
+  assert.equal(await api.check(), true);
+  assert.equal(checks, 5);
+});
+
 test("closing the Play client while a response body is pending rejects the late result", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   for (const stage of ["oauth", "purchase"]) {
@@ -488,6 +531,110 @@ test("OAuth alone cannot enable sales, a Publisher denial pauses checkout and ke
   assert.equal((await request(body)).results[0].status, "active");
   now += 360000;
   assert.equal((await request()).available, true);
+});
+
+test("a missing Play application keeps receipt 404s retryable and a recovered shop does not grant twice", async t => {
+  const { db, first, secret, passes, count } = fixtures(t);
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  let now = Date.now();
+  let visible = true;
+  let checks = 0;
+  let acknowledgements = 0;
+  const started = Promise.withResolvers();
+  const late = Promise.withResolvers();
+  const remote = async url => {
+    if (url.startsWith("https://oauth2.googleapis.com")) return Response.json({ access_token: "unit", expires_in: 3600 });
+    if (url.includes("/purchases/voidedpurchases?")) {
+      checks++;
+      return new Response(null, { status: visible ? 200 : 404 });
+    }
+    if (url.endsWith(":acknowledge")) {
+      acknowledgements++;
+      return new Response(null, { status: 204 });
+    }
+    if (url.endsWith("fixture-late")) {
+      started.resolve();
+      return late.promise;
+    }
+    if (!visible || !url.endsWith(item.token)) return new Response(null, { status: 404 });
+    return Response.json(pack(first.binding));
+  };
+  const billing = openBilling(db, schema, { secret, issuer: "fixture@test.invalid", key: privateKey },
+    config => createPublisher(config, remote, () => now));
+  t.after(() => billing.close());
+  const request = (path = "", entry = item) => billing.request({ player: first, session: first.session,
+    url: new URL("https://local/api/billing/google" + path),
+    body: path ? { v: 1, items: [entry], owner: first.id } : null });
+  assert.equal((await request()).available, true);
+  assert.equal((await request("/verify")).results[0].status, "active");
+  visible = false;
+  now += 300_000;
+  const shop = await request();
+  assert.equal(shop.available, false);
+  assert.deepEqual(shop.owned, [item.product]);
+  const unavailable = { message: "store-unavailable", status: 503 };
+  await assert.rejects(request("/restore"), unavailable);
+  await assert.rejects(request("/verify", { ...item, token: "fixture-new" }), unavailable);
+  assert.equal(passes().ice.paidSource, "play");
+  assert.equal(count("play_receipts"), 1);
+  assert.equal(count("progression_operations"), 1);
+  const pending = assert.rejects(request("/restore", { ...item, token: "fixture-late" }), unavailable);
+  await started.promise;
+  visible = true;
+  now += 59_999;
+  assert.equal((await request()).available, false);
+  assert.equal(checks, 2);
+  now++;
+  assert.equal((await request()).available, true);
+  late.resolve(new Response(null, { status: 404 }));
+  await pending;
+  assert.equal((await request("/restore")).results[0].status, "active");
+  assert.equal((await request("/verify", { ...item, token: "fixture-missing" })).results[0].status, "purchase-invalid");
+  assert.equal(billing.authorized(), true);
+  assert.equal(checks, 3);
+  assert.equal(acknowledgements, 1);
+  assert.equal(count("progression_operations"), 1);
+});
+
+test("an ambiguous 404 cannot strand the next receipt in a mixed restore after a Play denial", async t => {
+  const { db, first, secret, passes, count } = fixtures(t);
+  const { privateKey: key } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const missing = { product: productFor("fire"), token: "fixture-missing" };
+  let now = Date.now();
+  let failure = 403;
+  let reads = 0;
+  let acknowledgements = 0;
+  const remote = async url => {
+    if (url.startsWith("https://oauth2.googleapis.com")) return Response.json({ access_token: "unit", expires_in: 3600 });
+    if (url.includes("voidedpurchases")) return new Response(null);
+    if (url.endsWith(missing.token)) return new Response(null, { status: failure });
+    if (url.endsWith(":acknowledge")) {
+      acknowledgements++;
+      return new Response(null, { status: 204 });
+    }
+    reads++;
+    return Response.json(pack(first.binding));
+  };
+  const billing = openBilling(db, schema, { secret, issuer: "fixture@test.invalid", key },
+    config => createPublisher(config, remote, () => now));
+  t.after(() => billing.close());
+  const request = body => billing.request({ player: first, session: first.session, body,
+    url: new URL("https://local/api/billing/google" + (body ? "/restore" : "")) });
+  const restore = () => request({ v: 1, items: [missing, item], owner: first.id });
+  assert.equal((await request()).available, true);
+  await assert.rejects(restore(), /store-unavailable/);
+  assert.equal(reads, 0);
+  now += 60_000;
+  assert.equal((await request()).available, false);
+  failure = 404;
+  await assert.rejects(restore(), { message: "store-unavailable", status: 503 });
+  assert.equal(reads, 1);
+  assert.equal(passes().ice.paidSource, "play");
+  assert.equal((await request()).available, true);
+  assert.deepEqual((await restore()).results.map(r => r.status), ["purchase-invalid", "active"]);
+  assert.equal(acknowledgements, 1);
+  assert.equal(count("play_receipts"), 1);
+  assert.equal(count("progression_operations"), 1);
 });
 
 test("a purchase denial without a receipt and an ack denial after a refund survive restarts until that permission works", async t => {
